@@ -6,7 +6,7 @@ Convert a Markdown document to an editable `.docx` using PowerShell 7 and an exi
 
 | Bundle | Contents |
 | --- | --- |
-| [With Checks](Markdown-to-Word-Pilot-With-Checks.zip) | Converter, templates, sample files, 15 Pester tests, PSScriptAnalyzer settings, and a check runner |
+| [With Checks](Markdown-to-Word-Pilot-With-Checks.zip) | Converter, template config extractor, templates, samples, and PowerShell checks |
 | [Revised](Markdown-to-Word-Pilot-Revised.zip) | Bug-fixed converter with the same templates and samples |
 
 Both bundles use the command below. Pester and PSScriptAnalyzer are only needed for the checks.
@@ -44,11 +44,57 @@ For your own Markdown, provide a matching metadata file such as `procedure.metad
 - Put each PNG image on its own line, such as `![Alt text](assets/request-handoff.png)`. Add an optional `Figure: Caption text` line immediately after it. The converter uses the alt text if you omit the caption. For an image with empty alt text, supply a caption. PNG paths are relative to the Markdown file. Inline PNG data URIs also work.
 - Put `<!-- pagebreak -->` on its own line to start a new page.
 
-## Use an office template
+## Generate a config from a Word template
 
-Copy a supplied template or prepare a working copy of an approved `.docx`. Tag the title, release, and marking content controls. Add separate bookmark paragraphs for the three lists and the Markdown body. The supplied configurations use `ContentsStart`, `TablesStart`, `FiguresStart`, and `BodyStart`. Keep each bookmark in a dedicated paragraph because the converter replaces that paragraph.
+`New-WordTemplateConfig.ps1` reads a `.docx` and writes a reusable JSON mapping. Run it once per template and rerun it after changing style IDs, tags, bookmarks, or the body page layout. The setup script opens the Word file read-only.
 
-Point the template JSON at the `.docx` and set the style IDs from `word/styles.xml`. Open each generated document in desktop Word and use **Update Field** on all three lists to refresh the page numbers. Select **Update entire table** when prompted.
+From the extracted With Checks bundle, try the Operations Report template.
+
+~~~powershell
+pwsh -NoProfile -File ./New-WordTemplateConfig.ps1 -Template ./templates/Operations-Report.docx
+~~~
+
+This creates `templates/Operations-Report.config.json` beside the template. The default filename combines the template’s base name with `.config.json`. Use `-Output` to save the JSON elsewhere. The saved template path is relative to the config directory when possible. Use `-Force` when you intend to replace an existing config.
+
+### What the JSON contains
+
+| JSON field | What the setup script captures or supplies | How the converter uses it |
+| --- | --- | --- |
+| `template` | Path to the source `.docx` | Copies the template to carry over the cover, headers, footers, layout, and theme |
+| `metadataTags` | Verified text-control tags in the body, headers, and footers | Inserts the document title, release, and marking from the Markdown file’s companion metadata JSON |
+| `bookmarks` | Verified bookmarks in dedicated paragraphs for the three lists and body | Replaces those paragraphs with the Table of Contents, List of Tables, List of Figures, and converted Markdown |
+| `styles` | Style IDs for headings, body, bullets, tables, captions, images, and index entries | Applies the template’s formatting to generated Word content |
+| `pageWidthInches` | Width of the page containing `BodyStart`, minus its left and right margins | Sizes the generated tables |
+| `tocDepth`, `captions`, `repeatTableHeader`, and image limits | Pilot defaults that you can override | Controls TOC levels, caption labels and placement, repeated table headers, and image sizing |
+
+The defaults use heading levels 1–3, table captions above, figure captions below, repeated table headers, and image limits of up to 6.35 inches wide and 2.4 inches high. Review those settings against your office template.
+
+### Prepare a custom template
+
+On your working copy, add tagged text controls for title, release, and marking. The pilot uses `DocTitle`, `Release`, and `Marking`. Put the insertion bookmarks `ContentsStart`, `TablesStart`, `FiguresStart`, and `BodyStart` in separate placeholder paragraphs in that order. Review any existing TOC or exhibit-list fields so the generated document has one of each.
+
+If two table styles are plausible, choose the exact style ID. If your template uses different bookmark names or tags, supply those names in a partial JSON file with `-Overrides`. Use the same keys as the generated config. This example selects the pilot’s Operations Report table style and limits the TOC to two heading levels.
+
+~~~json
+{
+  "styles": {
+    "table": "OperationsReportTable"
+  },
+  "tocDepth": 2
+}
+~~~
+
+Save that file as `report-overrides.json` and pass `-Overrides ./report-overrides.json` when generating the config. Add `-Force` if you intend to replace the previous JSON. A missing bookmark or invalid style stops setup before a config is written.
+
+### Use the generated config
+
+`Convert-MarkdownToWord.ps1` reads the generated JSON through `-TemplateConfig`. It also reads the individual document’s title, release, and marking from `sample.metadata.json` or the file supplied through `-Metadata`.
+
+~~~powershell
+pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ./sample.md -TemplateConfig ./templates/Operations-Report.config.json -Output ./generated-report.docx
+~~~
+
+Open the result in desktop Word and use **Update Field** on the three lists to recalculate page numbers. Select **Update entire table** when prompted.
 
 ## Run the checks
 
@@ -65,4 +111,4 @@ Install-Module -Name Pester -MinimumVersion 5.7.1 -Scope CurrentUser
 Install-Module -Name PSScriptAnalyzer -MinimumVersion 1.25.0 -Scope CurrentUser
 ~~~
 
-The runner exits with an error when a test fails or the analyzer reports a finding. All 15 tests passed with PowerShell 7.4, and PSScriptAnalyzer reported zero findings. The automated checks inspect the generated Word files. Field refresh and final pagination still need verification in desktop Word.
+The runner exits with an error when a test fails or the analyzer reports a finding. All 23 tests passed with PowerShell 7.4, and PSScriptAnalyzer reported zero findings. The automated checks inspect the generated Word files. Field refresh and final pagination still need verification in desktop Word.

@@ -1,0 +1,298 @@
+#Requires -Version 7.0
+
+[CmdletBinding(SupportsShouldProcess)]
+param(
+    [Parameter(Mandatory)] [string] $Template,
+    [string] $Output,
+    [string] $Overrides,
+    [switch] $Force
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$wordNamespace = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+
+function Read-TemplatePart($Package, [string] $Name) {
+    $entry = $Package.GetEntry($Name)
+    if (-not $entry) { throw "The template does not contain '$Name'." }
+    $stream = $entry.Open()
+    try {
+        $part = [xml]::new()
+        $readerSettings = [Xml.XmlReaderSettings]::new()
+        $readerSettings.DtdProcessing = [Xml.DtdProcessing]::Prohibit
+        $reader = [Xml.XmlReader]::Create($stream, $readerSettings)
+        try { $part.Load($reader) } finally { $reader.Dispose() }
+        return ,$part
+    } finally { $stream.Dispose() }
+}
+
+function Get-TemplateNamespace([xml] $Part) {
+    $namespace = [Xml.XmlNamespaceManager]::new($Part.NameTable)
+    $namespace.AddNamespace('w', $wordNamespace)
+    return ,$namespace
+}
+
+function Merge-ConfigOverride(
+    [Collections.IDictionary] $Target,
+    [Collections.IDictionary] $Source,
+    [string] $Prefix = ''
+) {
+    foreach ($key in $Source.Keys) {
+        $field = "$Prefix$key"
+        if ($key -ceq 'template' -or $Target.Keys -cnotcontains $key) {
+            throw "Unknown or generated override '$field'."
+        }
+        if ($Target[$key] -is [Collections.IDictionary]) {
+            if ($Source[$key] -isnot [Collections.IDictionary]) { throw "Override '$field' must be a JSON object." }
+            Merge-ConfigOverride -Target $Target[$key] -Source $Source[$key] -Prefix "$field."
+        } else {
+            $Target[$key] = $Source[$key]
+        }
+    }
+}
+
+function Find-TableStyle($StyleById, [Xml.XmlElement] $BodyMarker, [Xml.XmlNamespaceManager] $Namespace) {
+    $candidates = @(
+        $BodyMarker.SelectNodes('following-sibling::w:tbl/w:tblPr/w:tblStyle', $Namespace) |
+            ForEach-Object { $_.GetAttribute('val', $wordNamespace) } |
+            Sort-Object -Unique -CaseSensitive
+    )
+    if ($candidates.Count -eq 0) {
+        $candidates = @(
+            $StyleById.Values | Where-Object {
+                $_.GetAttribute('type', $wordNamespace) -ceq 'table' -and
+                    $_.GetAttribute('customStyle', $wordNamespace) -in '1', 'true', 'on'
+            } | ForEach-Object { $_.GetAttribute('styleId', $wordNamespace) } | Sort-Object
+        )
+    }
+    switch ($candidates.Count) {
+        0 { return 'TableGrid' }
+        1 { return $candidates[0] }
+        default {
+            throw "Multiple table styles are plausible: $($candidates -join ', '). Choose one with styles.table in -Overrides."
+        }
+    }
+}
+
+function Confirm-TemplateStyle($StyleById, $Id, [string] $Type, [string] $Role) {
+    if ($Id -isnot [string] -or -not $StyleById.ContainsKey($Id)) {
+        $available = @(
+            $StyleById.Values | Where-Object { $_.GetAttribute('type', $wordNamespace) -ceq $Type } |
+                ForEach-Object { $_.GetAttribute('styleId', $wordNamespace) } | Sort-Object
+        )
+        throw "Style '$Id' for styles.$Role is missing. Choose a $Type style ID with -Overrides. Available: $($available -join ', ')."
+    }
+    if ($StyleById[$Id].GetAttribute('type', $wordNamespace) -cne $Type) {
+        throw "Style '$Id' for styles.$Role must be a $Type style."
+    }
+}
+
+function Get-BodyWidth([Xml.XmlElement] $Marker, [Xml.XmlNamespaceManager] $Namespace) {
+    $section = $Marker.SelectSingleNode(
+        'following-sibling::w:p[w:pPr/w:sectPr][1]/w:pPr/w:sectPr | following-sibling::w:sectPr[1]', $Namespace
+    )
+    if ($section) {
+        $size = $section.SelectSingleNode('w:pgSz', $Namespace)
+        $margins = $section.SelectSingleNode('w:pgMar', $Namespace)
+        if ($size -and $margins) {
+            $width = $size.GetAttribute('w', $wordNamespace)
+            $left = $margins.GetAttribute('left', $wordNamespace)
+            $right = $margins.GetAttribute('right', $wordNamespace)
+            if ($width -match '^\d+$' -and $left -match '^\d+$' -and $right -match '^\d+$') {
+                return [math]::Round(([double] $width - [double] $left - [double] $right) / 1440, 3)
+            }
+        }
+    }
+    throw 'The body section needs explicit page width and margins or a pageWidthInches value in -Overrides.'
+}
+
+$templatePath = (Resolve-Path -LiteralPath $Template).ProviderPath
+if ([IO.Path]::GetExtension($templatePath) -ine '.docx') { throw 'Provide a .docx file for -Template.' }
+if (-not $Output) {
+    $baseName = [IO.Path]::GetFileNameWithoutExtension($templatePath) -replace '\s+', '-'
+    $Output = Join-Path ([IO.Path]::GetDirectoryName($templatePath)) "$baseName.config.json"
+}
+$outputPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
+if ([IO.Path]::GetExtension($outputPath) -ine '.json') { throw 'Provide a .json path for -Output.' }
+if ((Test-Path -LiteralPath $outputPath) -and -not $Force) { throw "Output exists. Use -Force to replace '$outputPath'." }
+$outputDir = [IO.Path]::GetDirectoryName($outputPath)
+
+$config = [ordered] @{
+    template = [IO.Path]::GetRelativePath($outputDir, $templatePath)
+    metadataTags = [ordered] @{ title = 'DocTitle'; release = 'Release'; marking = 'Marking' }
+    bookmarks = [ordered] @{ contents = 'ContentsStart'; tables = 'TablesStart'; figures = 'FiguresStart'; body = 'BodyStart' }
+    styles = [ordered] @{
+        body = $null
+        headings = @('Heading1', 'Heading2', 'Heading3')
+        bullet = 'ListBullet'
+        table = $null
+        cell = $null
+        image = $null
+        tableCaption = $null
+        figureCaption = $null
+        tocEntries = @('TOC1', 'TOC2', 'TOC3')
+        exhibitEntries = 'TableofFigures'
+    }
+    tocDepth = 3
+    repeatTableHeader = $true
+    captions = [ordered] @{
+        table = [ordered] @{ label = 'Table'; position = 'above' }
+        figure = [ordered] @{ label = 'Figure'; position = 'below' }
+    }
+    pageWidthInches = $null
+    maxImageWidthInches = $null
+    maxImageHeightInches = 2.4
+}
+if ($Overrides) {
+    $overridePath = (Resolve-Path -LiteralPath $Overrides).ProviderPath
+    if ($outputPath -ieq $overridePath) { throw 'The output must differ from the overrides file.' }
+    $overrideData = Get-Content -Raw -LiteralPath $overridePath | ConvertFrom-Json -AsHashtable
+    if ($overrideData -isnot [Collections.IDictionary]) { throw '-Overrides must contain a JSON object.' }
+    Merge-ConfigOverride -Target $config -Source $overrideData
+}
+
+$package = [IO.Compression.ZipFile]::OpenRead($templatePath)
+try {
+    foreach ($partName in '[Content_Types].xml', 'word/_rels/document.xml.rels', 'docProps/core.xml') {
+        if (-not $package.GetEntry($partName)) { throw "The converter requires the template part '$partName'." }
+    }
+    $document = Read-TemplatePart -Package $package -Name 'word/document.xml'
+    $styleDocument = Read-TemplatePart -Package $package -Name 'word/styles.xml'
+    $controls = @(
+        foreach ($partName in @('word/document.xml') + @($package.Entries.FullName -match '^word/(header|footer)\d+\.xml$')) {
+            $part = if ($partName -eq 'word/document.xml') { $document } else { Read-TemplatePart -Package $package -Name $partName }
+            $partNamespace = Get-TemplateNamespace $part
+            foreach ($control in $part.SelectNodes('//w:sdt[w:sdtPr/w:tag]', $partNamespace)) {
+                [pscustomobject] @{
+                    Tag = $control.SelectSingleNode('w:sdtPr/w:tag', $partNamespace).GetAttribute('val', $wordNamespace)
+                    HasText = $null -ne $control.SelectSingleNode('w:sdtContent//w:t', $partNamespace)
+                    Part = $partName
+                }
+            }
+        }
+    )
+} finally { $package.Dispose() }
+
+foreach ($field in $config.metadataTags.Keys) {
+    $tag = $config.metadataTags[$field]
+    $matchingControls = @($controls | Where-Object { $_.Tag -ceq $tag })
+    if ($tag -isnot [string] -or [string]::IsNullOrWhiteSpace($tag) -or $matchingControls.Count -eq 0) {
+        $availableTags = @($controls | ForEach-Object { $_.Tag } | Sort-Object -Unique -CaseSensitive)
+        throw "Metadata tag '$tag' for '$field' was not found. Available tags: $($availableTags -join ', ')."
+    }
+    foreach ($control in $matchingControls) {
+        if (-not $control.HasText) {
+            throw "Metadata control '$tag' in '$($control.Part)' needs placeholder text."
+        }
+    }
+}
+if (@($config.metadataTags.Values | Sort-Object -Unique -CaseSensitive).Count -ne 3) {
+    throw 'Title, release, and marking require three distinct tags. A tag may occur in multiple places.'
+}
+
+$namespace = Get-TemplateNamespace $document
+$bodyParagraphs = @($document.SelectNodes('/w:document/w:body/w:p', $namespace))
+$markers = @{}
+$previousIndex = -1
+foreach ($role in 'contents', 'tables', 'figures', 'body') {
+    $name = $config.bookmarks[$role]
+    $matchesForMarker = @($document.SelectNodes('/w:document/w:body/w:p/w:bookmarkStart', $namespace) |
+        Where-Object { $_.GetAttribute('name', $wordNamespace) -ceq $name })
+    if ($matchesForMarker.Count -ne 1) {
+        throw "Expected exactly one bookmark '$name' in a body paragraph for '$role'. Add it or set bookmarks.$role in -Overrides."
+    }
+    $bookmark = $matchesForMarker[0]
+    $paragraph = $bookmark.ParentNode
+    $id = $bookmark.GetAttribute('id', $wordNamespace)
+    $ends = @($paragraph.SelectNodes('w:bookmarkEnd', $namespace) |
+        Where-Object { $_.GetAttribute('id', $wordNamespace) -ceq $id })
+    if ($ends.Count -ne 1 -or $paragraph.SelectSingleNode('w:pPr/w:sectPr | .//w:fldChar | .//w:fldSimple', $namespace)) {
+        throw "Bookmark '$name' needs a dedicated placeholder paragraph with no section break or Word field."
+    }
+    $index = [array]::IndexOf($bodyParagraphs, $paragraph)
+    if ($index -le $previousIndex) {
+        throw 'Put the bookmark paragraphs in this order: contents, tables, figures, body.'
+    }
+    $previousIndex = $index
+    $markers[$role] = $paragraph
+}
+
+$styleNamespace = Get-TemplateNamespace $styleDocument
+$styleById = [Collections.Generic.Dictionary[string, Xml.XmlElement]]::new([StringComparer]::Ordinal)
+foreach ($styleNode in $styleDocument.SelectNodes('/w:styles/w:style', $styleNamespace)) {
+    $styleById.Add($styleNode.GetAttribute('styleId', $wordNamespace), $styleNode)
+}
+$bodyStyle = if ($styleById.ContainsKey('BodyText')) { 'BodyText' } else { 'Normal' }
+if ($null -eq $config.styles.body) { $config.styles.body = $bodyStyle }
+if ($null -eq $config.styles.cell) {
+    $config.styles.cell = if ($styleById.ContainsKey('ExhibitCell')) { 'ExhibitCell' } else { $config.styles.body }
+}
+if ($null -eq $config.styles.image) {
+    $config.styles.image = if ($styleById.ContainsKey('ExhibitImage')) { 'ExhibitImage' } else { $config.styles.body }
+}
+$preferredCaptions = @{ tableCaption = 'TableCaption'; figureCaption = 'FigureCaption' }
+foreach ($role in $preferredCaptions.Keys) {
+    $preferred = $preferredCaptions[$role]
+    if ($null -eq $config.styles[$role]) {
+        $config.styles[$role] = if ($styleById.ContainsKey($preferred)) { $preferred } else { 'Caption' }
+    }
+}
+if ($null -eq $config.styles.table) {
+    $config.styles.table = Find-TableStyle -StyleById $styleById -BodyMarker $markers.body -Namespace $namespace
+}
+
+if ($config.styles.headings -isnot [array] -or $config.styles.headings.Count -ne 3 -or
+    $config.styles.tocEntries -isnot [array] -or $config.styles.tocEntries.Count -ne 3 -or
+    ($config.tocDepth -isnot [int] -and $config.tocDepth -isnot [long]) -or $config.tocDepth -notin 1, 2, 3) {
+    throw 'Provide three heading IDs, three TOC entry IDs, and a tocDepth of 1, 2, or 3.'
+}
+foreach ($role in $config.styles.Keys) {
+    $type = if ($role -eq 'table') { 'table' } else { 'paragraph' }
+    if ($role -in 'headings', 'tocEntries') {
+        foreach ($id in $config.styles[$role]) {
+            Confirm-TemplateStyle -StyleById $styleById -Id $id -Type $type -Role $role
+        }
+    } else {
+        Confirm-TemplateStyle -StyleById $styleById -Id $config.styles[$role] -Type $type -Role $role
+    }
+}
+
+foreach ($kind in 'table', 'figure') {
+    $caption = $config.captions[$kind]
+    if ($caption.label -isnot [string] -or $caption.label -notmatch '^[A-Za-z][A-Za-z0-9_]*$' -or $caption.position -isnot [string] -or
+        $caption.position -notin 'above', 'below') {
+        throw "Provide a one-word caption label and an above or below position for '$kind'."
+    }
+}
+if ($config.captions.table.label -ieq $config.captions.figure.label) { throw 'Table and figure labels must differ.' }
+if ($config.repeatTableHeader -isnot [bool]) { throw 'repeatTableHeader must be true or false.' }
+if ($null -eq $config.pageWidthInches) {
+    $config.pageWidthInches = Get-BodyWidth -Marker $markers.body -Namespace $namespace
+}
+if ($null -eq $config.maxImageWidthInches) {
+    $config.maxImageWidthInches = [math]::Min(6.35, [double] $config.pageWidthInches)
+}
+foreach ($key in 'pageWidthInches', 'maxImageWidthInches', 'maxImageHeightInches') {
+    $value = $config[$key]
+    if ($value -isnot [ValueType] -or $value -is [bool] -or -not [double]::IsFinite($value) -or $value -le 0) {
+        throw "$key must be a positive number."
+    }
+}
+
+$oldContents = $document.SelectSingleNode('//w:instrText[starts-with(normalize-space(.), "TOC ")] | //w:fldSimple[starts-with(normalize-space(@w:instr), "TOC ")]', $namespace)
+if ($oldContents) {
+    Write-Warning 'Existing TOC or exhibit-list fields were found. Review them before conversion to avoid duplicate lists.'
+}
+
+if ($PSCmdlet.ShouldProcess($outputPath, 'Write Word template configuration')) {
+    [void] [IO.Directory]::CreateDirectory($outputDir)
+    $temporary = Join-Path $outputDir ('.word-config-' + [guid]::NewGuid().ToString('N') + '.tmp')
+    try {
+        $json = $config | ConvertTo-Json -Depth 8
+        [IO.File]::WriteAllText($temporary, $json + [Environment]::NewLine)
+        [IO.File]::Move($temporary, $outputPath, $Force.IsPresent)
+    } finally {
+        if ([IO.File]::Exists($temporary)) { [IO.File]::Delete($temporary) }
+    }
+    Write-Information "Created $outputPath" -InformationAction Continue
+}

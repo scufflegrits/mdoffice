@@ -23,56 +23,56 @@ function ConvertTo-XmlText([string] $Text) {
     [Security.SecurityElement]::Escape($Text)
 }
 
-function New-TextRun([string] $Text, [string] $Properties = '') {
+function Format-WordTextRun([string] $Text, [string] $Properties = '') {
     if ($Properties) { $Properties = "<w:rPr>$Properties</w:rPr>" }
     '<w:r>{0}<w:t xml:space="preserve">{1}</w:t></w:r>' -f $Properties, (ConvertTo-XmlText $Text)
 }
 
-function ConvertTo-InlineRuns([string] $Text, [switch] $Bold) {
+function ConvertTo-InlineRun([string] $Text, [switch] $Bold) {
     $plainProperties = ''
     if ($Bold) { $plainProperties = '<w:b/>' }
     $runs = [Text.StringBuilder]::new()
     $offset = 0
     foreach ($match in [regex]::Matches($Text, $inlinePattern)) {
         if ($match.Index -gt $offset) {
-            [void] $runs.Append((New-TextRun $Text.Substring($offset, $match.Index - $offset) $plainProperties))
+            [void] $runs.Append((Format-WordTextRun $Text.Substring($offset, $match.Index - $offset) $plainProperties))
         }
         if ($match.Groups['bold'].Success) {
-            [void] $runs.Append((New-TextRun $match.Groups['bold'].Value '<w:b/>'))
+            [void] $runs.Append((Format-WordTextRun $match.Groups['bold'].Value '<w:b/>'))
         } elseif ($match.Groups['italic'].Success) {
-            [void] $runs.Append((New-TextRun $match.Groups['italic'].Value ($plainProperties + '<w:i/>')))
+            [void] $runs.Append((Format-WordTextRun $match.Groups['italic'].Value ($plainProperties + '<w:i/>')))
         } else {
             $codeProperties = '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/>' + $plainProperties
-            [void] $runs.Append((New-TextRun $match.Groups['code'].Value $codeProperties))
+            [void] $runs.Append((Format-WordTextRun $match.Groups['code'].Value $codeProperties))
         }
         $offset = $match.Index + $match.Length
     }
     if ($offset -lt $Text.Length) {
-        [void] $runs.Append((New-TextRun $Text.Substring($offset) $plainProperties))
+        [void] $runs.Append((Format-WordTextRun $Text.Substring($offset) $plainProperties))
     }
     $runs.ToString()
 }
 
-function New-Paragraph([string] $Style, [string] $Runs, [switch] $NewPage, [string] $Alignment) {
+function Format-WordParagraph([string] $Style, [string] $Runs, [switch] $NewPage, [string] $Alignment) {
     $properties = ''
     if ($NewPage) { $properties = '<w:pageBreakBefore/>' }
     if ($Alignment) { $properties += '<w:jc w:val="{0}"/>' -f $Alignment }
     '<w:p><w:pPr><w:pStyle w:val="{0}"/>{1}</w:pPr>{2}</w:p>' -f (ConvertTo-XmlText $Style), $properties, $Runs
 }
 
-function New-FieldStart([string] $Instruction) {
+function Format-FieldStart([string] $Instruction) {
     '<w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText xml:space="preserve"> {0} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>' -f (ConvertTo-XmlText $Instruction)
 }
 
-function New-BookmarkStart($Entry) {
+function Format-BookmarkStart($Entry) {
     '<w:bookmarkStart w:id="{0}" w:name="{1}"/>' -f $Entry.Id, $Entry.Bookmark
 }
 
-function New-BookmarkEnd($Entry) {
+function Format-BookmarkEnd($Entry) {
     '<w:bookmarkEnd w:id="{0}"/>' -f $Entry.Id
 }
 
-function New-Entry([int] $Id, [string] $Text, [string] $Style) {
+function ConvertTo-IndexEntry([int] $Id, [string] $Text, [string] $Style) {
     [pscustomobject] @{
         Id = $Id
         Text = $Text
@@ -81,30 +81,30 @@ function New-Entry([int] $Id, [string] $Text, [string] $Style) {
     }
 }
 
-function New-Index([string] $Instruction, [object[]] $Entries, [string] $FallbackStyle) {
+function Format-WordIndex([string] $Instruction, [object[]] $Entries, [string] $FallbackStyle) {
     $fieldEnd = '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
-    $start = New-FieldStart $Instruction
+    $start = Format-FieldStart $Instruction
     if ($Entries.Count -eq 0) {
-        return New-Paragraph $FallbackStyle ($start + (New-TextRun 'No entries') + $fieldEnd)
+        return Format-WordParagraph $FallbackStyle ($start + (Format-WordTextRun 'No entries') + $fieldEnd)
     }
     for ($i = 0; $i -lt $Entries.Count; $i++) {
         $entry = $Entries[$i]
         $runs = ''
         if ($i -eq 0) { $runs += $start }
-        $runs += '<w:hyperlink w:anchor="{0}">{1}</w:hyperlink>' -f $entry.Bookmark, (New-TextRun $entry.Text)
+        $runs += '<w:hyperlink w:anchor="{0}">{1}</w:hyperlink>' -f $entry.Bookmark, (Format-WordTextRun $entry.Text)
         # Word resolves the page numbers when it refreshes the index.
         $runs += '<w:r><w:tab/></w:r><w:fldSimple w:instr=" PAGEREF {0} \h " w:dirty="true"/>' -f $entry.Bookmark
         if ($i -eq $Entries.Count - 1) { $runs += $fieldEnd }
-        New-Paragraph $entry.Style $runs
+        Format-WordParagraph $entry.Style $runs
     }
 }
 
-function New-Caption($Entry, [string] $Label, [int] $Number, [string] $Text, [string] $Style, [switch] $NewPage) {
-    $runs = (New-BookmarkStart $Entry) + (New-TextRun "$Label ")
-    $runs += (New-FieldStart "SEQ $Label \* ARABIC") + (New-TextRun "$Number")
+function Format-WordCaption($Entry, [string] $Label, [int] $Number, [string] $Text, [string] $Style, [switch] $NewPage) {
+    $runs = (Format-BookmarkStart $Entry) + (Format-WordTextRun "$Label ")
+    $runs += (Format-FieldStart "SEQ $Label \* ARABIC") + (Format-WordTextRun "$Number")
     $runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
-    $runs += (New-TextRun ". $Text") + (New-BookmarkEnd $Entry)
-    New-Paragraph $Style $runs -NewPage:$NewPage
+    $runs += (Format-WordTextRun ". $Text") + (Format-BookmarkEnd $Entry)
+    Format-WordParagraph $Style $runs -NewPage:$NewPage
 }
 
 function Split-TableRow([string] $Line) {
@@ -118,7 +118,7 @@ function Split-TableRow([string] $Line) {
     if ($start -lt $row.Length) { $row.Substring($start).Trim().Replace('\|', '|') }
 }
 
-function New-Table([object[]] $Rows, [string[]] $Alignments, $Config) {
+function Format-WordTable([object[]] $Rows, [string[]] $Alignments, $Config) {
     $columns = $Rows[0].Count
     $width = [int] ($Config.pageWidthInches * 1440 / $columns)
     $style = ConvertTo-XmlText $Config.styles.table
@@ -133,9 +133,9 @@ function New-Table([object[]] $Rows, [string[]] $Alignments, $Config) {
         if ($r -eq 0 -and $Config.repeatTableHeader) { [void] $xml.Append('<w:tblHeader/>') }
         [void] $xml.Append('</w:trPr>')
         for ($column = 0; $column -lt $columns; $column++) {
-            $runs = ConvertTo-InlineRuns $Rows[$r][$column] -Bold:($r -eq 0)
+            $runs = ConvertTo-InlineRun $Rows[$r][$column] -Bold:($r -eq 0)
             [void] $xml.Append(('<w:tc><w:tcPr><w:tcW w:w="{0}" w:type="dxa"/></w:tcPr>' -f $width))
-            [void] $xml.Append((New-Paragraph $Config.styles.cell $runs -Alignment $Alignments[$column]))
+            [void] $xml.Append((Format-WordParagraph $Config.styles.cell $runs -Alignment $Alignments[$column]))
             [void] $xml.Append('</w:tc>')
         }
         [void] $xml.Append('</w:tr>')
@@ -233,7 +233,7 @@ function Write-Part($Zip, [string] $Name, [xml] $Part) {
     try { $Part.Save($stream) } finally { $stream.Dispose() }
 }
 
-function Get-Namespaces([xml] $Part) {
+function Get-WordNamespace([xml] $Part) {
     $manager = [Xml.XmlNamespaceManager]::new($Part.NameTable)
     $manager.AddNamespace('w', $wordNs)
     $manager.AddNamespace('wp', 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing')
@@ -246,7 +246,11 @@ function Find-BodyMarker([xml] $Document, $Ns, [string] $Name) {
     }
 }
 
-function Replace-BodyMarker([Xml.XmlElement] $Marker, [string] $Markup) {
+function Set-BodyMarkerContent {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+        Justification = 'This helper only updates the in-memory document XML.')]
+    param([Xml.XmlElement] $Marker, [string] $Markup)
+
     $fragment = $Marker.OwnerDocument.CreateDocumentFragment()
     $fragment.InnerXml = "<root xmlns:w=""$wordNs"">$Markup</root>"
     $wrapper = $fragment.FirstChild
@@ -256,8 +260,12 @@ function Replace-BodyMarker([Xml.XmlElement] $Marker, [string] $Markup) {
     [void] $Marker.ParentNode.RemoveChild($Marker)
 }
 
-function Set-MetadataControls([xml] $Part, $Config, $Values, $Found) {
-    $ns = Get-Namespaces $Part
+function Set-MetadataValue {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+        Justification = 'This helper only updates in-memory XML and conversion counters.')]
+    param([xml] $Part, $Config, $Values, $Found)
+
+    $ns = Get-WordNamespace $Part
     foreach ($control in $Part.SelectNodes('//w:sdt[w:sdtPr/w:tag]', $ns)) {
         $tag = $control.SelectSingleNode('w:sdtPr/w:tag', $ns).GetAttribute('val', $wordNs)
         foreach ($mapping in $Config.metadataTags.PSObject.Properties) {
@@ -303,7 +311,9 @@ $mdPath = (Resolve-Path -LiteralPath $Markdown).ProviderPath
 $configPath = (Resolve-Path -LiteralPath $TemplateConfig).ProviderPath
 $configDir = [IO.Path]::GetDirectoryName($configPath)
 $config = Get-Content -Raw -LiteralPath $configPath | ConvertFrom-Json
-$template = (Resolve-Path -LiteralPath (Join-Path $configDir $config.template)).ProviderPath
+$templateInput = $config.template
+if (-not [IO.Path]::IsPathRooted($templateInput)) { $templateInput = Join-Path $configDir $templateInput }
+$template = (Resolve-Path -LiteralPath $templateInput).ProviderPath
 $mdDir = [IO.Path]::GetDirectoryName($mdPath)
 if (-not $Metadata) { $Metadata = [IO.Path]::ChangeExtension($mdPath, '.metadata.json') }
 if (-not $Output) { $Output = [IO.Path]::ChangeExtension($mdPath, '.docx') }
@@ -444,11 +454,11 @@ try {
     $zip = [IO.Compression.ZipFile]::Open($temp, [IO.Compression.ZipArchiveMode]::Update)
     try {
         $doc = Read-Part $zip 'word/document.xml'
-        $ns = Get-Namespaces $doc
+        $ns = Get-WordNamespace $doc
         $rels = Read-Part $zip 'word/_rels/document.xml.rels'
         $contentTypes = Read-Part $zip '[Content_Types].xml'
         $styleDoc = Read-Part $zip 'word/styles.xml'
-        $styleNs = Get-Namespaces $styleDoc
+        $styleNs = Get-WordNamespace $styleDoc
         $styleNames = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
         foreach ($styleNode in $styleDoc.SelectNodes('/w:styles/w:style', $styleNs)) {
             $styleNameNode = $styleNode.SelectSingleNode('w:name', $styleNs)
@@ -463,7 +473,7 @@ try {
         }
         $markers = @{}
         foreach ($bookmark in $config.bookmarks.PSObject.Properties) {
-            $markerMatches = @(Find-BodyMarker $doc $ns $bookmark.Value)
+            $markerMatches = @(Find-BodyMarker -Document $doc -Ns $ns -Name $bookmark.Value)
             if ($markerMatches.Count -ne 1) { throw "Expected one body paragraph with bookmark '$($bookmark.Value)'." }
             if ($markerMatches[0].SelectSingleNode('w:pPr/w:sectPr', $ns)) {
                 throw "Bookmark '$($bookmark.Value)' shares a paragraph with a section break."
@@ -471,12 +481,12 @@ try {
             $markers[$bookmark.Name] = $markerMatches[0]
         }
         $found = @{ title = 0; release = 0; marking = 0 }
-        Set-MetadataControls $doc $config $values $found
+        Set-MetadataValue -Part $doc -Config $config -Values $values -Found $found
         $storyNames = @($zip.Entries.FullName -match '^word/(header|footer)\d+\.xml$')
         foreach ($name in $storyNames) {
             $story = Read-Part $zip $name
-            Set-MetadataControls $story $config $values $found
-            Write-Part $zip $name $story
+            Set-MetadataValue -Part $story -Config $config -Values $values -Found $found
+            Write-Part -Zip $zip -Name $name -Part $story
         }
         foreach ($key in $found.Keys) {
             if ($found[$key] -eq 0) { throw "No template control found for '$key'." }
@@ -500,10 +510,10 @@ try {
                 'break' { $newPage = $true; continue }
                 'heading' {
                     $entryText = [regex]::Replace($block.Text, $inlinePattern, '${bold}${italic}${code}')
-                    $entry = New-Entry ($nextId++) $entryText $config.styles.tocEntries[$block.Level - 1]
+                    $entry = ConvertTo-IndexEntry -Id ($nextId++) -Text $entryText -Style $config.styles.tocEntries[$block.Level - 1]
                     if ($block.Level -le $config.tocDepth) { $allIndexes.contents.Add($entry) }
-                    $runs = (New-BookmarkStart $entry) + (ConvertTo-InlineRuns $block.Text) + (New-BookmarkEnd $entry)
-                    [void] $body.Append((New-Paragraph $config.styles.headings[$block.Level - 1] $runs -NewPage:$newPage))
+                    $runs = (Format-BookmarkStart $entry) + (ConvertTo-InlineRun $block.Text) + (Format-BookmarkEnd $entry)
+                    [void] $body.Append((Format-WordParagraph $config.styles.headings[$block.Level - 1] $runs -NewPage:$newPage))
                 }
                 { $_ -in 'table', 'figure' } {
                     $kind = $block.Kind
@@ -511,34 +521,42 @@ try {
                     $caption = $config.captions.$kind
                     $above = $caption.position -eq 'above'
                     $number = $list.Count + 1
-                    $entry = New-Entry ($nextId++) "$($caption.label) $number. $($block.Text)" $config.styles.exhibitEntries
+                    $entry = ConvertTo-IndexEntry -Id ($nextId++) -Text "$($caption.label) $number. $($block.Text)" -Style $config.styles.exhibitEntries
                     $list.Add($entry)
-                    $captionStyle = $config.styles.($kind + 'Caption')
-                    $captionXml = New-Caption $entry $caption.label $number $block.Text $captionStyle -NewPage:($above -and $newPage)
+                    $captionStyle = if ($kind -eq 'table') { $config.styles.tableCaption } else { $config.styles.figureCaption }
+                    $captionArguments = @{
+                        Entry = $entry
+                        Label = $caption.label
+                        Number = $number
+                        Text = $block.Text
+                        Style = $captionStyle
+                        NewPage = $above -and $newPage
+                    }
+                    $captionXml = Format-WordCaption @captionArguments
                     if ($above) { [void] $body.Append($captionXml) }
                     if ($kind -eq 'table') {
-                        if ($newPage -and -not $above) { [void] $body.Append((New-Paragraph $config.styles.body '' -NewPage)) }
-                        [void] $body.Append((New-Table $block.Rows $block.Alignments $config))
+                        if ($newPage -and -not $above) { [void] $body.Append((Format-WordParagraph $config.styles.body '' -NewPage)) }
+                        [void] $body.Append((Format-WordTable -Rows $block.Rows -Alignments $block.Alignments -Config $config))
                     } else {
                         $image = @{ Id = $nextId++; Bytes = $block.Bytes; Alt = $block.Alt; Size = $block.Size }
-                        $drawing = Add-Image $image $rels $zip $config
-                        [void] $body.Append((New-Paragraph $config.styles.image $drawing -NewPage:($newPage -and -not $above)))
+                        $drawing = Add-Image -Image $image -Relations $rels -Zip $zip -Config $config
+                        [void] $body.Append((Format-WordParagraph $config.styles.image $drawing -NewPage:($newPage -and -not $above)))
                     }
                     if (-not $above) { [void] $body.Append($captionXml) }
                 }
                 default {
-                    [void] $body.Append((New-Paragraph $config.styles.($block.Kind) (ConvertTo-InlineRuns $block.Text) -NewPage:$newPage))
+                    [void] $body.Append((Format-WordParagraph $config.styles.($block.Kind) (ConvertTo-InlineRun $block.Text) -NewPage:$newPage))
                 }
             }
             if ($block.Kind -ne 'break') { $newPage = $false }
         }
-        Replace-BodyMarker $markers.body $body.ToString()
-        $toc = New-Index (Get-TocInstruction $config $styleNames) ($allIndexes.contents.ToArray()) $config.styles.tocEntries[0]
-        $listTables = New-Index ('TOC \h \z \c "{0}"' -f $config.captions.table.label) ($allIndexes.tables.ToArray()) $config.styles.exhibitEntries
-        $listFigures = New-Index ('TOC \h \z \c "{0}"' -f $config.captions.figure.label) ($allIndexes.figures.ToArray()) $config.styles.exhibitEntries
-        Replace-BodyMarker $markers.contents ($toc -join '')
-        Replace-BodyMarker $markers.tables ($listTables -join '')
-        Replace-BodyMarker $markers.figures ($listFigures -join '')
+        Set-BodyMarkerContent -Marker $markers.body -Markup $body.ToString()
+        $toc = Format-WordIndex -Instruction (Get-TocInstruction $config $styleNames) -Entries ($allIndexes.contents.ToArray()) -FallbackStyle $config.styles.tocEntries[0]
+        $listTables = Format-WordIndex -Instruction ('TOC \h \z \c "{0}"' -f $config.captions.table.label) -Entries ($allIndexes.tables.ToArray()) -FallbackStyle $config.styles.exhibitEntries
+        $listFigures = Format-WordIndex -Instruction ('TOC \h \z \c "{0}"' -f $config.captions.figure.label) -Entries ($allIndexes.figures.ToArray()) -FallbackStyle $config.styles.exhibitEntries
+        Set-BodyMarkerContent -Marker $markers.contents -Markup ($toc -join '')
+        Set-BodyMarkerContent -Marker $markers.tables -Markup ($listTables -join '')
+        Set-BodyMarkerContent -Marker $markers.figures -Markup ($listFigures -join '')
         $pngTypes = @($contentTypes.DocumentElement.SelectNodes('*[@Extension="png"]'))
         if ($allIndexes.figures.Count -gt 0 -and $pngTypes.Count -eq 0) {
             $type = $contentTypes.CreateElement('Default', $contentTypeNs)
@@ -551,14 +569,14 @@ try {
         $coreNs.AddNamespace('dc', 'http://purl.org/dc/elements/1.1/')
         $title = $core.SelectSingleNode('//dc:title', $coreNs)
         if ($title) { $title.InnerText = $values.title }
-        Write-Part $zip 'docProps/core.xml' $core
-        Write-Part $zip 'word/document.xml' $doc
-        Write-Part $zip 'word/_rels/document.xml.rels' $rels
-        Write-Part $zip '[Content_Types].xml' $contentTypes
+        Write-Part -Zip $zip -Name 'docProps/core.xml' -Part $core
+        Write-Part -Zip $zip -Name 'word/document.xml' -Part $doc
+        Write-Part -Zip $zip -Name 'word/_rels/document.xml.rels' -Part $rels
+        Write-Part -Zip $zip -Name '[Content_Types].xml' -Part $contentTypes
     } finally { $zip.Dispose() }
     [IO.File]::Move($temp, $destination, $Force.IsPresent)
 } finally {
     if ([IO.File]::Exists($temp)) { [IO.File]::Delete($temp) }
 }
 
-Write-Host "Created $destination"
+Write-Information "Created $destination" -InformationAction Continue
