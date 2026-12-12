@@ -1,0 +1,458 @@
+# md-word
+
+A PowerShell tool that converts Markdown into a Word document that matches an existing Word template. Engineers write content in Markdown and never format anything in Word.
+
+## Read this first
+
+This file was written in planning sessions away from the main development copy. The planner could see only the code in this repository, which is an **older snapshot**. The development copy you are probably working in is newer.
+
+- **This file decides what the tool should do.** The development copy decides how it is done. Keep its structure, names and working behavior unless the user asks for a change.
+- **Check before you build.** For each item below, look for it in the current code first. If it exists and works, leave it alone. If it works differently from this file, tell the user and ask which should win.
+- **The existing converter mostly works.** Extend it. Do not rewrite it, change its language or swap its approach.
+- **This repository is public and one-way.** Work flows from here to the development copy. Never push from the development copy to this repository, and never put real templates, documents, names, document numbers or markings in it.
+- **The user's current instruction beats this file.**
+
+Labels used below:
+
+| Label | Meaning |
+| --- | --- |
+| **Decided** | The user stated or approved this. Build it this way. |
+| **Default** | A suggestion that was not explicitly confirmed. Use it unless the template or the user says otherwise, and mention it when you build it. |
+| **Later** | A good idea for a future version. Do not build it now, but avoid choices that would block it. |
+
+### What to pick up
+
+The features under "Requirements", in the order given under "Build order".
+
+### What to ignore for now
+
+- Handling future template changes. The target is the **current template only**. The user will deal with a new template when one arrives.
+- Making the extractor work on any template. It already exists and does its job.
+- Everything under "Later" and "Out of scope".
+- The ZIP files, sample templates and line-level details of the code in this repository, if the development copy has moved past them.
+
+## Why the tool exists
+
+Documents written directly in Word drift from the template. An engineer opens last year's document, changes fonts or styles, and the result looks fine but is wrong: the footer is out of date, or a figure is missing from the List of Figures because its caption style changed. Other people then spend hours repairing the formatting. Some documents run past 80,000 words with many tables, figures and sections.
+
+The tool separates content from formatting:
+
+- **Markdown is the master copy.** Word is output and can be regenerated at any time.
+- **The template controls appearance.** Engineers supply words and values, never layout.
+- **Mistakes stop the conversion.** A document that converts should be right. A wrong document that looks finished is the worst outcome.
+
+## How it works
+
+| Step | Input | Output | Needs Word |
+| --- | --- | --- | --- |
+| 1. Extract | Word template | JSON describing the template | No |
+| 2. Convert | Markdown, JSON and template | `.docx` | No |
+| 3. Finish | Converted `.docx` | Same file with fields and page numbers updated | Yes |
+
+**Decided**
+
+- The extractor runs once per template. Engineers pass the resulting JSON to the converter as an argument.
+- The JSON is a map: style names, locations and settings. The template `.docx` travels with it, and the converter copies that file so the cover, headers and footers stay exact.
+- Template details, such as style names, belong in the JSON and never in the script. Extend the JSON when a new feature needs a new style or location.
+- Steps 1 and 2 read and write the `.docx` XML directly. Do not build the document through Word COM automation. It is slower, can hang on a dialog, and Word may add its own formatting.
+
+## Requirements
+
+### 1. Frontmatter
+
+**Decided.** YAML frontmatter at the top of the Markdown file supplies the cover, header, footer, signature and revision history values.
+
+~~~yaml
+---
+title: Server Installation Instructions
+document_number: ABC-12345
+marking: Internal Use Only
+status: draft
+signatures:
+  - role: Prepared by
+    name: Engineer Name
+  - role: Approved by
+    name: Manager Name
+revisions:
+  - revision: "A"
+    date: 2026-03-02
+    affected: All
+    change: Initial release
+    author: Engineer Name
+  - revision: "B"
+    date: 2026-12-12
+    affected: ["@install-server", "@error-codes"]
+    change: Updated install steps and added error codes
+    author: Engineer Name
+---
+~~~
+
+The single-value fields are examples. Take the real set from the current template: everything on the cover, in the header and in the footer that differs from one document to the next.
+
+- Each value is entered once and filled in everywhere it appears, including the Word document properties where the template uses them.
+- Fixed wording stays in the template. If engineers could type the whole footer, old footers would be copied from document to document, which is the problem this tool removes. Page numbers are always automatic.
+- The **last** entry in `revisions` supplies the current revision and date. There are no separate `revision` or `date` fields, so the cover cannot disagree with the revision history.
+- The JSON maps each field to its place in the template and records whether it is required. A missing required field or an unknown field stops the conversion and names the field.
+
+**Default**
+
+- Frontmatter replaces the older companion `.metadata.json` file. Keep reading that file when a document has no frontmatter, so existing documents still convert. Stop if both are present.
+- Treat `revision` and `document_number` as text. An unquoted `1.0` must not become `1`.
+
+PowerShell has no built-in YAML reader. Ask the user whether modules can be installed. If so, `powershell-yaml` is an option. If not, write a small reader for exactly the shapes shown in this file (text values, lists, and lists of simple entries) and have it reject anything else with a line number. Names such as `"@install-server"` must be quoted, because `@` cannot start a plain YAML value.
+
+### 2. Document structure and page numbers
+
+**Decided.** This is the fixed order:
+
+| Part | Header and footer | Page numbers | Filled from |
+| --- | --- | --- | --- |
+| Cover | None | Counts as i, not shown | Frontmatter |
+| Signatures | Yes | ii | Frontmatter |
+| Revision history | Yes | iii | Frontmatter |
+| Table of Contents | Yes | Continues in lowercase roman | Generated |
+| List of Tables | Yes | Continues | Generated |
+| List of Figures | Yes | Continues | Generated |
+| Body | Yes | Restarts at 1 | Markdown |
+| Each appendix | Yes | Restarts at A-1, B-1... | Markdown |
+
+If one of the early parts runs to several pages, the later roman numerals move along.
+
+**Default**
+
+- The TOC and each list start on a new page.
+- Leave out an empty List of Tables or List of Figures along with its heading.
+- A landscape page in the body or an appendix continues the surrounding page numbering.
+
+**Word details**
+
+- Each change in page numbering needs its own section. Front matter uses `w:pgNumType` with `w:fmt="lowerRoman"` and `w:start="2"`. The body uses decimal with `w:start="1"`. A section that continues the numbering has no `w:start`.
+- A section's `w:sectPr` sits in the last paragraph of that section. The final section's `w:sectPr` is the last child of `w:body`. When appendices follow the body, the body needs its own `w:sectPr` before the first appendix.
+- A section with no header or footer references inherits them from the section before it.
+
+### 3. Heading, table and figure numbers
+
+**Decided**
+
+| Markdown | Body | Appendix A |
+| --- | --- | --- |
+| `#` | 1 | Appendix A |
+| `##` | 1.1 | A.1 |
+| `###` | 1.1.1 | A.1.1 |
+| Table | Table 1 | Table A-1 |
+| Figure | Figure 1 | Figure A-1 |
+
+- Engineers never type section numbers, appendix letters, or table and figure numbers.
+- Tables and figures restart in each appendix.
+- Numbers are live in Word: headings use the template's numbered styles, and captions use fields.
+
+**Default**
+
+- Support as many heading levels as the template defines. Stop on anything deeper.
+- Stop on a heading with a typed number, such as `## 3.2 Install Server`, because Word would show the number twice.
+- Appendix tables and figures appear in the main lists after the body entries.
+
+**Word details**
+
+- Follow the way the template builds its lists. A List of Figures can collect entries by caption label (`TOC \c "Figure"`) or by paragraph style (`TOC \t`). A caption must use whatever the list collects, or it will be missing from the list.
+- The usual approach to appendices is to give them their own built-in heading levels in the template's multilevel list, for example Heading 7 for "Appendix A", Heading 8 for "A.1" and Heading 9 for "A.1.1". See what the current template does before choosing. The TOC instruction must include these styles.
+- With Heading 7 as the appendix heading, an appendix caption would be: `Table`, a space, `{ STYLEREF 7 \s }`, a hyphen, then `{ SEQ Table \* ARABIC \s 7 }`. Using the same `SEQ` label as the body keeps appendix tables in the main list.
+- For page numbers, do not type "A-" into the footer. The footer would look right, but the TOC would show only the page number. Use Word's chapter numbering in `w:pgNumType`, with `w:chapStyle` set to the appendix heading level and `w:chapSep="hyphen"`. Test this early with the real template, in both the footer and the TOC.
+
+### 4. Appendices
+
+**Decided.** The converter assigns letters by order, so adding or moving an appendix re-letters everything.
+
+In a single file, a heading starts each appendix:
+
+~~~markdown
+# Appendix: Port List {#port-list}
+~~~
+
+In a split document, appendices have their own list in the frontmatter. See "Split documents".
+
+**Default:** nothing but appendices may follow the first appendix.
+
+### 5. Captions, names and cross-references
+
+**Decided.** Captions go directly below the table or image. A name in braces makes the item available for cross-references.
+
+~~~markdown
+| Port | Purpose |
+| --- | --- |
+| 443 | Web access |
+Table: Required ports {#required-ports}
+
+![Configuration screen](images/config.png)
+Figure: Configuration screen {#config-screen}
+
+## Install the server {#install-server}
+
+Open the ports listed in [@required-ports] before starting [@install-server].
+~~~
+
+The last line becomes "Open the ports listed in Table 12 before starting Section 3.2."
+
+| Target | Text in Word |
+| --- | --- |
+| Table | Table 12, or Table A-1 |
+| Figure | Figure 3, or Figure A-1 |
+| Body heading | Section 3.2 |
+| Appendix | Appendix A |
+
+- References are live Word fields, so they follow later renumbering.
+- An unknown or duplicate name stops the conversion.
+- Names are optional. `Table:` and `Figure:` lines without one work as before.
+- The `{#name}` text never appears in the document.
+
+**Default:** a heading inside an appendix reads "Section A.1".
+
+**Word details**
+
+- Table and figure references are `REF` fields to a bookmark. That bookmark must cover only the label and number, not the caption text.
+- Heading references use `REF` with `\r` to get the paragraph number. If the appendix heading's number format already contains the word "Appendix", do not add it again.
+- Word bookmark names allow only letters, digits and underscores, must not start with a digit, and are limited to 40 characters. Convert names such as `install-server` safely, without creating clashes.
+- Write the correct number as the field's initial text, so the document reads properly before its fields are updated.
+
+### 6. Content inside sections
+
+**Decided**
+
+| Content | Markdown |
+| --- | --- |
+| Command input | `> systemctl stop example` |
+| Command output or file contents | Fenced code block |
+| Notes | `Note:`, `Caution:` or `Warning:` at the start of a line |
+| Checklist | `- [ ] Backup completed` |
+| Procedure | `1.` with indented sub-steps |
+
+Example:
+
+~~~markdown
+1. Stop the service and check its status.
+
+   > systemctl stop example
+   > systemctl status example
+
+2. Open the file shown in [@config-screen].
+
+   Warning: Back up the file before changing it.
+
+3. Change the port.
+   1. Find the `port` line.
+   2. Set it to `443`.
+~~~
+
+**Command input**
+
+- `>` means command input, not a quotation. This differs from standard Markdown on purpose, so do not "correct" it.
+- Each `>` line stays on its own line and is never joined to the next.
+- Everything after `> ` is kept exactly, including spaces, `*`, `_`, `|` and straight quotes. Do not read it as Markdown. People paste these commands.
+- It has its own Word style, recorded in the JSON.
+
+**Procedures**
+
+- Numbering continues past commands, code, notes, figures and tables inside a procedure.
+- Each new procedure restarts at 1.
+- Sub-steps use the template's format for that level, such as a, b, c.
+
+In Word, give each procedure its own `w:num` that points to the template's list definition and includes a start override. Otherwise numbering runs on from the previous procedure.
+
+**Notes, cautions and warnings** each map to a template style. If the template has no matching style, tell the user and let them choose a substitute for the JSON. Never invent formatting in the script.
+
+**Default**
+
+- Checklist items use a plain box symbol, not a clickable control. `- [x]` shows a checked box.
+- Links become Word hyperlinks.
+- Nested bullets keep their levels, and an indented continuation line stays with its bullet.
+
+### 7. Signature page
+
+**Decided**
+
+- It has a fixed place directly after the cover and shows page number ii.
+- The template controls its layout. The frontmatter lists each person's role and name.
+- Signature and date lines stay blank. The date records when that person signed, so never fill it in.
+
+**Default:** the template has one sample signature line, and the converter repeats it for each person listed.
+
+### 8. Revision history
+
+**Decided**
+
+- The columns are revision, date, pages affected, change and author.
+- Section numbers are acceptable under "pages affected", so the converter does not need page numbers. `["@install-server", "@error-codes"]` becomes "Section 3.2, Appendix B".
+- `All` is acceptable for a new document or a significant change in structure.
+- Older entries must keep the section numbers from their own release. They are history, and later renumbering must not change them.
+
+**Default**
+
+- `affected` also accepts plain text, such as `Section 3.2, Appendix B`. Until a release command exists, the engineer replaces the names with plain text at release.
+- Stop if any entry except the last still uses `@names`.
+- A table or figure name resolves to the section that contains it.
+
+### 9. Split documents
+
+**Decided.** A long document can be split into several files and joined at conversion. The main file holds the frontmatter and lists the parts in order:
+
+~~~yaml
+sections:
+  - introduction.md
+  - install-server.md
+appendices:
+  - port-list.md
+  - error-codes.md
+~~~
+
+- Order comes from the list, not from file names.
+- Numbers and names work across the whole document. Any file can refer to any other.
+
+**Default**
+
+- List paths are relative to the main file. Image paths are relative to the file that contains them.
+- Only the main file has frontmatter.
+- Each appendix file starts with a plain `#` heading. Its place in `appendices` makes it an appendix, so it does not need the `Appendix:` prefix.
+- If `sections` is used, the main file has no body text of its own.
+- A missing or repeated file stops the conversion.
+
+Keep the source file and line number with every line as files are joined. Errors are useless in a joined document without them.
+
+### 10. Draft watermark
+
+**Decided**
+
+- `status: draft` in the frontmatter adds a "DRAFT" watermark at 45 degrees to **every page**, including the cover, signature page, appendices and landscape pages.
+- It should be very faint and sit behind the text. The user's words were "almost opaque", which was taken to mean almost transparent.
+- A `-Draft` argument also adds it. The argument can add the watermark but never remove it, so removal is always a visible change to the document.
+
+**Default:** leaving out `status` means no watermark. Any value other than `draft` stops the conversion.
+
+**Word details**
+
+- Word stores watermarks in headers, as a shape anchored there. Rotation 315 gives the usual rise from lower left to upper right.
+- Add it to every header in use, including first-page and even-page headers.
+- The cover has no header, so a draft needs one that holds only the watermark. It must not add visible header text or leak into other sections.
+- The converter adds it to the output. Never change the template file.
+
+### 11. Finishing in Word
+
+Today this step is manual: open the file, press Ctrl+A then F9, and save.
+
+**Decided.** A `-Finish` option on the converter does it through Word COM automation:
+
+1. Start a separate Word instance, hidden, with alerts off, and open the converted file.
+2. Update all fields, then the TOC, List of Tables and List of Figures.
+3. Search for field errors, such as "Error! Reference source not found", and report any.
+4. Save, close the document and quit that Word instance, even if a step fails. Never close a Word window the user already had open.
+
+If Word is missing or COM is blocked, keep the converted file and print the manual instructions. That is not a failed conversion.
+
+`$doc.Fields.Update()` covers only the main text. Headers and footers are separate story ranges and need their own update.
+
+Check that COM works on the machine before building this:
+
+~~~powershell
+$w = New-Object -ComObject Word.Application; $w.Version; $w.Quit()
+~~~
+
+A version number means PowerShell can start Word. It does not prove that updating and saving will work.
+
+## Errors
+
+**Decided**
+
+- Anything the converter cannot handle stops the conversion with the file and line number. It never passes through as literal text.
+- A failed conversion leaves no partial output and does not touch an existing file.
+- Replacing an existing output requires `-Force`. The existing file might be a signed copy.
+
+Messages should say what is wrong and how to fix it, for example:
+
+~~~text
+install-server.md, line 42: No table, figure or heading is named 'required-port'. Did you mean 'required-ports'?
+~~~
+
+### Gaps seen in the older snapshot
+
+Check whether the development copy still has these. Each one produced a wrong document with no error, or could:
+
+- Links and `~~strikethrough~~` appeared as literal text.
+- `---` appeared as literal text. Frontmatter handling must not hide a stray `---` later in the file.
+- Nested bullets were flattened to one level.
+- An indented continuation line under a bullet became a separate paragraph.
+- `- [ ]` was treated as an ordinary bullet, with the brackets in its text.
+- Escapes such as `\*` and italics written as `_text_` were not recognized.
+
+## Out of scope
+
+- **Merged table cells.** The user considers them a poor way to represent data. Repeat the value in each row or split the table. A form that needs merged cells belongs in the template.
+- **Engineers controlling formatting from Markdown**, such as fonts, colors or spacing.
+- **Word as an editable source.** Edits made in Word are lost at the next conversion, by design.
+
+## Later
+
+- Release command that freezes the revision history and refuses drafts
+- Starter Markdown file for each template
+- Check command that lists every problem without converting
+- Converting one section for preview, with numbers from the full document
+- Short template names, such as `-Template misc`, that resolve to a shared folder
+- Sections shared by several documents
+- Report of what changed between two template versions
+- Extractor support for templates without prepared tags and bookmarks (see below)
+- List of comments and tracked changes from a reviewed Word file, matched to Markdown lines
+- Import of existing Word documents. This may need to move up if the first real document is an existing long one, because otherwise someone has to convert it to Markdown by hand.
+- Affected sections suggested from git history
+- PDF export during the finishing step
+
+### Extractor design for later
+
+This is for when the template changes. Do not build it now.
+
+The extractor should work on a template exactly as it is posted, with no tags or bookmarks added first. It should identify:
+
+- Styles for headings, body text, bullets, steps, tables, captions, command input, code, notes, cautions, warnings and checklists
+- How the template builds its TOC, List of Tables and List of Figures
+- Fill-in values on the cover and in headers and footers. Look for Word's fill-in fields first, then document properties, then placeholder text such as `<Document Title>`.
+- Where the body begins and ends, and which fixed wording stays
+- Page layout, sections and page numbering
+
+When a choice is unclear, it should make a best guess, ask the person running it to confirm, and remember the answer for the next version of that template. It should report styles the template lacks so a substitute can be chosen, and warn when the template breaks the structure in "Document structure and page numbers".
+
+## Build order
+
+Start by comparing the development copy with this file. Show the user a short list of what is done, partly done, missing or different, and agree on the starting point. Then suggest this order:
+
+1. Frontmatter, including the cover, header and footer values
+2. Signature page and revision history
+3. Page numbering for the front matter and body
+4. Appendices, with heading, caption and page numbers
+5. Names and cross-references, including those in the revision history
+6. Steps, commands, code, notes, checklists and nested lists
+7. Split documents
+8. Draft watermark
+9. `-Finish`
+
+Try the appendix page numbers early. They depend most on how the template is built.
+
+## Working on the code
+
+- Build one feature at a time and keep existing documents converting correctly.
+- Add tests for each feature, including the error cases. The snapshot uses Pester and PSScriptAnalyzer through `Invoke-Checks.ps1`. Use whatever the development copy has now.
+- Tests can inspect the XML, but they cannot prove how Word displays it. After each feature, ask the user to open the result in desktop Word, update the fields and compare it with the template.
+- Use made-up content in tests and samples.
+- Keep the README in step with the syntax engineers use.
+- Keep progress notes in a separate file, not here. New versions of this file will be pulled from the public repository, and local edits would conflict.
+
+A feature is done when its tests pass, the document opens in Word without a repair message, the result matches the template, and no manual formatting is needed.
+
+## Ask the user
+
+Ask these when they become relevant, not all at once:
+
+1. Which values on the cover, header and footer change between documents, and which are required?
+2. Is the date on the cover always the date of the latest revision?
+3. Does the footer show a total, as in "Page X of Y"? If so, what should it count?
+4. Can extra PowerShell modules be installed?
+5. Can PowerShell start Word through COM?
+6. Which template styles should be used for command input, code, notes, cautions, warnings and checklists?
+7. Which real document should be the first full test? A new, shorter one is easiest. An existing long one needs converting to Markdown first, which may move importing forward.
+8. How do reviews come back today: comments, tracked changes or direct edits in Word? Does the team use git? The answers decide how useful the review features under "Later" would be.
