@@ -31,6 +31,27 @@ When a choice is ambiguous, it makes a best guess and asks the maintainer to con
 
 **Proposed:** the JSON is a map of the template, not a full copy of it. It travels with the template `.docx`, and the converter copies the cover, headers and footers from that file so they stay exact.
 
+## How it runs
+
+| Step | What happens | Needs Word |
+| --- | --- | --- |
+| Extract | Template in, JSON out | No |
+| Convert | Markdown, JSON and template in, `.docx` out | No |
+| Finish | Word updates the TOC, lists, cross-references and page numbers, then saves | Yes |
+
+The extractor and converter read and write the `.docx` XML directly. They do not build the document through Word, which is slower and may apply its own formatting.
+
+### The finishing step
+
+Today this is manual: open the file, press Ctrl+A then F9, and save. A `-Finish` option on the converter will do it through Word's COM automation:
+
+1. Open the converted file in Word with alerts turned off.
+2. Update all fields, including those in headers and footers, then the TOC, List of Tables and List of Figures.
+3. Search the result for field errors, such as "Error! Reference source not found", and report any.
+4. Save, close the document and quit Word, even if a step fails.
+
+If Word is missing or COM is blocked, the converter still produces the file and prints the manual instructions. PDF export could be added here later.
+
 ## Document structure
 
 | Part | Header and footer | Page numbers | Filled from |
@@ -169,6 +190,7 @@ Suggested build order:
 6. Steps, commands, code, notes and checklists.
 7. Split documents.
 8. Draft watermark.
+9. `-Finish` option, with the manual step as the fallback.
 
 Clear errors and tests belong in every step. After each step, open the result in desktop Word, update the fields and compare it with the template.
 
@@ -195,6 +217,12 @@ Version 1 is done when one real document converts with no manual formatting in W
 - **Watermark.** Word stores watermarks in headers. Every section needs one, including first-page and even-page headers where used. The cover needs a header that holds only the watermark.
 - **YAML in PowerShell.** PowerShell has no built-in YAML reader. Choose between a module and a small reader for the limited format above.
 
+- **Word automation at work.** Run this in PowerShell on a work machine. A version number, such as 16.0, means PowerShell can start Word. Opening, updating and saving a converted file still needs its own test.
+
+  ~~~powershell
+  $w = New-Object -ComObject Word.Application; $w.Version; $w.Quit()
+  ~~~
+
 ## Open questions
 
 1. Which document goes first? An existing 80,000-word document may move importing forward. A new, shorter one avoids that.
@@ -202,4 +230,5 @@ Version 1 is done when one real document converts with no manual formatting in W
 3. Is the date on the cover always the revision date?
 4. Does the footer show a total, as in "Page X of Y"? If so, what does it count?
 5. Can extra PowerShell modules be installed on work machines?
-6. How do reviews come back today, and does the team use git?
+6. Can PowerShell start Word through COM on work machines?
+7. How do reviews come back today, and does the team use git?
