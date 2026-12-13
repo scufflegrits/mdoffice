@@ -29,7 +29,7 @@ md-portal removes that step.
 5. Click Convert. The page shows each step as it happens: PowerShell, Markdown, Word file, page numbers. The Markdown is always checked first, and every problem is listed with a button to open it in VS Code. **Check again** checks your fixes without converting.
 6. Open the result in Word.
 
-Behind the page, a Python server running only on your PC opens the file windows and runs the converter. It needs Python 3.9 or later, PowerShell 7 and md-word, and nothing else to install. Word is needed to open the result and update its page numbers.
+Behind the page, a Python server running only on your PC opens the file windows and runs the converter. It needs Python 3.9 or later, PowerShell 7 with the `powershell-yaml` module, and md-word. See [md-word's requirements](../md-word/README.md#requirements) for the install command. Word is needed to open the result and update its page numbers.
 
 The server accepts connections only from your own PC, and only from the page it opened.
 

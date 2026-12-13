@@ -108,7 +108,7 @@ templates/
 
 ### Running the converter
 
-- The PowerShell step checks that PowerShell 7 (`pwsh`), the converter script and the template can be found. If not, say what is missing.
+- The PowerShell step checks that PowerShell 7 (`pwsh`), the `powershell-yaml` module, the converter script and the template can be found. If not, say what is missing.
 - Pass arguments as a list, never as one command string. File names contain spaces and symbols.
 - The Markdown step needs a check mode in the converter that lists every problem without creating a file. `../md-word/CLAUDE.md` describes it. Never write those checks in Python, or the two will disagree. Until it exists, show the first problem the converter reports.
 - Use the exit code to decide whether it worked. Show the converter's message, without PowerShell's formatting noise.

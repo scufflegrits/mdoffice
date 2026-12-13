@@ -2,6 +2,21 @@
 
 Convert a Markdown document to an editable `.docx` using PowerShell 7 and an existing Word template. The output uses the template’s cover, headers, footers, and styles. The Table of Contents, List of Tables, and List of Figures appear in that order before the body. Images are embedded where they appear in the Markdown.
 
+## Requirements
+
+| Requirement | Why |
+| --- | --- |
+| PowerShell 7 | Runs the converter |
+| The `powershell-yaml` module | Reads the document details in the frontmatter at the top of each Markdown file |
+
+To install the module, run this in PowerShell 7. It installs for your account only, so no administrator rights are needed:
+
+~~~powershell
+Install-Module -Name powershell-yaml -Scope CurrentUser
+~~~
+
+If PowerShell asks whether to trust the PowerShell Gallery, answer **Y**.
+
 ## Choose a bundle
 
 | Bundle | Contents |
