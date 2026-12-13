@@ -405,13 +405,36 @@ function Get-TocInstruction($Config, $StyleNames) {
 # Problems in the document are collected, not thrown, so they can all be reported at once.
 # Problems with the setup, such as a broken template, still stop at once.
 $problems = [Collections.Generic.List[object]]::new()
-function Add-Problem([object] $Line, [string] $Message, [string] $File = $script:mdName) {
+# Which file and line each line of the joined document came from. Empty until the parts are joined.
+$sourceOfLine = $null
+$fileLineOf = $null
+$sources = $null
+# A line number is counted in the joined document. It is turned back into the file and line it came from,
+# because a split document is read as one.
+function Add-Problem([object] $Line, [string] $Message, [string] $File) {
+    if (-not $File) {
+        $File = $script:mdName
+        if ($null -ne $Line -and $script:sourceOfLine) {
+            $File = $script:sources[$script:sourceOfLine[[int] $Line - 1]].File
+            $Line = $script:fileLineOf[[int] $Line - 1]
+        }
+    }
     $script:problems.Add([pscustomobject] [ordered] @{ file = $File; line = $Line; message = $Message })
+}
+
+# Describes a line of the joined document for a message, naming its file when that differs from the other line's.
+function Get-LineLabel([int] $Index, [int] $From) {
+    $label = "line $($script:fileLineOf[$Index])"
+    if ($script:sourceOfLine[$Index] -ne $script:sourceOfLine[$From]) { $label += " of $($script:sources[$script:sourceOfLine[$Index]].File)" }
+    $label
 }
 
 # Reads the YAML frontmatter at the top of the file, if there is one. Returns the values as text,
 # exactly as typed, so a release such as 1.0 is never read as a number, and the index of the closing line.
-function Read-Frontmatter([string[]] $Lines, [string[]] $Fields) {
+function Read-Frontmatter([string[]] $Lines, [string[]] $Fields, [string[]] $ListFields = @(), [string[]] $OptionalFields = @()) {
+    $allFields = @($Fields) + @($OptionalFields) + @($ListFields)
+    $fieldLines = @{}
+    $itemLines = @{}
     if ($Lines.Length -eq 0 -or $Lines[0].TrimEnd() -cne '---') { return $null }
     $end = -1
     for ($n = 1; $n -lt $Lines.Length; $n++) {
@@ -421,7 +444,7 @@ function Read-Frontmatter([string[]] $Lines, [string[]] $Fields) {
     if ($end -lt 0) {
         # Without the closing line, nothing after it can be checked sensibly.
         Add-Problem 1 'The frontmatter has no closing --- line. Add one after the last field.'
-        return @{ Values = $values; End = $Lines.Length - 1 }
+        return @{ Values = $values; End = $Lines.Length - 1; FieldLines = $fieldLines; ItemLines = $itemLines }
     }
     try {
         Import-Module powershell-yaml -ErrorAction Stop
@@ -438,22 +461,37 @@ function Read-Frontmatter([string[]] $Lines, [string[]] $Fields) {
         if ($problem.PSObject.Properties['Start'] -and $problem.Start) { $line = [int] $problem.Start.Line + 1 }
         $reason = $problem.Message -replace '^\(Line: [^)]*\): ', ''
         Add-Problem $line "The frontmatter is not valid YAML: $reason"
-        return @{ Values = $values; End = $end }
+        return @{ Values = $values; End = $end; FieldLines = $fieldLines; ItemLines = $itemLines }
     }
     if ($end -gt 1 -and $yaml.Documents.Count -gt 0) {
         $root = $yaml.Documents[0].RootNode
         if ($root -isnot [YamlDotNet.RepresentationModel.YamlMappingNode]) {
             Add-Problem 2 "The frontmatter must be a list of fields, such as 'title: Server Installation'."
-            return @{ Values = $values; End = $end }
+            return @{ Values = $values; End = $end; FieldLines = $fieldLines; ItemLines = $itemLines }
         }
         foreach ($entry in $root.Children.GetEnumerator()) {
             $line = [int] $entry.Key.Start.Line + 1
             $name = [string] $entry.Key
-            if ($Fields -cnotcontains $name) {
-                Add-Problem $line "Unknown field '$name'. The fields are $($Fields -join ', ')."
+            if ($allFields -cnotcontains $name) {
+                Add-Problem $line "Unknown field '$name'. The fields are $($allFields -join ', ')."
                 continue
             }
+            $fieldLines[$name] = $line
             $value = $entry.Value
+            if ($ListFields -ccontains $name) {
+                # A list of file names, one per line, each starting with "- ".
+                $items = @()
+                if ($value -is [YamlDotNet.RepresentationModel.YamlSequenceNode]) {
+                    $items = @($value.Children | Where-Object { $_ -is [YamlDotNet.RepresentationModel.YamlScalarNode] -and $_.Value -and $_.Value -notmatch '[\r\n]' })
+                }
+                if ($items.Count -eq 0 -or $items.Count -ne @($value.Children).Count) {
+                    Add-Problem $line "'$name' must be a list of file names, each on its own line starting with '- '."
+                    continue
+                }
+                $values[$name] = @($items | ForEach-Object { [string] $_.Value })
+                $itemLines[$name] = @($items | ForEach-Object { [int] $_.Start.Line + 1 })
+                continue
+            }
             $text = ''
             if ($value -is [YamlDotNet.RepresentationModel.YamlScalarNode]) {
                 $text = [string] $value.Value
@@ -474,7 +512,7 @@ function Read-Frontmatter([string[]] $Lines, [string[]] $Fields) {
             Add-Problem 1 "The frontmatter has no '$field'. Add a line such as '${field}: ...' between the --- lines."
         }
     }
-    @{ Values = $values; End = $end }
+    @{ Values = $values; End = $end; FieldLines = $fieldLines; ItemLines = $itemLines }
 }
 
 $mdPath = (Resolve-Path -LiteralPath $Markdown).ProviderPath
@@ -489,7 +527,7 @@ $mdDir = [IO.Path]::GetDirectoryName($mdPath)
 if (-not $Output) { $Output = [IO.Path]::ChangeExtension($mdPath, '.docx') }
 $lines = [IO.File]::ReadAllLines($mdPath, $utf8)
 $metadataFields = 'title', 'release', 'marking'
-$frontmatter = Read-Frontmatter $lines $metadataFields
+$frontmatter = Read-Frontmatter -Lines $lines -Fields $metadataFields -ListFields 'sections', 'appendices'
 $metadataPath = $null
 $values = $null
 if ($frontmatter) {
@@ -610,7 +648,73 @@ function Skip-ExcludedText([string[]] $Lines, [int] $First, [int] $Last) {
         $Lines[$begin] = ''
     }
 }
-Skip-ExcludedText -Lines $lines -First 0 -Last ($lines.Length - 1)
+# A long document can be split into parts. The main file lists them under 'sections' in its frontmatter, and they are
+# read as one document, so numbers and names work across all of them. Every line keeps its own file and line number.
+$sources = [Collections.Generic.List[object]]::new()
+$sources.Add(@{ File = $mdName; Dir = $mdDir; First = 0 })
+$allLines = [Collections.Generic.List[string]]::new([string[]] $lines)
+$sourceList = [Collections.Generic.List[int]]::new()
+$numberList = [Collections.Generic.List[int]]::new()
+for ($n = 0; $n -lt $lines.Length; $n++) { $sourceList.Add(0); $numberList.Add($n + 1) }
+$hasParts = $frontmatter -and $frontmatter.Values.Contains('sections')
+if ($frontmatter -and $frontmatter.Values.Contains('appendices')) {
+    Add-Problem $frontmatter.FieldLines['appendices'] 'Appendices are not supported yet. List the appendix files under sections for now.'
+}
+if ($hasParts) {
+    $listed = @{ $mdPath = $true }
+    $entries = @($frontmatter.Values['sections'])
+    for ($k = 0; $k -lt $entries.Count; $k++) {
+        $entry = $entries[$k]
+        $entryLine = $frontmatter.ItemLines['sections'][$k]
+        $partPath = [IO.Path]::GetFullPath($entry, $mdDir)
+        if ($partPath -ieq $mdPath) {
+            Add-Problem $entryLine "'$entry' is the main file itself. List only the parts."
+            continue
+        }
+        if ($listed.ContainsKey($partPath)) {
+            Add-Problem $entryLine "'$entry' is listed more than once. Each part can appear only once."
+            continue
+        }
+        $listed[$partPath] = $true
+        if (-not (Test-Path -LiteralPath $partPath -PathType Leaf)) {
+            Add-Problem $entryLine "The part '$entry' was not found. Paths are relative to $mdName."
+            continue
+        }
+        $partLines = [IO.File]::ReadAllLines($partPath, $utf8)
+        $display = [IO.Path]::GetRelativePath($mdDir, $partPath) -replace '\\', '/'
+        if ($partLines.Length -gt 0 -and $partLines[0].TrimEnd() -ceq '---') {
+            # Only the main file has frontmatter. Leave this out, so the rest of the part can still be checked.
+            Add-Problem 1 "Only the main file, $mdName, has frontmatter. Move these fields there, or remove them." -File $display
+            $close = 0
+            for ($m = 1; $m -lt $partLines.Length; $m++) { if ($partLines[$m].TrimEnd() -ceq '---') { $close = $m; break } }
+            for ($m = 0; $m -le $close; $m++) { $partLines[$m] = '' }
+        }
+        $sources.Add(@{ File = $display; Dir = [IO.Path]::GetDirectoryName($partPath); First = $allLines.Count })
+        for ($m = 0; $m -lt $partLines.Length; $m++) {
+            $allLines.Add($partLines[$m])
+            $sourceList.Add($sources.Count - 1)
+            $numberList.Add($m + 1)
+        }
+    }
+}
+$lines = $allLines.ToArray()
+$sourceOfLine = $sourceList.ToArray()
+$fileLineOf = $numberList.ToArray()
+$fileStarts = [Collections.Generic.HashSet[int]]::new()
+for ($k = 0; $k -lt $sources.Count; $k++) {
+    $last = if ($k + 1 -lt $sources.Count) { $sources[$k + 1].First - 1 } else { $lines.Length - 1 }
+    if ($k -gt 0) { [void] $fileStarts.Add($sources[$k].First) }
+    Skip-ExcludedText -Lines $lines -First $sources[$k].First -Last $last
+}
+if ($hasParts) {
+    $mainEnd = if ($sources.Count -gt 1) { $sources[1].First } else { $lines.Length }
+    for ($n = 0; $n -lt $mainEnd; $n++) {
+        if ($lines[$n].Trim() -ne '') {
+            Add-Problem ($n + 1) 'This main file lists its sections, so it has no text of its own. Move this text into one of the section files.'
+            break
+        }
+    }
+}
 
 # Works out which lines belong to a list item, before anything else is read. Text indented under a step or
 # bullet belongs to it, as in the VS Code preview. Each line is stored without that indent, so the rest of the
@@ -623,6 +727,13 @@ $openKinds = [Collections.Generic.List[string]]::new()
 $previousInList = $false
 $fence = $null
 for ($n = 0; $n -lt $lines.Length; $n++) {
+    if ($fileStarts.Contains($n)) {
+        # Each part starts fresh: a list or code block never runs on into the next file.
+        $contentIndents.Clear()
+        $openKinds.Clear()
+        $fence = $null
+        $previousInList = $false
+    }
     $raw = $lines[$n]
     while ($raw -match '^( *)\t') { $raw = $raw.Substring(0, $Matches[1].Length) + '    ' + $raw.Substring($Matches[1].Length + 1) }
     $indent = $raw.Length - $raw.TrimStart(' ').Length
@@ -720,7 +831,7 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
     # Four spaces at the start of a line make a code block, unless the line continues a paragraph.
     $isIndentedCode = $paragraph.Count -eq 0 -and $line -ne '' -and $lines[$i] -match '^ {4}' -and -not $itemAt.ContainsKey($i)
     $isBlock = $line -eq '' -or $line -eq '<!-- pagebreak -->' -or $line -match $headingPattern -or
-        $isImage -or $isTable -or $itemAt.ContainsKey($i) -or $isCommand -or $isFence -or
+        $isImage -or $isTable -or $itemAt.ContainsKey($i) -or $isCommand -or $isFence -or $fileStarts.Contains($i) -or
         $line -match $notePattern -or $listDepth[$i] -ne $paragraphInfo.Depth
     if ($isBlock) { Close-Paragraph }
     if ($itemAt.ContainsKey($i)) {
@@ -747,14 +858,15 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
         $start = $i
         $code = [Collections.Generic.List[string]]::new()
         $closed = $false
-        for ($i++; $i -lt $lines.Length; $i++) {
+        for ($i++; $i -lt $lines.Length -and -not $fileStarts.Contains($i); $i++) {
             if (Test-FenceEnd $lines[$i] $mark) { $closed = $true; break }
             $code.Add($lines[$i])
         }
         if (-not $closed) {
-            # Everything after an unclosed fence is code, so nothing after it can be checked sensibly.
+            # Everything after an unclosed fence is code, so nothing more in this file can be checked sensibly.
             Add-Problem ($start + 1) "The code block has no closing $mark line. Add one after the last line of code."
-            break
+            $i--
+            continue
         }
         if (Test-TemplateStyle -Key 'code' -What 'code blocks' -Line ($start + 1)) {
             $blocks.Add(@{ Kind = 'code'; Lines = $code.ToArray(); Depth = $listDepth[$start] })
@@ -764,7 +876,7 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
     if ($isIndentedCode) {
         $start = $i
         $code = [Collections.Generic.List[string]]::new()
-        while ($i -lt $lines.Length -and ($lines[$i].Trim() -eq '' -or $lines[$i] -match '^ {4}') -and
+        while ($i -lt $lines.Length -and ($i -eq $start -or -not $fileStarts.Contains($i)) -and ($lines[$i].Trim() -eq '' -or $lines[$i] -match '^ {4}') -and
             -not $itemAt.ContainsKey($i) -and ($lines[$i].Trim() -eq '' -or $listDepth[$i] -eq $listDepth[$start])) {
             $code.Add($(if ($lines[$i].Trim() -eq '') { '' } else { $lines[$i].Substring(4) }))
             $i++
@@ -847,7 +959,8 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
                 if ($imagePath -match '^[a-z][a-z0-9+.-]*:' -or [IO.Path]::IsPathRooted($imagePath)) {
                     throw 'Use a path relative to the Markdown file or an inline PNG data URI.'
                 }
-                $imageFile = Join-Path $mdDir $imagePath
+                # A path is relative to the file that contains the image, which matters in a split document.
+                $imageFile = Join-Path $sources[$sourceOfLine[$i]].Dir $imagePath
                 if (-not (Test-Path -LiteralPath $imageFile -PathType Leaf)) { throw "'$source' was not found." }
                 $bytes = [IO.File]::ReadAllBytes($imageFile)
             }
@@ -874,7 +987,7 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
         $rows = [Collections.Generic.List[object]]::new()
         $rows.Add($row)
         $i += 2
-        while ($i -lt $lines.Length -and $lines[$i].Contains('|') -and $lines[$i] -notmatch '^Table:') {
+        while ($i -lt $lines.Length -and -not $fileStarts.Contains($i) -and $lines[$i].Contains('|') -and $lines[$i] -notmatch '^Table:') {
             if (($lines[$i] -replace '\x60[^\x60]+\x60', '') -match $imageStartPattern) {
                 Add-Problem ($i + 1) 'An image is inside a table row. Put the image on its own line.'
                 $tableOk = $false
@@ -944,8 +1057,8 @@ foreach ($reference in $references) {
         if ($closest -and (Get-EditDistance $name $closest) -le [Math]::Max(2, [int] ($name.Length / 4))) { $message += " Did you mean '$closest'?" }
         Add-Problem ($reference.Index + 1) $message
     } elseif ($targets[$name].Count -gt 1) {
-        $places = @($targets[$name] | ForEach-Object { "$($_.Index + 1)" })
-        $where = "lines $($places[0..($places.Count - 2)] -join ', ') and $($places[-1])"
+        $places = @($targets[$name] | ForEach-Object { Get-LineLabel $_.Index $reference.Index })
+        $where = "$($places[0..($places.Count - 2)] -join ', ') and $($places[-1])"
         Add-Problem ($reference.Index + 1) "More than one item is named '$name', on $where. Reword one of them, so it is clear which one this refers to."
     } else {
         $targets[$name][0].Referenced = $true
@@ -953,7 +1066,9 @@ foreach ($reference in $references) {
 }
 
 # Problems are found in several passes, so put them back in the order of the file. Whole-file problems come first.
-$problems = @($problems | Sort-Object -Stable -Property @{ Expression = { if ($null -eq $_.line) { 0 } else { [int] $_.line } } })
+$fileOrder = @{}
+for ($k = 0; $k -lt $sources.Count; $k++) { $fileOrder[$sources[$k].File] = $k }
+$problems = @($problems | Sort-Object -Stable -Property @{ Expression = { $fileOrder[$_.file] } }, @{ Expression = { if ($null -eq $_.line) { 0 } else { [int] $_.line } } })
 if ($Check) {
     [pscustomobject] @{ problems = @($problems) } | ConvertTo-Json -Depth 3 -Compress
     if ($problems.Count -gt 0) { exit 2 }

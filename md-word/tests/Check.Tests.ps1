@@ -85,7 +85,7 @@ Describe 'Check mode' {
         $run.Code | Should -Be 2
         @($run.Problems | ForEach-Object { "$($_.line) $($_.message)" }) | Should -Be @(
             "1 The frontmatter has no 'marking'. Add a line such as 'marking: ...' between the --- lines."
-            "3 Unknown field 'author'. The fields are title, release, marking."
+            "3 Unknown field 'author'. The fields are title, release, marking, sections, appendices."
             "4 'release' must be a single line of text."
             '9 Unsupported Markdown or misplaced caption: #### Deep'
         )

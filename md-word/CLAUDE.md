@@ -436,6 +436,15 @@ appendices:
 
 Keep the source file and line number with every line as files are joined. Errors are useless in a joined document without them.
 
+**Built in this repository, for comparison.**
+- **Joining.** The parts are joined into one list of lines, with two arrays recording each line's file and line number. `Add-Problem` turns a joined line number back into the part and line.
+- **What runs per file.** Exclude markers are matched within each file. Lists, code blocks, paragraphs and tables never run on into the next file.
+- **What gets reported.** A missing part, a part listed twice, the main file listed as a part, frontmatter in a part, text in the main file and `sections` that is not a list.
+- **Problem names.** A problem in a part names it by its path relative to the main file, such as `install/install-server.md`. md-portal opens that path with **Open in VS Code**.
+- **Appendices.** `appendices` is reported as not supported yet, because appendices are not built.
+
+See `tests/Split.Tests.ps1`.
+
 ### 10. Draft watermark
 
 **Decided**

@@ -72,6 +72,27 @@ pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ./sample.md -Templa
 
 It prints JSON, with the file, line and message of each problem, and exits with 0 when there are no problems, 2 when there are problems, and 1 when the check itself could not run, for example because the template is broken. A conversion runs the same check first. If there are problems, it lists them all and creates no Word file.
 
+## Split a long document
+
+A long document can be split into several Markdown files. The main file holds the frontmatter and lists the parts in order under `sections`:
+
+~~~yaml
+---
+title: Server Installation
+release: 1.0
+marking: Internal Use Only
+sections:
+  - introduction.md
+  - install/install-server.md
+---
+~~~
+
+- Paths are relative to the main file. The main file has no text of its own, and only the main file has frontmatter.
+- The parts are converted as one document, so numbers and `[@name]` references work across all of them.
+- Image paths are relative to the file that contains the image.
+- Problems name the part and the line in that part.
+- Appendices are not supported yet.
+
 ## Write Markdown for the pilot
 
 - Use `#` through `###` for headings. The converter also handles paragraphs, bold, italic and inline code.

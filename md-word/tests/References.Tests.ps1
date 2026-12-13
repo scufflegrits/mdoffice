@@ -189,7 +189,7 @@ Describe 'Names' {
     It 'stops on <Case>' -ForEach @(
         @{ Case = 'a name nothing has, suggesting a close one'; Text = "# Required ports`n`nSee [@required-port].`n"; Line = 9; Expected = "No table, figure or heading is named 'required-port'. Did you mean 'required-ports'?" }
         @{ Case = 'a name nothing has, with nothing close'; Text = "# Ports`n`nSee [@nothing-like-it].`n"; Line = 9; Expected = "No table, figure or heading is named 'nothing-like-it'." }
-        @{ Case = 'a name two items have'; Text = "See [@same].`n`n# Same`n`n## Same`n"; Line = 7; Expected = "More than one item is named 'same', on lines 9 and 11. Reword one of them" }
+        @{ Case = 'a name two items have'; Text = "See [@same].`n`n# Same`n`n## Same`n"; Line = 7; Expected = "More than one item is named 'same', on line 9 and line 11. Reword one of them" }
         @{ Case = 'a reference in a heading'; Text = "# See [@other]`n`n# Other`n"; Line = 7; Expected = 'A heading cannot refer to anything.' }
         @{ Case = 'a reference in a caption'; Text = "| A |`n| --- |`n| 1 |`nTable: Like [@other]`n`n# Other`n"; Line = 10; Expected = 'A caption cannot refer to anything.' }
     ) {
