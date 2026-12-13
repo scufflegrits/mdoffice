@@ -39,10 +39,10 @@ To set up a new Windows PC from the project's ZIP file, follow the checklist in 
 
 The first time on a PC, set up the project's Python. In PowerShell 7, from the project folder, run `pwsh runtime/Get-Python.ps1`. See [`../runtime/README.md`](../runtime/README.md). If it is missing, the portal says so and does not start.
 
-- **Windows:** double-click `start-portal.cmd`. For a desktop shortcut, right-click it and choose **Send to > Desktop**.
+- **Windows:** run `pwsh New-PortalShortcut.ps1` once, then double-click **Markdown to Word** on the desktop. The shortcut starts the portal with the project's `pythonw.exe`, which has no window, so nothing extra appears on screen or in the taskbar. To see the portal's messages instead, for example when something goes wrong, double-click `start-portal.cmd`.
 - **Command line:** `python server.py` (`python3` on a Mac). Started with any other Python, it starts again on the project's own. For a quick try without it, add `--any-python`.
 
-Click **Quit** on the page to stop it. Starting it twice only opens the page again.
+Click **Quit** on the page to stop it. Closing the browser leaves it running. Starting it again only opens the page again.
 
 To try it with the converter in this repository, click **Try the example document**. It selects [`../md-word/sample.md`](../md-word/sample.md).
 
@@ -85,6 +85,9 @@ The first version is a proof of concept for one person's PC, with templates stor
 | --- | --- |
 | `server.py` | The local server |
 | `dialogs.py` | Opens the file and folder windows |
+| `New-PortalShortcut.ps1` | Puts a **Markdown to Word** shortcut on the Windows desktop |
+| `start-portal.cmd` | Starts the portal with a window that shows its messages |
+| `icons/` | The portal's icon, and `make_icons.py`, which draws it |
 | `run-converter.ps1` | Runs the converter and returns its result to the server |
 | `templates/` | The templates shown on the page. These are samples. |
 | `tests/` | Run with the project's Python: `../runtime/python/python.exe -m unittest discover tests` on Windows, `../runtime/python/bin/python3 …` on a Mac |

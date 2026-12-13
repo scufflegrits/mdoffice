@@ -8,6 +8,9 @@ Usage: dialogs.py file|folder TITLE [START_FOLDER]
 import json
 import subprocess
 import sys
+from pathlib import Path
+
+ICONS = Path(__file__).resolve().parent / 'icons'
 
 MAC_SCRIPT = '''
 on run argv
@@ -54,12 +57,24 @@ def pick_with_tkinter(kind, title, start):
             pass
     root = tkinter.Tk()
     root.withdraw()
+    set_icon(root)
     root.attributes('-topmost', True)  # Otherwise the window can open behind the browser.
     root.update()
     options = {'parent': root, 'title': title, 'initialdir': start or None}
     if kind == 'file':
         return filedialog.askopenfilename(filetypes=[('Markdown files', '*.md *.markdown')], **options) or None
     return filedialog.askdirectory(mustexist=True, **options) or None
+
+
+def set_icon(root):
+    """Shows the portal's icon instead of tkinter's feather. A missing icon is not worth failing for."""
+    import tkinter
+    try:
+        images = [tkinter.PhotoImage(master=root, file=str(ICONS / f'portal-{size}.png')) for size in (16, 24, 32, 48, 64)]
+        root.iconphoto(True, *images)
+        root.icon_images = images  # Keep them alive while the window is open.
+    except tkinter.TclError:
+        pass
 
 
 if __name__ == '__main__':

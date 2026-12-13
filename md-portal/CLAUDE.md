@@ -57,10 +57,11 @@ The page, the server and the sample templates are built and work on a Mac with t
 
 **Not done or not tested:**
 
-- **Windows.** Tried by hand on a Windows 11 lab VM on 2026-12-13, without Word. See `../test-matrix.md`. Starting, both file windows, checking, converting and Cancel worked. To fix, agreed with the user:
-  1. With nothing chosen yet, the file window opens in the portal's own folder. Start it in the user's Documents folder instead, asking Windows where that is, because work PCs often move it to OneDrive or a share. On a Mac use `~/Documents`. Fall back to the home folder. A remembered folder still comes first.
-  2. The file windows show tkinter's feather icon. Give them a portal icon.
-  3. **Open folder** and **Open in VS Code** open behind the browser, and Windows flashes their taskbar buttons instead. Bring them to the front. **Open in Word** probably needs the same.
+- **Windows.** Tried by hand on a Windows 11 lab VM on 2026-12-13, without Word. See `../test-matrix.md`. Everything worked after four fixes, agreed with the user and checked there:
+  1. With nothing chosen yet, a file window starts in the user's Documents folder. Windows is asked where that is (`SHGetKnownFolderPath`), because work PCs often move it to OneDrive or a share. A Mac uses `~/Documents`, Linux `xdg-user-dir`, and the home folder is the fallback. A remembered folder still comes first; the save folder falls back to the Markdown file's folder.
+  2. The file windows show the portal's icon from `icons/`, not tkinter's feather.
+  3. Windows keeps a window opened by a background program behind the browser, and flashes its taskbar button. **Open folder**, **Open in VS Code** and **Open in Word** now wait up to 10 seconds for their window and bring it to the front. See `bring_to_front` in `server.py`.
+  4. `start-portal.cmd` needs a console, which on Windows 11 can open Windows Terminal, with the engineer's restored tabs, and leaves a window in the taskbar. `New-PortalShortcut.ps1` makes a desktop shortcut that runs `server.py` with `pythonw.exe` instead, with no window. `start-portal.cmd` stays, for seeing the server's messages.
 
   Still to check on a work PC: **Open in Word** with Word installed, and a Word file that is already open.
 - **Page numbers.** `updatePages` in `server.py` always shows the manual steps. Connect it when the converter can finish an existing Word file.
@@ -75,7 +76,7 @@ The page, the server and the sample templates are built and work on a Mac with t
 
 **Decided**
 
-- A Python web server runs on the engineer's PC, on the project's own Python 3.12.16. See `../python-runtime.md`. `server.py` starts itself again on that Python when started with another, and stops with the setup command when it is missing. `start-portal.cmd` uses it directly. `--any-python` skips this, for a quick try.
+- A Python web server runs on the engineer's PC, on the project's own Python 3.12.16. See `../python-runtime.md`. `server.py` starts itself again on that Python when started with another, and stops with the setup command when it is missing. Any Python in that folder counts, so `pythonw.exe` does not restart. The desktop shortcut and `start-portal.cmd` use it directly. `--any-python` skips this, for a quick try.
 - It runs the PowerShell converter in the background and shows the outcome.
 - Files never leave the PC.
 - Templates are a local folder for now.
@@ -133,7 +134,7 @@ templates/
 
 **Default**
 
-- The shortcut starts the server and opens the page. If the portal is already running, it only opens the page.
+- The shortcut starts the server and opens the page. If the portal is already running, it only opens the page. Closing the browser does not stop it.
 - A Quit button on the page stops the server.
 - Remember the last folders used, and the template if asked to, in a small settings file in the user's profile, not in the program folder.
 

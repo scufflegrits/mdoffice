@@ -77,9 +77,49 @@ def write_private_json(path, data):
 
 # ---------------------------------------------------------------- Choosing files
 
+def documents_folder():
+    """The user's Documents folder, wherever this PC keeps it, or the home folder."""
+    home = Path.home()
+    found = None
+    if sys.platform == 'win32':
+        found = windows_documents_folder()
+    elif sys.platform == 'darwin':
+        found = home / 'Documents'
+    elif shutil.which('xdg-user-dir'):
+        try:
+            done = subprocess.run(['xdg-user-dir', 'DOCUMENTS'], capture_output=True, text=True, timeout=5)
+            found = Path(done.stdout.strip()) if done.returncode == 0 and done.stdout.strip() else None
+        except (OSError, subprocess.SubprocessError):
+            found = None
+    return found if found and found.is_dir() else home
+
+
+def windows_documents_folder():
+    """Asks Windows, because work PCs often move Documents to OneDrive or a file share."""
+    import ctypes
+    from ctypes import wintypes
+
+    class GUID(ctypes.Structure):
+        _fields_ = [('Data1', wintypes.DWORD), ('Data2', wintypes.WORD), ('Data3', wintypes.WORD),
+                    ('Data4', ctypes.c_ubyte * 8)]
+
+    # FOLDERID_Documents, {FDD39AD0-238F-46AF-ADB4-6C85480369C7}
+    documents = GUID(0xFDD39AD0, 0x238F, 0x46AF, (ctypes.c_ubyte * 8)(0xAD, 0xB4, 0x6C, 0x85, 0x48, 0x03, 0x69, 0xC7))
+    path = ctypes.c_wchar_p()
+    try:
+        if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(documents), 0, None, ctypes.byref(path)) != 0:
+            return None
+        return Path(path.value)
+    except (AttributeError, OSError):
+        return None
+    finally:
+        if path:
+            ctypes.windll.ole32.CoTaskMemFree(path)
+
+
 def ask(kind, title, start=''):
     """Shows a file or folder window. Returns a Path, or None if cancelled."""
-    start = start if start and Path(start).is_dir() else ''
+    start = start if start and Path(start).is_dir() else str(documents_folder())
     done = subprocess.run([sys.executable, str(HERE / 'dialogs.py'), kind, title, start],
                           capture_output=True, text=True, creationflags=NO_WINDOW)
     if done.returncode != 0:
@@ -174,16 +214,87 @@ def find_vscode():
     return next((str(path) for path in options if path.is_file()), None)
 
 
+def windows_now():
+    """Visible top-level windows on Windows, as {handle: (class, title)}. Empty elsewhere."""
+    if sys.platform != 'win32':
+        return {}
+    import ctypes
+    from ctypes import wintypes
+    user32 = ctypes.windll.user32
+    user32.IsWindowVisible.argtypes = (wintypes.HWND,)
+    user32.GetClassNameW.argtypes = user32.GetWindowTextW.argtypes = (wintypes.HWND, wintypes.LPWSTR, ctypes.c_int)
+    found = {}
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        if user32.IsWindowVisible(hwnd):
+            kind, title = ctypes.create_unicode_buffer(256), ctypes.create_unicode_buffer(512)
+            user32.GetClassNameW(hwnd, kind, 256)
+            user32.GetWindowTextW(hwnd, title, 512)
+            found[hwnd] = (kind.value, title.value)
+        return True
+
+    user32.EnumWindows(each, 0)
+    return found
+
+
+def bring_to_front(before, wanted, seconds=10):
+    """Windows keeps a window opened by a background program, like this server, behind the browser,
+    and flashes its taskbar button instead. This waits for the window that wanted(class, title)
+    accepts, new or retitled since before, and brings it to the front. Runs in the background."""
+    if sys.platform != 'win32':
+        return
+
+    def wait():
+        import time
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            for hwnd, (kind, title) in windows_now().items():
+                if before.get(hwnd) != (kind, title) and wanted(kind, title):
+                    show_in_front(hwnd)
+                    return
+            time.sleep(0.2)
+
+    threading.Thread(target=wait, daemon=True).start()
+
+
+def show_in_front(hwnd):
+    import ctypes
+    from ctypes import wintypes
+    user32, kernel32 = ctypes.windll.user32, ctypes.windll.kernel32
+    user32.GetForegroundWindow.restype = wintypes.HWND
+    user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.c_void_p)
+    for name in ('IsIconic', 'BringWindowToTop', 'SetForegroundWindow'):
+        getattr(user32, name).argtypes = (wintypes.HWND,)
+    user32.ShowWindow.argtypes = (wintypes.HWND, ctypes.c_int)
+    # Windows lets this thread move the focus only while it shares input with the window in front.
+    front = user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), None)
+    mine = kernel32.GetCurrentThreadId()
+    attached = bool(front) and front != mine and user32.AttachThreadInput(mine, front, True)
+    try:
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+    finally:
+        if attached:
+            user32.AttachThreadInput(mine, front, False)
+
+
 def open_file(path):
     if sys.platform == 'win32':
+        before = windows_now()
         os.startfile(path)
+        bring_to_front(before, lambda kind, title: kind == 'OpusApp' and path.stem in title)
     else:
         subprocess.run(['open' if sys.platform == 'darwin' else 'xdg-open', str(path)], check=True)
 
 
 def show_in_folder(path):
     if sys.platform == 'win32':
+        before = windows_now()
         subprocess.Popen(f'explorer /select,"{path}"')
+        bring_to_front(before, lambda kind, title: kind == 'CabinetWClass')
     elif sys.platform == 'darwin':
         subprocess.run(['open', '-R', str(path)], check=True)
     else:
@@ -266,7 +377,8 @@ class Portal:
         return self.use_file(self.example, remember=False)
 
     def chooseFolder(self):
-        path = self.ask_once('folder', 'Choose where to save the Word file', self.settings.get('lastSaveFolder', ''))
+        start = self.settings.get('lastSaveFolder') or self.settings.get('lastFileFolder', '')
+        path = self.ask_once('folder', 'Choose where to save the Word file', start)
         if not path:
             return None
         folder = os.path.abspath(path)
@@ -371,7 +483,10 @@ class Portal:
         problem, editor = self.problems[index], find_vscode()
         if not editor:
             raise Problem('VS Code was not found on this PC.')
+        before = windows_now()
         subprocess.Popen([editor, '--goto', f"{problem['path']}:{problem['line'] or 1}"], creationflags=NO_WINDOW)
+        name = Path(problem['path']).name
+        bring_to_front(before, lambda kind, title: 'Visual Studio Code' in title and name in title)
 
 
 # ---------------------------------------------------------------- Web server
@@ -476,10 +591,11 @@ def already_running(file):
 
 
 def python_to_use(current, project):
-    """Says whether to carry on, start again on the project's Python, or stop because it is missing."""
+    """Says whether to carry on, start again on the project's Python, or stop because it is missing.
+    Any Python in the project's folder will do, such as pythonw.exe, which runs with no window."""
     if not project.is_file():
         return 'missing'
-    return 'ok' if Path(current).resolve() == project.resolve() else 'restart'
+    return 'ok' if Path(current).resolve().parent == project.resolve().parent else 'restart'
 
 
 def main():

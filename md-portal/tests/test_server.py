@@ -234,8 +234,47 @@ class PythonChoiceTest(unittest.TestCase):
         self.project.touch()
         self.assertEqual(portal_server.python_to_use(self.project, self.project), 'ok')
 
+    def test_windowless_python_beside_it_carries_on(self):
+        self.project.parent.mkdir(parents=True)
+        self.project.touch()
+        windowless = self.project.parent / 'pythonw.exe'
+        windowless.touch()
+        self.assertEqual(portal_server.python_to_use(windowless, self.project), 'ok')
+
     def test_project_python_path_is_beside_the_portal(self):
         portal_server.PROJECT_PYTHON.relative_to(HERE.parent / 'runtime' / 'python')
+
+
+
+class StartFolderTest(unittest.TestCase):
+    """File windows start in Documents until something has been chosen."""
+
+    def test_documents_folder_exists(self):
+        folder = portal_server.documents_folder()
+        self.assertTrue(folder.is_dir())
+        if sys.platform == 'darwin':
+            self.assertEqual(folder, Path.home() / 'Documents')
+
+    def ask_start(self, start):
+        reply = unittest.mock.Mock(returncode=0, stdout='{"path": null}', stderr='')
+        with unittest.mock.patch.object(portal_server.subprocess, 'run', return_value=reply) as run:
+            portal_server.ask('file', 'Title', start)
+        return run.call_args.args[0][-1]
+
+    def test_nothing_chosen_starts_in_documents(self):
+        self.assertEqual(self.ask_start(''), str(portal_server.documents_folder()))
+
+    def test_missing_folder_starts_in_documents(self):
+        self.assertEqual(self.ask_start('/no/such/folder'), str(portal_server.documents_folder()))
+
+    def test_remembered_folder_comes_first(self):
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(self.ask_start(folder), folder)
+
+    def test_windows_only_helpers_do_nothing_elsewhere(self):
+        if sys.platform != 'win32':
+            self.assertEqual(portal_server.windows_now(), {})
+            portal_server.bring_to_front({}, lambda kind, title: True)
 
 
 if __name__ == '__main__':

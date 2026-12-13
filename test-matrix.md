@@ -88,11 +88,12 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 
 | Feature | Automated | Mac | Word | Windows | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Page, server and four steps | Pass | Pass |  | Pass (lab VM) | 23 unittests. On the VM: started from the desktop shortcut on the project's Python, checked as soon as a template was picked, and converted. |
-| Every problem listed, with Open in VS Code | Pass | Pass |  | Partly (lab VM) | Opens the right part of a split document. On the VM VS Code opened the file at the problem's line, but behind Edge, with its taskbar button flashing. |
-| Browse windows (tkinter) | Cannot | Pass |  | Partly (lab VM) | On the VM both opened in front of Edge, filtered to Markdown files, and Cancel changed nothing. A path with spaces and brackets came back intact; an accented letter was not tried there. The file window starts in the portal's own folder until something is chosen: to fix, start in Documents. Both show tkinter's feather icon: to fix. |
-| Open in Word, Open folder | Cannot | Pass |  | Partly (lab VM) | Open folder showed the right folder with the file selected, but behind Edge, with its taskbar button flashing. Word is not installed on the VM, so Open in Word brought up Windows' "How do you want to open this file?" picker. Try both on a work PC. |
+| Page, server and four steps | Pass | Pass |  | Pass (lab VM) | 29 unittests. On the VM: started from the desktop shortcut on the project's Python, checked as soon as a template was picked, and converted. |
+| Every problem listed, with Open in VS Code | Pass | Pass |  | Pass (lab VM) | Opens the right part of a split document. On the VM VS Code opened the file at the problem's line, in front of Edge, after the fix that brings it to the front. |
+| Browse windows (tkinter) | Pass | Pass |  | Pass (lab VM) | On the VM both opened in front of Edge, filtered to Markdown files, and Cancel changed nothing. A path with spaces and brackets came back intact; an accented letter was not tried there. After the fixes, with nothing remembered, the file window starts in Documents and shows the portal's icon, also when the portal runs on `pythonw.exe`. |
+| Open in Word, Open folder | Cannot | Pass |  | Partly (lab VM) | Open folder opens the right folder with the file selected, in front of Edge, after the fix that brings it to the front. Word is not installed on the VM, so Open in Word brought up Windows' "How do you want to open this file?" picker; it is not known yet whether Word comes to the front. Try it on a work PC. |
 | Existing Word file: ask before replacing | Pass | Pass |  |  | A file open in Word not tried |
+| Desktop shortcut with no window (`New-PortalShortcut.ps1`) | Cannot | Cannot |  | Pass (lab VM) | The shortcut runs `pythonw.exe`: no console or Terminal window, nothing in the taskbar, one process. With Edge closed, the shortcut again reopened the page on the running portal and left no second process. Quit stopped it and removed `running.json`. |
 | Page numbers step | Not built | Not built |  |  | Shows the manual steps |
 | Add or replace a template | Not built | Not built |  |  | On the roadmap |
 

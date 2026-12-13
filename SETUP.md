@@ -145,11 +145,19 @@ md-portal runs on its own copy of Python, 3.12.16, which this script downloads i
 
 ## 7. Start the portal
 
-- [ ] Double-click `md-portal\start-portal.cmd` in File Explorer. To find it from PowerShell, run `Invoke-Item md-portal`.
+- [ ] Put a **Markdown to Word** shortcut on your desktop:
+
+  ~~~powershell
+  pwsh md-portal/New-PortalShortcut.ps1
+  ~~~
+
+  It prints `Made the shortcut` and its path. The shortcut starts the portal with no window of its own, so nothing extra appears on screen or in the taskbar. If you move the project folder, run this again.
+- [ ] Double-click **Markdown to Word** on the desktop.
 - [ ] **Check:** the page opens in your browser, and **PowerShell** at the bottom shows a green tick.
 - [ ] Click **Try the example document**, then a template cover. **Markdown** turns green with "No problems".
-- [ ] For a desktop shortcut, right-click `start-portal.cmd` and choose **Show more options**, then **Send to > Desktop (create shortcut)**.
-- [ ] Click **Quit** on the page when you are done.
+- [ ] Click **Quit** on the page when you are done. Closing the browser does not stop the portal: double-clicking the shortcut again brings the page back, and **Quit** there stops it.
+
+If the portal will not start from the shortcut, double-click `md-portal\start-portal.cmd` instead. It shows the portal's messages in a window, which helps when something goes wrong.
 
 ## If something goes wrong
 
