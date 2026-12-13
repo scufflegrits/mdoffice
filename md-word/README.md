@@ -72,6 +72,10 @@ pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ./sample.md -Templa
 
 It prints JSON, with the file, line and message of each problem, and exits with 0 when there are no problems, 2 when there are problems, and 1 when the check itself could not run, for example because the template is broken. A conversion runs the same check first. If there are problems, it lists them all and creates no Word file.
 
+## Mark a draft
+
+Add `status: draft` to the frontmatter, or `-Draft` to the command, to put a faint diagonal DRAFT on every page, including the cover. Leave `status` out for a finished document. Any other value stops the conversion. `-Draft` can add the watermark, but cannot remove one that the frontmatter asks for.
+
 ## Split a long document
 
 A long document can be split into several Markdown files. The main file holds the frontmatter and lists the parts in order under `sections`:

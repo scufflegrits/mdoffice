@@ -8,7 +8,9 @@ param(
     [string] $Output,
     [switch] $Force,
     # Reports every problem as JSON and creates nothing. Exit code 0: no problems, 2: problems, 1: the check failed.
-    [switch] $Check
+    [switch] $Check,
+    # Adds a DRAFT watermark to every page. It can add the watermark, but never remove one that status: draft asks for.
+    [switch] $Draft
 )
 
 Set-StrictMode -Version Latest
@@ -328,6 +330,76 @@ function Write-Part($Zip, [string] $Name, [xml] $Part) {
     try { $Part.Save($stream) } finally { $stream.Dispose() }
 }
 
+# The VML shape Word itself uses for a watermark: faint grey text at 45 degrees, centred behind the page text.
+function Format-WatermarkRun([int] $Number) {
+    $shapeType = '<v:shapetype id="_x0000_t136" coordsize="21600,21600" o:spt="136" adj="10800" path="m@7,l@8,m@5,21600l@6,21600e"><v:formulas><v:f eqn="sum #0 0 10800"/><v:f eqn="prod #0 2 1"/><v:f eqn="sum 21600 0 @1"/><v:f eqn="sum 0 0 @2"/><v:f eqn="sum 21600 0 @3"/><v:f eqn="if @0 @3 0"/><v:f eqn="if @0 21600 @1"/><v:f eqn="if @0 0 @2"/><v:f eqn="if @0 @4 21600"/><v:f eqn="mid @5 @6"/><v:f eqn="mid @8 @5"/><v:f eqn="mid @7 @8"/><v:f eqn="mid @6 @7"/><v:f eqn="sum @6 0 @5"/></v:formulas><v:path textpathok="t" o:connecttype="custom" o:connectlocs="@9,0;@10,10800;@11,21600;@12,10800" o:connectangles="270,180,90,0"/><v:textpath on="t" fitshape="t"/><v:handles><v:h position="#0,bottomRight" xrange="6629,14971"/></v:handles><o:lock v:ext="edit" text="t" shapetype="t"/></v:shapetype>'
+    $style = 'position:absolute;margin-left:0;margin-top:0;width:412.4pt;height:164.95pt;rotation:315;z-index:-251655168;mso-position-horizontal:center;mso-position-horizontal-relative:margin;mso-position-vertical:center;mso-position-vertical-relative:margin'
+    $shape = '<v:shape id="DraftWatermark{0}" o:spid="_x0000_s{1}" type="#_x0000_t136" style="{2}" o:allowincell="f" fillcolor="silver" stroked="f"><v:fill opacity=".25"/><v:textpath style="font-family:&quot;Calibri&quot;;font-size:1pt" string="DRAFT"/><w10:wrap anchorx="margin" anchory="margin"/></v:shape>' -f $Number, (4096 + $Number), $style
+    '<w:r xmlns:w="{0}" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w10="urn:schemas-microsoft-com:office:word"><w:rPr><w:noProof/></w:rPr><w:pict>{1}{2}</w:pict></w:r>' -f $script:wordNs, $shapeType, $shape
+}
+
+# Puts the watermark in every header the document uses. Word keeps a watermark in the header, so a section with
+# no header of its own, such as the cover, gets one that holds only the watermark. Later sections without their own
+# header inherit it, so every page is covered. The template file itself is never changed.
+function Add-DraftWatermark($Zip, [xml] $Document, $Ns, [xml] $Relations, [xml] $ContentTypes) {
+    $headerType = "$script:officeRelationNs/header"
+    $targets = @{}
+    foreach ($relation in $Relations.DocumentElement.ChildNodes) {
+        if ($relation.LocalName -eq 'Relationship' -and $relation.GetAttribute('Type') -eq $headerType) { $targets[$relation.GetAttribute('Id')] = $relation.GetAttribute('Target') }
+    }
+    $sections = @($Document.SelectNodes('//w:sectPr', $Ns))
+    $headers = [Collections.Generic.List[string]]::new()
+    if ($sections.Count -gt 0) {
+        $first = $sections[0]
+        $added = $null
+        foreach ($type in 'default', 'first', 'even') {
+            if ($first.SelectSingleNode("w:headerReference[@w:type='$type']", $Ns)) { continue }
+            if (-not $added) {
+                # A new header that holds only the watermark, with no visible text.
+                $number = 1
+                while ($Zip.GetEntry("word/header$number.xml")) { $number++ }
+                $added = @{ Name = "header$number.xml"; Id = "rIdDraftHeader$number" }
+                $part = [xml] ('<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr xmlns:w="{0}"><w:p/></w:hdr>' -f $script:wordNs)
+                Write-Part -Zip $Zip -Name "word/$($added.Name)" -Part $part
+                $relation = $Relations.CreateElement('Relationship', $script:relationNs)
+                $relation.SetAttribute('Id', $added.Id)
+                $relation.SetAttribute('Type', $headerType)
+                $relation.SetAttribute('Target', $added.Name)
+                [void] $Relations.DocumentElement.AppendChild($relation)
+                $override = $ContentTypes.CreateElement('Override', $script:contentTypeNs)
+                $override.SetAttribute('PartName', "/word/$($added.Name)")
+                $override.SetAttribute('ContentType', 'application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml')
+                [void] $ContentTypes.DocumentElement.AppendChild($override)
+                $targets[$added.Id] = $added.Name
+            }
+            $reference = $Document.CreateElement('w', 'headerReference', $script:wordNs)
+            [void] $reference.SetAttribute('type', $script:wordNs, $type)
+            [void] $reference.SetAttribute('id', $script:officeRelationNs, $added.Id)
+            [void] $first.PrependChild($reference)
+        }
+    }
+    foreach ($section in $sections) {
+        foreach ($reference in $section.SelectNodes('w:headerReference', $Ns)) {
+            $target = $targets[$reference.GetAttribute('id', $script:officeRelationNs)]
+            if ($target -and -not $headers.Contains($target)) { $headers.Add($target) }
+        }
+    }
+    $count = 0
+    foreach ($target in $headers) {
+        $name = 'word/' + ($target -replace '^/?word/', '')
+        $part = Read-Part $Zip $name
+        $partNs = Get-WordNamespace $part
+        # The shape is anchored in the first paragraph, so the header's own lines do not move.
+        $paragraph = $part.SelectSingleNode('//w:p', $partNs)
+        if (-not $paragraph) { $paragraph = $part.DocumentElement.AppendChild($part.CreateElement('w', 'p', $script:wordNs)) }
+        $fragment = [xml] (Format-WatermarkRun (++$count))
+        $run = $part.ImportNode($fragment.DocumentElement, $true)
+        $properties = $paragraph.SelectSingleNode('w:pPr', $partNs)
+        if ($properties) { [void] $paragraph.InsertAfter($run, $properties) } else { [void] $paragraph.PrependChild($run) }
+        Write-Part -Zip $Zip -Name $name -Part $part
+    }
+}
+
 function Get-WordNamespace([xml] $Part) {
     $manager = [Xml.XmlNamespaceManager]::new($Part.NameTable)
     $manager.AddNamespace('w', $wordNs)
@@ -527,7 +599,7 @@ $mdDir = [IO.Path]::GetDirectoryName($mdPath)
 if (-not $Output) { $Output = [IO.Path]::ChangeExtension($mdPath, '.docx') }
 $lines = [IO.File]::ReadAllLines($mdPath, $utf8)
 $metadataFields = 'title', 'release', 'marking'
-$frontmatter = Read-Frontmatter -Lines $lines -Fields $metadataFields -ListFields 'sections', 'appendices'
+$frontmatter = Read-Frontmatter -Lines $lines -Fields $metadataFields -ListFields 'sections', 'appendices' -OptionalFields 'status'
 $metadataPath = $null
 $values = $null
 if ($frontmatter) {
@@ -538,6 +610,10 @@ if ($frontmatter) {
         Add-Problem $null "The document has frontmatter and also a metadata file, $([IO.Path]::GetFileName($companion)). Use one or the other. Delete the metadata file to use the frontmatter."
     }
     $values = [pscustomobject] $frontmatter.Values
+    # A draft is marked as one on every page. Leaving status out means a finished document.
+    if ($frontmatter.Values.Contains('status') -and $frontmatter.Values['status'] -and $frontmatter.Values['status'] -cne 'draft') {
+        Add-Problem $frontmatter.FieldLines['status'] "'status' can only be draft. Remove the line for a finished document."
+    }
     # The frontmatter is not part of the document. Blank lines keep every later line number the same.
     for ($n = 0; $n -le $frontmatter.End; $n++) { $lines[$n] = '' }
 } else {
@@ -558,6 +634,9 @@ if ($frontmatter) {
                     [string]::IsNullOrWhiteSpace($values.$key) -or $values.$key -match '[\r\n]') {
                     Add-Problem $null "'$key' must contain a single line of text." -File $metadataName
                 }
+            }
+            if ($values.PSObject.Properties.Name -contains 'status' -and $values.status -cne 'draft') {
+                Add-Problem $null "'status' can only be draft. Remove it for a finished document." -File $metadataName
             }
         }
     }
@@ -1133,6 +1212,8 @@ try {
         foreach ($key in $found.Keys) {
             if ($found[$key] -eq 0) { throw "No template control found for '$key'." }
         }
+        $isDraft = $Draft -or ($values.PSObject.Properties.Name -contains 'status' -and $values.status -ceq 'draft')
+        if ($isDraft) { Add-DraftWatermark -Zip $zip -Document $doc -Ns $ns -Relations $rels -ContentTypes $contentTypes }
         $nextId = 1000
         $storedImages = @{}
         foreach ($occupied in $doc.SelectNodes('//w:bookmarkStart | //wp:docPr', $ns)) {

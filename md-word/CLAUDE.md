@@ -455,6 +455,14 @@ See `tests/Split.Tests.ps1`.
 
 **Default:** leaving out `status` means no watermark. Any value other than `draft` stops the conversion.
 
+**Built in this repository, for comparison.** `Add-DraftWatermark` uses the VML text shape Word itself writes for a watermark:
+- **Look.** Silver, 25% opacity, rotated 315 degrees and centred behind the page text. **Default**, to compare with a watermark made in Word.
+- **Placement.** The shape is anchored in the first paragraph of every header the sections name, so header lines do not move.
+- **First section.** For each header type the first section lacks (default, first or even), it gets a new header that holds only the watermark. Every later section without its own header inherits that, so the cover and every other page are covered.
+- **Not yet confirmed in Word.** Quick Look on the Mac does not draw VML shapes, so the result has been checked only in the XML.
+
+See `tests/Draft.Tests.ps1`.
+
 **Word details**
 
 - Word stores watermarks in headers, as a shape anchored there. Rotation 315 gives the usual rise from lower left to upper right.
