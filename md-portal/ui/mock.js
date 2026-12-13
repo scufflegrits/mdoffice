@@ -90,7 +90,7 @@ const portal = (() => {
       return {
         ok: false,
         problems: [
-          { line: 18, message: "The heading '3.2 Install the server' has a typed number. Remove '3.2', because Word adds it." },
+          { line: 18, message: 'This row has 4 cells, but the table header has 3.' },
           { line: 42, message: "No table, figure or heading is named 'required-port'. Did you mean 'required-ports'?" },
           { line: 97, message: "The image 'images/login.png' was not found." },
         ],

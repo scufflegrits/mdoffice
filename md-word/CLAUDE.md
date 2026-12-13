@@ -20,6 +20,16 @@ Labels used below:
 | **Default** | A suggestion that was not explicitly confirmed. Use it unless the template or the user says otherwise, and mention it when you build it. |
 | **Later** | A good idea for a future version. Do not build it now, but avoid choices that would block it. |
 
+### Check the existing converter first
+
+The user described these from memory. Look at what the development copy does, tell the user what you found, and ask if anything is unclear. Do this before changing any of them:
+
+| Behavior | What the user remembers | Details |
+| --- | --- | --- |
+| Excluded text | `<!-- word-exclude-begin -->` and a matching end keep a contents list out of Word | "Text left out of Word" |
+| Typed section numbers | Headings have numbers in the Markdown, and the converter ignores them | "Heading, table and figure numbers" |
+| Numbered lists | Not sure how typed numbers are handled, especially when every item is `1.` | "Procedures" |
+
 ### What to pick up
 
 The features under "Requirements", in the order given under "Build order".
@@ -152,14 +162,17 @@ The footer shows a total that counts only its own part:
 | Table | Table 1 | Table A-1 |
 | Figure | Figure 1 | Figure A-1 |
 
-- Engineers never type section numbers, appendix letters, or table and figure numbers.
+- Word supplies every number. Engineers never type table or figure numbers.
+- Section numbers may be typed in headings, such as `## 3.2 Install the server`, so the Markdown reads well in VS Code. The converter removes them. Otherwise Word would show each number twice, on the heading and in the TOC.
 - Tables and figures restart in each appendix.
 - Numbers are live in Word: headings use the template's numbered styles, and captions use fields.
 
 **Default**
 
 - Support as many heading levels as the template defines. Stop on anything deeper.
-- Stop on a heading with a typed number, such as `## 3.2 Install Server`, because Word would show the number twice.
+- If the development copy already removes typed numbers, keep its rule. Otherwise remove a number only when it has as many parts as the heading has levels: `3` for `#`, `3.2` for `##`, `3.2.1` for `###`. An optional final period is fine. This keeps the year in `## 2026 results`.
+- Treat appendix numbers the same way: `A.1` for `##`, `A.2.1` for `###`, and the letter in `# Appendix A: Error Codes`.
+- Typed numbers may be out of date. Word's number wins. Warn when they differ, without stopping, because it can also mean a real number was removed, as in `# 3 ways to install`.
 - Appendix tables and figures appear in the main lists after the body entries.
 
 **Word details**
@@ -215,8 +228,9 @@ The last line becomes "Open the ports listed in Table 12 before starting Section
 
 **Names come from the text.** Engineers type only `Table: Required ports`, exactly as in the existing converter. Never ask them to add a name, ID or comment. The user rejected `{#name}` because it shows up in the VS Code preview, and `<!-- name: ... -->` because it is too much to type.
 
-- The name is the caption or heading text in lower case, with punctuation removed and spaces changed to hyphens. "Required ports" becomes `required-ports`. VS Code makes its heading links the same way.
-- For an appendix, leave out the `Appendix:` prefix. `# Appendix: Port List` becomes `port-list`.
+- Ignore any typed section number, so `## 3.2 Configure the service` is `configure-the-service`. Then renumbering never breaks a reference.
+- The name is the caption or heading text in lower case, with punctuation removed and spaces changed to hyphens. "Required ports" becomes `required-ports`.
+- For an appendix, leave out the prefix. `# Appendix: Port List` and `# Appendix A: Port List` both become `port-list`.
 - Two items may have the same name if nothing refers to it. If something does, stop, show both lines, and ask the engineer to reword one.
 - Rewording a caption changes its name. Any reference to the old name then stops the conversion, with the closest match suggested.
 
@@ -269,7 +283,13 @@ Example:
 
 - Numbering continues past commands, code, notes, figures and tables inside a procedure.
 - Each new procedure restarts at 1.
+- Word supplies the step numbers. Never copy the typed ones. In Markdown only the first number counts, so steps typed `1.` `1.` `1.` or `1.` `2.` `5.` both show as 1, 2, 3 in VS Code, and must do so in Word.
 - Sub-steps use the template's format for that level, such as a, b, c.
+
+**Default:** follow standard Markdown in two more cases, so that Word always matches the VS Code preview:
+
+- A list that starts with another number, such as `4.`, starts there.
+- Content that belongs to a step must be indented. Text that is not indented ends the list, and the next `1.` starts a new one.
 
 In Word, give each procedure its own `w:num` that points to the template's list definition and includes a start override. Otherwise numbering runs on from the previous procedure.
 

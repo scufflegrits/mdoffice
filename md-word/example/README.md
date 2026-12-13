@@ -19,6 +19,8 @@ It describes the finished converter in [`../CLAUDE.md`](../CLAUDE.md), so it wil
 
 ### Headings
 
+The numbers are typed in the Markdown so it reads well in VS Code. The converter removes them and Word adds its own, so each number must appear **once**, both on the heading and in the table of contents.
+
 | Number | Heading |
 | --- | --- |
 | 1 | Introduction |
@@ -79,7 +81,7 @@ It describes the finished converter in [`../CLAUDE.md`](../CLAUDE.md), so it wil
 | Bullets | Three levels. The long "Workstation" item is one bullet. |
 | Commands | Each `>` line is separate and exact, including `*`, `\|`, `>` and straight quotes |
 | First procedure | Steps 1 to 4, unbroken by the commands and output. Step 3 has three sub-steps. |
-| Second procedure | Restarts at 1 |
+| Second procedure | Restarts at 1, then 2 and 3. The Markdown types `1.` for every step, as many engineers do. |
 | Checklist | Two empty boxes and one checked |
 | `Note:`, `Caution:`, `Warning:` | Each uses its own template style |
 | Second image | Found even though its name contains a space |

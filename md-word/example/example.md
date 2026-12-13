@@ -25,25 +25,25 @@ revisions:
 
 # Contents
 
-- [Introduction](#introduction)
-  - [Who should read this](#who-should-read-this)
-  - [Text formatting](#text-formatting)
-- [Before you begin](#before-you-begin)
-  - [Network ports](#network-ports)
-  - [Server size](#server-size)
-  - [Checklist](#checklist)
-- [Install the server](#install-the-server)
-  - [Install the software](#install-the-software)
-  - [Configure the service](#configure-the-service)
-- [How requests move](#how-requests-move)
-- [Appendix: Error Codes](#appendix-error-codes)
-  - [Codes and fixes](#codes-and-fixes)
-  - [Codes by type](#codes-by-type)
-- [Appendix: Other Routes](#appendix-other-routes)
+- [1 Introduction](#1-introduction)
+  - [1.1 Who should read this](#11-who-should-read-this)
+  - [1.2 Text formatting](#12-text-formatting)
+- [2 Before you begin](#2-before-you-begin)
+  - [2.1 Network ports](#21-network-ports)
+  - [2.2 Server size](#22-server-size)
+  - [2.3 Checklist](#23-checklist)
+- [3 Install the server](#3-install-the-server)
+  - [3.1 Install the software](#31-install-the-software)
+  - [3.2 Configure the service](#32-configure-the-service)
+- [4 How requests move](#4-how-requests-move)
+- [Appendix A: Error Codes](#appendix-a-error-codes)
+  - [A.1 Codes and fixes](#a1-codes-and-fixes)
+  - [A.2 Codes by type](#a2-codes-by-type)
+- [Appendix B: Other Routes](#appendix-b-other-routes)
 
 <!-- word-exclude-end -->
 
-# Introduction
+# 1 Introduction
 
 This guide explains how to install Request Tracker, a made-up program. It is also a working example: compare this Markdown file with the Word document it produces to see how each part is written.
 
@@ -51,11 +51,11 @@ A paragraph can run over several lines in the Markdown file.
 The lines are joined in Word,
 and a blank line starts a new paragraph.
 
-## Who should read this
+## 1.1 Who should read this
 
 This guide is for the people who install and look after the server. If you only need the error codes, go to [@error-codes].
 
-## Text formatting
+## 1.2 Text formatting
 
 Text can be **bold**, *italic* or `code`. Use code for file names such as `tracker.conf`, and **bold** for buttons and menus. For background, see the [example website](https://example.com).
 
@@ -71,9 +71,9 @@ Bullets can have more than one level:
   on an indented second line
 - Any current web browser
 
-# Before you begin
+# 2 Before you begin
 
-## Network ports
+## 2.1 Network ports
 
 Open the ports in [@required-ports] before you start [@install-the-server].
 
@@ -84,7 +84,7 @@ Open the ports in [@required-ports] before you start [@install-the-server].
 | 25 | Email alerts | No |
 Table: Required ports
 
-## Server size
+## 2.2 Server size
 
 The columns in [@server-sizes] show each kind of alignment.
 
@@ -103,7 +103,7 @@ A cell can be empty, contain code, or show a vertical bar:
 | Filter | open \| closed | Either value |
 Table: Optional settings
 
-## Checklist
+## 2.3 Checklist
 
 - [ ] The server has a fixed address
 - [ ] The ports are open
@@ -111,9 +111,9 @@ Table: Optional settings
 
 <!-- pagebreak -->
 
-# Install the server
+# 3 Install the server
 
-## Install the software
+## 3.1 Install the software
 
 1. Check that the old service is stopped.
 
@@ -142,16 +142,16 @@ Table: Optional settings
 
 Note: The first start can take a few minutes.
 
-## Configure the service
+## 3.2 Configure the service
 
 Caution: Changing the port disconnects everyone who is signed in.
 
 Warning: Back up the configuration file before you change it. A mistake can stop the service from starting.
 
-### Change the port
+### 3.2.1 Change the port
 
 1. Open `tracker.conf`.
-2. Change the port, then save the file.
+1. Change the port, then save the file.
 
    ```ini
    [server]
@@ -159,15 +159,15 @@ Warning: Back up the configuration file before you change it. A mistake can stop
    name = "Request Tracker"
    ```
 
-3. Restart the service.
+1. Restart the service.
 
    > systemctl restart tracker
 
-### Check the result
+### 3.2.2 Check the result
 
 If the page does not open, compare the port with [@required-ports] and look up the message in [@code-meanings].
 
-# How requests move
+# 4 How requests move
 
 Each request follows the route in [@normal-route].
 
@@ -176,9 +176,9 @@ Figure: Normal route
 
 When details are missing, the reviewer follows [@missing-details-route] instead.
 
-# Appendix: Error Codes
+# Appendix A: Error Codes
 
-## Codes and fixes
+## A.1 Codes and fixes
 
 | Code | Meaning | Fix |
 | ---: | --- | --- |
@@ -186,17 +186,17 @@ When details are missing, the reviewer follows [@missing-details-route] instead.
 | 200 | The database is missing | Repeat step 3 of the installation |
 Table: Code meanings
 
-## Codes by type
+## A.2 Codes by type
 
-### Network
+### A.2.1 Network
 
 Codes 100 to 199 are network errors.
 
-### Database
+### A.2.2 Database
 
 Codes 200 to 299 are database errors.
 
-# Appendix: Other Routes
+# Appendix B: Other Routes
 
 ![The reviewer flags the gap, asks for the detail and resumes the review](images/exception%20route.png)
 Figure: Missing details route
