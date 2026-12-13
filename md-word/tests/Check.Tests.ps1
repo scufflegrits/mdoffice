@@ -120,6 +120,8 @@ Describe 'Markdown the converter cannot show' {
         @{ Case = 'an underlined heading'; Text = "Heading`n======="; Line = 1; Expected = 'Underlined headings' }
         @{ Case = 'a heading underlined with dashes'; Text = "Heading`n---"; Line = 1; Expected = 'Underlined headings' }
         @{ Case = 'a horizontal line of dashes'; Text = "Text.`n`n---"; Line = 3; Expected = 'Horizontal lines' }
+        @{ Case = 'dashes straight under a list item'; Text = "- [ ] Told`n---"; Line = 1; Expected = 'Underlined headings' }
+        @{ Case = 'dashes under a list item after a blank line'; Text = "- [ ] Told`n`n---"; Line = 3; Expected = 'Horizontal lines' }
         @{ Case = 'a horizontal line of stars'; Text = "* * *"; Line = 1; Expected = 'Horizontal lines' }
         @{ Case = 'a horizontal line of underscores'; Text = "___"; Line = 1; Expected = 'Horizontal lines' }
         @{ Case = 'a footnote'; Text = "Text.[^1]"; Line = 1; Expected = 'Footnotes' }

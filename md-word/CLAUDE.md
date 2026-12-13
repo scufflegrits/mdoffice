@@ -762,13 +762,13 @@ A work PC can still differ, with its policies, its security software and a signe
 
 ### 14. Template supplements
 
-**Planned. Build only when the user asks.** A group sometimes formats something the official template does not cover, such as a horizontal line. That is too narrow a need to ask CM/DM, who own the official template, to change it for every group. A supplement lets that group define its extra formatting once, so its documents stay consistent with each other, while the official template stays untouched.
+**Planned. Build only when the user asks.** A group sometimes formats documents differently from the official template, or formats something the template does not cover, such as a horizontal line. That is too narrow a need to ask CM/DM, who own the official template, to change it for every group. A supplement is the group's own way of overriding the template's styles and adding new ones in the finished document, consistently across its documents, while the official template file stays untouched.
 
 This is not inventing formatting. The rule against that exists to stop documents drifting from the template one engineer at a time. A supplement is defined once, in a file someone owns, and it is visible in every check.
 
 **Decided** by the user on 2026-12-13
 
-- **Additions only.** A supplement may define only what the official template lacks. It never changes or replaces anything the official template defines.
+- **Supplements win.** A supplement can add styles the official template lacks, and override styles it defines. Where both define the same style or the same feature, the supplement's is used, even when a newer official template adds it later.
 - **One supplement per template, provided by the user.** The person who sets up the template on their machine supplies it and is responsible for it. Nothing in this repository makes or approves one.
 - **It sits beside the template,** in the template folder on the machine where the converter runs.
 - **It is not tied to a template version.** It does not record which official template it was made for, and is used with whichever template is beside it.
@@ -777,17 +777,13 @@ This is not inventing formatting. The rule against that exists to stop documents
 **Default**
 
 - **Two files**, beside `template.docx` and `template.json`:
-  - `supplement.docx`: a Word file holding only the extra styles. The group designs them in Word, where they can see them.
-  - `supplement.json`: which Markdown feature each style is for, in the same form as the template JSON, for example `"horizontalLine": "Group Divider"`.
+  - `supplement.docx`: a Word file holding only the group's styles. The group designs them in Word, where they can see them.
+  - `supplement.json`: which Markdown feature each style is for, in the same form as the template JSON, for example `"horizontalLine": "Group Divider"`. Any entry here replaces the template JSON's entry for that feature.
 
   Describing fonts and borders in JSON instead would be hard to write, could not be previewed, and would mean the script building formatting itself.
-- **How the converter uses it.** It copies each named style definition from `supplement.docx` into the output's styles, along with any style it is based on that the official template lacks. Base supplement styles on the official template's styles, such as Normal, so they pick up its font and follow it when it changes.
-- **What stops the conversion:**
-  - The supplement names a style the official template already has, such as `Heading 1`. That would be a change, not an addition.
-  - It maps a feature the template JSON already maps.
-  - A style it names is missing from `supplement.docx`.
-- **When the official template catches up.** If a new official template defines a feature the supplement also covers, the official one is used and the check warns that the supplement's entry is no longer needed. It does not stop.
-- **Visible everywhere.** The check result and the portal name the supplement whenever it is used, for example "Operations Report, with supplement". A supplement is found only beside the template JSON passed to the converter, never anywhere else.
+- **How the converter uses it.** It copies each named style definition from `supplement.docx` into the output's styles, replacing the template's definition of a style with the same ID. It also copies any style a supplement style is based on that the template lacks. Base supplement styles on the official template's styles, such as Normal, so they pick up its font and follow it when it changes.
+- **What stops the conversion:** a style named in `supplement.json` that is missing from `supplement.docx`.
+- **Visible everywhere.** An override is never silent. The check result and the portal name the supplement whenever it is used, for example "Operations Report, with supplement", and list each template style and feature it overrides. A supplement is found only beside the template JSON passed to the converter, never anywhere else.
 - **Features it can add.** Only Markdown the converter already understands. A horizontal line is the first case: it stops today, and with a mapped style it would convert. Report it as a template gap when neither file maps it, as today.
 
 ## Errors
@@ -822,7 +818,7 @@ install-server.md, line 42: No table, figure or heading is named 'required-port'
 | Symbols written as `&copy;` or `\*` | Show the symbol |
 | Headings 4 to 6 | Convert as far as the template goes, then stop |
 | ```` ```mermaid ```` blocks | Stop for now. Planned: draw as a numbered figure. See "Mermaid diagrams". |
-| Horizontal lines, such as `---` | Stop for now. See "Ask the user". Planned: convert when a template supplement maps a style for them. See "Template supplements". |
+| Horizontal lines, such as `---` | Stop for now. See "Ask the user". **Decided:** `---` straight under a line of text or a list item is reported as an underlined heading, on that line; after a blank line it is reported as a horizontal line, on its own line. Planned: convert when a template supplement maps a style for them. See "Template supplements". |
 | Footnotes, such as `[^1]` | Stop for now. See "Ask the user". |
 | Underlined headings, images inside a sentence, HTML tags | Stop |
 

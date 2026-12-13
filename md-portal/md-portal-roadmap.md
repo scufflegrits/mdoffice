@@ -15,7 +15,7 @@ An idea is ready to move when the proof of concept works, someone other than the
 | Starter document for each template | New engineers do not begin with a blank page | Needs a settled set of frontmatter fields |
 | Draft checkbox | Easy review copies | Not part of the proof of concept. The converter in this repository has `-Draft`; check that the development copy does too. |
 | Mermaid diagrams | Diagrams written in Markdown appear in Word as numbered figures | Planned in md-word first. See "Mermaid diagrams" in `../md-word/CLAUDE.md`. The portal only shows the problems the check reports. |
-| Template supplements | A group's extra styles, such as a horizontal line, beside the official template | Planned in md-word first. See "Template supplements" in `../md-word/CLAUDE.md`. The portal would show the supplement on the template's tile and in the check result. |
+| Template supplements | A group's own styles beside the official template, overriding its styles or adding new ones, such as a horizontal line | Planned in md-word first. See "Template supplements" in `../md-word/CLAUDE.md`. The portal would show the supplement on the template's tile, and what it overrides in the check result. |
 | Stop when idle | The portal stops by itself after some hours with no page open, since the desktop shortcut gives it no window to close | It uses almost nothing while waiting, and Quit, signing out or restarting stops it |
 | PowerPoint | Slides from Markdown | Needs its own converter |
 | Run on a server | Nothing to install on each PC | Needs a host, and changes how files get in and out |

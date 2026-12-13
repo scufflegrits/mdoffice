@@ -74,7 +74,7 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | Template gaps reported, not invented | Pass | Cannot |  |  |  |
 | `-Finish`: fields and page numbers updated by Word | Not built | Cannot |  |  |  |
 | 80,000 words | Pass | Pass |  |  | About 3 seconds on a Mac |
-| `---` straight under a list item | Fail |  |  | Fail (lab VM) | Reported as an underlined heading on the item's line. It is a horizontal line on its own line, as the VS Code preview shows. Found in the portal on 2026-12-13. With a blank line above it, it is reported correctly. |
+| `---` under a list item | Pass |  |  | Pass (lab VM) | Straight under the item, it is reported as an underlined heading on the item's line; after a blank line, as a horizontal line on its own line. Both as the user decided on 2026-12-13. |
 
 ## md-word config generator
 
