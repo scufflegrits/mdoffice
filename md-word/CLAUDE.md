@@ -37,7 +37,7 @@ The features under "Requirements", in the order given under "Build order".
 ### What to ignore for now
 
 - Handling future template changes. The target is the **current template only**. The user will deal with a new template when one arrives.
-- Making the extractor work on any template. It already exists and does its job.
+- Making the extractor work on any template, or on the posted template. "Templates as posted" is planned for later and is not ready to build.
 - Everything under "Later" and "Out of scope".
 - The ZIP files, sample templates and line-level details of the code in this repository, if the development copy has moved past them.
 
@@ -493,6 +493,38 @@ $w = New-Object -ComObject Word.Application; $w.Version; $w.Quit()
 
 A version number means PowerShell can start Word. It does not prove that updating and saving will work.
 
+### 12. Templates as posted
+
+**Not ready to build.** This is planned work further down the road. The plan below is a first outline, and it needs more planning conversations with the user before any of it is built, starting with the questions under "Ask the user". Do not start it, or change the extractor for it, until the user says the plan is ready.
+
+**Decided**
+
+- Engineers download the template from the SharePoint site to their own PC. That posted file has **no tagged content controls or bookmarks**, and nobody prepares a copy by hand.
+- The extractor must therefore work on the template exactly as posted. Today it needs tags and bookmarks added first.
+- md-portal will let an engineer choose the downloaded file and will put the result in its template folder. See "Add or replace a template" in `../md-portal/md-portal-roadmap.md`. The extractor does the work; the portal only runs it.
+- The target is the current posted template, not every possible template.
+
+**Default**
+
+- **Never change the downloaded file.** The extractor writes a prepared copy, with the tags and bookmarks the converter needs, plus the JSON. The converter uses the prepared copy, exactly as it uses a hand-prepared template today.
+- **What it finds.**
+  - Fill-in values on the cover and in headers and footers. Look for Word's fill-in fields first, then document properties, then placeholder text such as `<Document Title>`, then highlighted or bracketed text.
+  - Where the TOC, List of Tables, List of Figures and body go, from the template's existing fields and headings.
+  - Styles for headings, body text, bullets, steps, tables, captions, command input, code, notes, cautions, warnings and checklists.
+  - The signature line and revision history table, and the page layout, sections and numbering. This depends on what items 1 to 4 turn out to need.
+  - Which wording is fixed and stays.
+- **When unsure, ask.** It makes a best guess and asks the person running it to confirm. The answers are saved in an answers file beside the JSON, so the next version of the same template asks only about what changed.
+- **Two ways to ask.** At the command line it asks as it goes. For md-portal it needs a mode that asks nothing: it returns its findings and open questions as JSON, and takes the answers back in a later run, for example with `-Answers`. The portal shows the questions on the page.
+- **Report gaps.** It lists the styles the template lacks, as template gaps, so a stand-in can be chosen. See "When something has no match in the template". It warns when the template breaks the structure in "Document structure and page numbers".
+- **Prove it before use.** A new template is not ready until `example/example.md` converts with it and the user has checked the result in Word.
+- **Keep the original.** Keep the downloaded file and a hash of it beside the prepared copy. When a newer file is posted, compare the two and report what changed, such as styles removed or renamed and fields moved.
+
+**Not decided**
+
+- Whether the development copy's extractor already handles any of this.
+- How the posted template marks its fill-in values. See "Ask the user".
+- Whether the extractor or the portal makes the cover picture. Making one needs Word, for example by saving the first page as a PDF through COM and turning it into a picture.
+
 ## Errors
 
 **Decided**
@@ -582,27 +614,11 @@ Check whether the development copy still has these. Each one produced a wrong do
 - Converting one section for preview, with numbers from the full document
 - Short template names, such as `-Template misc`, that resolve to a shared folder
 - Sections shared by several documents
-- Report of what changed between two template versions
-- Extractor support for templates without prepared tags and bookmarks (see below)
 - List of comments and tracked changes from a reviewed Word file, matched to Markdown lines
 - Import of existing Word documents. This may need to move up if the first real document is an existing long one, because otherwise someone has to convert it to Markdown by hand.
 - Affected sections suggested from git history
 - PDF export during the finishing step
 - Images at web addresses, including SharePoint
-
-### Extractor design for later
-
-This is for when the template changes. Do not build it now.
-
-The extractor should work on a template exactly as it is posted, with no tags or bookmarks added first. It should identify:
-
-- Styles for headings, body text, bullets, steps, tables, captions, command input, code, notes, cautions, warnings and checklists
-- How the template builds its TOC, List of Tables and List of Figures
-- Fill-in values on the cover and in headers and footers. Look for Word's fill-in fields first, then document properties, then placeholder text such as `<Document Title>`.
-- Where the body begins and ends, and which fixed wording stays
-- Page layout, sections and page numbering
-
-When a choice is unclear, it should make a best guess, ask the person running it to confirm, and remember the answer for the next version of that template. It should report styles the template lacks so a substitute can be chosen, and warn when the template breaks the structure in "Document structure and page numbers".
 
 ## Build order
 
@@ -617,6 +633,7 @@ Start by comparing the development copy with this file. Show the user a short li
 7. Split documents
 8. Draft watermark
 9. `-Finish`
+10. Templates as posted. **Not ready to build:** it needs more planning conversations first. It comes after items 1 to 4, because it has to find everything they fill in. Until it is built, test with hand-prepared templates.
 
 Build the check mode early, after item 1, and add each new feature's checks to it.
 
@@ -647,3 +664,5 @@ Ask the rest when they become relevant:
 4. Which real document should be the first full test? A new, shorter one is easiest. An existing long one needs converting to Markdown first, which may move importing forward.
 5. Do real documents use footnotes or horizontal lines? The user was not sure. Offer to search existing Markdown files for `[^` and for lines of only `---`, `***` or `___`, leaving out the frontmatter markers. For documents still in Word, look for footnotes there. If they are used, support them. Word has real footnotes.
 6. How do reviews come back today: comments, tracked changes or direct edits in Word? Does the team use git? The answers decide how useful the review features under "Later" would be.
+7. How does the posted template mark the values that change between documents: Word fields, content controls, document properties, or placeholder text such as `<Document Title>`? Ask before building "Templates as posted". A copy of the posted template cannot come to this repository, so the answer has to be described.
+8. Does each engineer add templates to md-portal, or does one person add them for everyone?

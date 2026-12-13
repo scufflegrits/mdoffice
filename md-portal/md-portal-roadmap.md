@@ -8,6 +8,7 @@ An idea is ready to move when the proof of concept works, someone other than the
 
 | Idea | Why it helps | Why it waits |
 | --- | --- | --- |
+| Add or replace a template | Engineers bring in a new or updated template without editing folders by hand | Needs the md-word extractor to handle templates as posted |
 | Shared template folder | Everyone converts with the current template | The proof of concept needs only local copies |
 | Fill in document details on the page | No YAML to type | Typing frontmatter works today |
 | Web and SharePoint images | Documents can use images stored online | Sign-in needs to be worked out |
@@ -17,6 +18,33 @@ An idea is ready to move when the proof of concept works, someone other than the
 | Run on a server | Nothing to install on each PC | Needs a host, and changes how files get in and out |
 
 ## Details
+
+### Add or replace a template
+
+**Decided**
+
+- The engineer saves the template from the SharePoint site to their PC, then clicks a button on the page and chooses that file with a Browse window, like the Markdown file. Nothing is uploaded. The portal puts the result in its own template folder.
+- The downloaded template has no tagged content controls or bookmarks. The md-word extractor must work on it as posted. See "Templates as posted" in `../md-word/CLAUDE.md`. Never write that work in Python.
+- It can add a new template or replace one already listed.
+
+**Default**
+
+1. Choose the downloaded `.docx`, then **New template** or **Replace**, choosing which one.
+2. The portal runs the extractor in its mode that asks nothing, into a temporary folder. The template list does not change yet.
+3. The page shows what the extractor found, its questions, and the template gaps. The engineer answers, and the extractor runs again with the answers.
+4. The portal converts the included example with the new template and shows the result, with **Open in Word**.
+5. **Add template** moves it into place:
+   - A new template gets a folder name made from its display name, and never takes an existing folder's name.
+   - A replaced template keeps its folder name, so **Remember my selection** still works. The old version goes to a dated archive folder, so it can be put back.
+6. `portal.json` records the original file name, the date it was added and a hash of the downloaded file, so a later SharePoint check can tell whether a newer version is posted.
+
+- **Cover picture.** Show a plain tile with the template's name until there is a picture. Making one needs Word, so it may come with the finishing step. The engineer can also choose a picture.
+- **Safety.** This is the first page action that changes the template folder. It needs the same token and address checks as the rest. The folder name comes from the server, never from a path the page sends.
+- **Code.** Keep template management in its own file and functions, apart from converting, so it can move or be removed cleanly.
+
+**Later: pulling from SharePoint.** Downloading by hand is the first step. Next, try syncing the template library with OneDrive, so the portal reads it as a folder and shows when a newer template is posted. Signing in to SharePoint directly is the last resort, because it needs an app registration and IT approval. It is the same sign-in problem as "Web and SharePoint images".
+
+**Not decided:** whether every engineer can add templates, or only one person. Once templates are shared, adding one changes it for everyone.
 
 ### Shared template folder
 
