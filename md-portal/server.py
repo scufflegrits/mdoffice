@@ -188,7 +188,7 @@ def show_in_folder(path):
 class Portal:
     """One method for each function the page calls. See ui/README.md."""
 
-    ACTIONS = ('start', 'chooseFile', 'useExample', 'chooseFolder', 'checkSetup', 'checkMarkdown',
+    ACTIONS = ('start', 'rememberTemplate', 'chooseFile', 'useExample', 'chooseFolder', 'checkSetup', 'checkMarkdown',
                'createWord', 'updatePages', 'openInWord', 'openFolder', 'openProblem')
 
     def __init__(self, converter, templates_folder, example, settings):
@@ -220,10 +220,16 @@ class Portal:
             say(message)
         return {
             'templates': [{'id': key, 'name': t['name'], 'cover': f'/covers/{quote(key)}'} for key, t in self.templates.items()],
-            'lastTemplateId': self.settings.get('lastTemplateId'),
+            'rememberedTemplateId': self.settings.get('rememberedTemplateId'),
             'editor': 'VS Code' if find_vscode() else None,
             'warnings': skipped,
         }
+
+    def rememberTemplate(self, templateId):
+        """Selects this template the next time the page opens. None forgets it."""
+        if templateId is not None and templateId not in self.templates:
+            raise Problem('That template is no longer available. Reload the page.')
+        self.remember(rememberedTemplateId=templateId)
 
     # Choosing the input
 
@@ -281,7 +287,6 @@ class Portal:
             raise Problem(f'{Path(file).name} is no longer there. Choose the file again.')
         if not Path(folder).is_dir():
             raise Problem(f'The folder is no longer there: {folder}')
-        self.remember(lastTemplateId=templateId)
         return {'Markdown': file, 'TemplateConfig': str(self.templates[templateId]['config'])}
 
     def checkMarkdown(self, templateId, file, folder):

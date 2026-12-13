@@ -23,7 +23,7 @@ The converter saves time, but opening PowerShell and typing commands feels like 
 
 1. Start the portal from a desktop shortcut or the command line. The page opens in the default browser.
 2. Choose the Markdown file with a Browse button, or click **Try the example document** to select the one included with the portal. This comes first, because nothing else is useful without a document.
-3. Choose a template by clicking an image of its cover page. The last one used is already selected. The document is checked as soon as both are chosen, and again if either changes.
+3. Choose a template by clicking an image of its cover page. None is selected at first, so nobody converts with the wrong one by accident. Ticking **Remember my selection** selects the same one next time. The document is checked as soon as both are chosen, and again if either changes.
 4. Choose where to save with a Browse button. The default is the Markdown file's folder.
 5. Click Convert. Four steps along the bottom of the page light up in order, with arrows between them:
 
@@ -130,7 +130,7 @@ templates/
 
 - The shortcut starts the server and opens the page. If the portal is already running, it only opens the page.
 - A Quit button on the page stops the server.
-- Remember the last template and save folder in a small settings file in the user's profile, not in the program folder.
+- Remember the last folders used, and the template if asked to, in a small settings file in the user's profile, not in the program folder.
 
 ### Safety
 

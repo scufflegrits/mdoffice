@@ -140,6 +140,15 @@ class PortalTest(unittest.TestCase):
         self.assertIsNone(self.call('chooseFile')['result'])
         self.assertIsNone(self.call('chooseFolder')['result'])
 
+    def test_remembers_a_template_only_when_asked(self):
+        self.call('checkMarkdown', **self.choose())
+        self.assertIsNone(self.call('start')['result']['rememberedTemplateId'])
+        self.call('rememberTemplate', templateId='technical-memo')
+        self.assertEqual(self.call('start')['result']['rememberedTemplateId'], 'technical-memo')
+        self.call('rememberTemplate', templateId=None)
+        self.assertIsNone(self.call('start')['result']['rememberedTemplateId'])
+        self.assertIn('no longer available', self.call('rememberTemplate', templateId='other')['error'])
+
     def test_skips_a_broken_template_and_keeps_the_rest(self):
         templates = self.folder / 'templates'
         shutil.copytree(HERE / 'templates', templates)

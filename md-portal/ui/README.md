@@ -14,7 +14,8 @@ Served by `../server.py`. Opened straight from disk, it runs without the server 
 
 | Function | Returns |
 | --- | --- |
-| `start()` | `{ templates: [{ id, name, cover }], lastTemplateId, editor, warnings }`. `cover` is an image address. `editor` is `'VS Code'`, or `null` if it is not installed, which hides the buttons that open it. `warnings` lists templates that were skipped and why. |
+| `start()` | `{ templates: [{ id, name, cover }], rememberedTemplateId, editor, warnings }`. `cover` is an image address. `editor` is `'VS Code'`, or `null` if it is not installed, which hides the buttons that open it. `warnings` lists templates that were skipped and why. |
+| `rememberTemplate(templateId)` | Nothing. Saves the template to select next time, or forgets it if given `null`. |
 | `chooseFile()` | `{ name, folder, path }`, or `null` if cancelled |
 | `useExample()` | Selects the example document without opening a window, and returns the same as `chooseFile()` |
 | `openProblem(index)` | Nothing. Opens the file at the line of that problem, counting from 0 in the latest list. |

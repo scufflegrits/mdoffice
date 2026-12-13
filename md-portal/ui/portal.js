@@ -38,6 +38,7 @@ if (location.protocol === 'file:') {
       for (const template of setup.templates) template.cover += `?key=${encodeURIComponent(key)}`;
       return setup;
     },
+    rememberTemplate: (templateId) => call('rememberTemplate', { templateId }),
     chooseFile: () => call('chooseFile'),
     useExample: () => call('useExample'),
     chooseFolder: () => call('chooseFolder'),

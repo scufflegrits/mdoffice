@@ -25,12 +25,21 @@ function el(tag, props = {}, ...children) {
 function showTemplates() {
   $('covers').replaceChildren(...state.templates.map((template) => {
     const input = el('input', { type: 'radio', name: 'template', value: template.id, checked: template.id === state.templateId });
-    input.addEventListener('change', () => { state.templateId = template.id; changed(); });
+    input.addEventListener('change', () => {
+      state.templateId = template.id;
+      if ($('remember').checked) saveSelection();
+      changed();
+    });
     return el('label', { className: 'cover' },
       input,
       el('img', { src: template.cover, alt: '' }),
       el('span', { className: 'name', textContent: template.name }));
   }));
+}
+
+// Saves the chosen template for next time, or forgets it when the box is cleared.
+function saveSelection() {
+  return attempt(() => portal.rememberTemplate($('remember').checked ? state.templateId : null));
 }
 
 function showPath(target, name, where) {
@@ -367,6 +376,8 @@ $('reset-folder').addEventListener('click', () => {
   $('choose-folder').focus();
 });
 
+$('remember').addEventListener('change', saveSelection);
+
 $('convert').addEventListener('click', convert);
 $('check').addEventListener('click', async () => {
   $('steps').scrollIntoView({ block: 'nearest' });
@@ -390,7 +401,8 @@ async function start() {
   if (!setup) return;
   state.templates = setup.templates;
   state.editor = setup.editor;
-  state.templateId = setup.templates.some((t) => t.id === setup.lastTemplateId) ? setup.lastTemplateId : null;
+  state.templateId = setup.templates.some((t) => t.id === setup.rememberedTemplateId) ? setup.rememberedTemplateId : null;
+  $('remember').checked = Boolean(state.templateId);
   $('warnings').textContent = (setup.warnings || []).join('\n');
   showTemplates();
   changed();

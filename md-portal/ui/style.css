@@ -115,6 +115,10 @@ main {
 .cover input:checked ~ .name { color: var(--accent); font-weight: 600; }
 .cover input:checked ~ .name::before { content: "✓ "; }
 
+.heading { display: flex; flex-wrap: wrap; gap: .25rem 2rem; align-items: center; }
+.remember { display: inline-flex; gap: .5rem; align-items: center; cursor: pointer; }
+.remember input { width: 1.125rem; height: 1.125rem; margin: 0; accent-color: var(--accent); }
+
 /* Steps 1 and 3 */
 .panel {
   display: grid;

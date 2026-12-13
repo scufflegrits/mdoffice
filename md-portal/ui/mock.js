@@ -82,10 +82,11 @@ window.portal = (() => {
           { id: 'guide', name: 'Procedure Guide', cover: '../templates/procedure-guide/cover.svg' },
           { id: 'memo', name: 'Technical Memo', cover: '../templates/technical-memo/cover.svg' },
         ],
-        lastTemplateId: null,
+        rememberedTemplateId: null,
         editor: 'VS Code',
       };
     },
+    async rememberTemplate() { /* The real server saves it. */ },
     chooseFile: () => pick('Choose a Markdown file', files.map(([name, folder]) => [`${folder}\\${name}`, { name, folder, path: `${folder}\\${name}` }])),
     useExample: async () => ({ name: 'sample.md', folder: 'C:\\Tools\\md-word', path: 'C:\\Tools\\md-word\\sample.md' }),
     chooseFolder: () => pick('Choose a folder', folders.map((folder) => [folder, folder])),
