@@ -57,7 +57,12 @@ The page, the server and the sample templates are built and work on a Mac with t
 
 **Not done or not tested:**
 
-- **Windows.** Only tried on a Windows 11 lab VM: `start-portal.cmd` without the project's Python showed the setup message, and the server started, answered and quit on the project's Python, whose `tkinter` loads. Still check `start-portal.cmd`, the tkinter file windows, **Open in Word**, **Open folder**, **Open in VS Code** and a Word file that is already open.
+- **Windows.** Tried by hand on a Windows 11 lab VM on 2026-12-13, without Word. See `../test-matrix.md`. Starting, both file windows, checking, converting and Cancel worked. To fix, agreed with the user:
+  1. With nothing chosen yet, the file window opens in the portal's own folder. Start it in the user's Documents folder instead, asking Windows where that is, because work PCs often move it to OneDrive or a share. On a Mac use `~/Documents`. Fall back to the home folder. A remembered folder still comes first.
+  2. The file windows show tkinter's feather icon. Give them a portal icon.
+  3. **Open folder** and **Open in VS Code** open behind the browser, and Windows flashes their taskbar buttons instead. Bring them to the front. **Open in Word** probably needs the same.
+
+  Still to check on a work PC: **Open in Word** with Word installed, and a Word file that is already open.
 - **Page numbers.** `updatePages` in `server.py` always shows the manual steps. Connect it when the converter can finish an existing Word file.
 - **Full check.** The portal uses the converter's `-Check` parameter if it has one, and expects JSON: `{"problems": [{"file": "...", "line": 1, "message": "..."}]}`. The converter in this repository has it. If the development copy does not, the portal does a trial conversion in a temporary folder, which finds only the first problem.
 - **Real templates.** The covers and templates here are samples. Keep real ones outside the repository and point `config.json` at them.

@@ -74,6 +74,7 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | Template gaps reported, not invented | Pass | Cannot |  |  |  |
 | `-Finish`: fields and page numbers updated by Word | Not built | Cannot |  |  |  |
 | 80,000 words | Pass | Pass |  |  | About 3 seconds on a Mac |
+| `---` straight under a list item | Fail |  |  | Fail (lab VM) | Reported as an underlined heading on the item's line. It is a horizontal line on its own line, as the VS Code preview shows. Found in the portal on 2026-12-13. With a blank line above it, it is reported correctly. |
 
 ## md-word config generator
 
@@ -87,10 +88,10 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 
 | Feature | Automated | Mac | Word | Windows | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Page, server and four steps | Pass | Pass |  |  | 19 unittests |
-| Every problem listed, with Open in VS Code | Pass | Pass |  |  | Opens the right part of a split document |
-| Browse windows (tkinter) | Cannot | Pass |  |  | Must be checked on Windows |
-| Open in Word, Open folder | Cannot | Pass |  |  |  |
+| Page, server and four steps | Pass | Pass |  | Pass (lab VM) | 23 unittests. On the VM: started from the desktop shortcut on the project's Python, checked as soon as a template was picked, and converted. |
+| Every problem listed, with Open in VS Code | Pass | Pass |  | Partly (lab VM) | Opens the right part of a split document. On the VM VS Code opened the file at the problem's line, but behind Edge, with its taskbar button flashing. |
+| Browse windows (tkinter) | Cannot | Pass |  | Partly (lab VM) | On the VM both opened in front of Edge, filtered to Markdown files, and Cancel changed nothing. A path with spaces and brackets came back intact; an accented letter was not tried there. The file window starts in the portal's own folder until something is chosen: to fix, start in Documents. Both show tkinter's feather icon: to fix. |
+| Open in Word, Open folder | Cannot | Pass |  | Partly (lab VM) | Open folder showed the right folder with the file selected, but behind Edge, with its taskbar button flashing. Word is not installed on the VM, so Open in Word brought up Windows' "How do you want to open this file?" picker. Try both on a work PC. |
 | Existing Word file: ask before replacing | Pass | Pass |  |  | A file open in Word not tried |
 | Page numbers step | Not built | Not built |  |  | Shows the manual steps |
 | Add or replace a template | Not built | Not built |  |  | On the roadmap |
@@ -100,4 +101,4 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | Feature | Automated | Pages (Mac) | Word | Windows | Notes |
 | --- | --- | --- | --- | --- | --- |
 | `runtime/Get-Python.ps1` fetches, checks and unpacks Python 3.12.16 | Cannot | Pass (Mac) |  | Pass (lab VM) | From Astral's release only, or a file given with `-Archive`; a wrong SHA-256 or another platform's file is refused. About 2 seconds on the Mac and 6 on the VM. At work, Astral's file downloaded in a browser; the script is not run on a work PC yet. |
-| md-portal runs on the project Python | Cannot | Pass (Mac) |  | Pass (lab VM) | Its 23 tests pass on it. Started with another Python it starts again on this one; missing, it stops with the fetch command, from `server.py` and `start-portal.cmd`. On the VM the server started, answered and quit, and `tkinter` loads; the file windows were not opened. |
+| md-portal runs on the project Python | Cannot | Pass (Mac) |  | Pass (lab VM) | Its 23 tests pass on it. Started with another Python it starts again on this one; missing, it stops with the fetch command, from `server.py` and `start-portal.cmd`. On the VM the desktop shortcut to `start-portal.cmd` started it on this Python; see md-portal above. |
