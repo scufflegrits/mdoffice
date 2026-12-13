@@ -2,7 +2,7 @@
 
 md-portal, md-word's diagram linter and the future md-powerpoint should all run on one known Python, the one they were tested with, instead of whichever Python a PC happens to have first on its path.
 
-**Built:** the pin file and the fetch script. **Not built yet:** the tools using this Python. Today md-portal still runs on whatever Python the PC has. Switch each tool over only when the user asks.
+**Built:** the pin file, the fetch script, and `runtime/README.md`, which is the page engineers follow. **Not built yet:** the tools using this Python. Today md-portal still runs on whatever Python the PC has. Switch each tool over only when the user asks.
 
 ## Getting it
 
@@ -16,17 +16,19 @@ It prints the path of the Python executable, `runtime\python\python.exe` on Wind
 
 1. The script reads `runtime/python.json`, the pin file.
 2. It picks the build for this PC: Windows x64 or macOS Apple silicon. On any other PC it stops and lists the pinned ones.
-3. It downloads the build from Astral's python-build-standalone release, and from nowhere else.
-4. It refuses the file if its size or SHA-256 differs, says what it expected and what it got, and exits with 1.
-5. It unpacks the archive with `tar`, which Windows 10 and later and macOS include, and checks the version the new Python reports.
-6. Only then does it replace `runtime/python/`, writing `mdoffice-pin.json` there.
-7. Run again, it does nothing if the pinned build is already in place. Use `-Force` to download it again.
+3. It downloads the build from Astral's python-build-standalone release, and from nowhere else. If the download fails, it names the file and the address, and says to get the file another way and run the script with `-Archive <path>`.
+4. With `-Archive`, it uses that file instead of downloading, and leaves the file where it is.
+5. Either way, it refuses the file if its size or SHA-256 differs, says what it expected and what it got, and exits with 1.
+6. It unpacks the archive with `tar`, which Windows 10 and later and macOS include, and checks the version the new Python reports.
+7. Only then does it replace `runtime/python/`, writing `mdoffice-pin.json` there.
+8. Run again, it does nothing if the pinned build is already in place. Use `-Force` to download it again.
 
 **Tried on 2026-12-13**
 
 - On the planning Mac: a fresh fetch took 2 seconds, and a second run did nothing. A wrong SHA-256 was refused. mermaid-guides' linter ran on this Python and found the five templates clean.
-- On a Windows 11 lab VM with PowerShell 7.7.1: a fresh fetch, check and unpack took about 6 seconds. The unpacked Python reported 3.12.16 with OpenSSL 3.5.10.
-- Not tried yet on a work PC, behind its proxy and security software.
+- On a Windows 11 lab VM with PowerShell 7.7.1: a fresh fetch, check and unpack took about 6 seconds. The unpacked Python reported 3.12.16 with OpenSSL 3.5.10. `-Archive` with a copied file worked and left the file in place, and `Get-FileHash` gave the pinned hash.
+- `-Archive` on the Mac: the right file worked; the Windows file was refused as not matching; a missing file was reported. A blocked download printed the `-Archive` advice and exited with 1.
+- At work, the user downloaded Astral's Windows file on 2026-12-13, so the work network can reach Astral's release. The script itself has not been run on a work PC yet.
 
 ## Decided
 
@@ -57,4 +59,4 @@ It prints the path of the Python executable, `runtime\python\python.exe` on Wind
 
 ## Not decided
 
-- Whether a PC with no internet access to GitHub gets the archive some other way, for example from a file share at work.
+- Where a team without GitHub access keeps the file, such as a file share. The script takes it from anywhere with `-Archive`.

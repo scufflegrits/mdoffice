@@ -5,17 +5,23 @@ Puts the project's own Python in runtime/python, the version every tool here is 
 
 .DESCRIPTION
 Reads python.json beside this script, downloads the build for this PC from Astral's
-python-build-standalone release, refuses it unless its size and SHA-256 match, unpacks it, checks its version, and prints
-the path of its python executable. If the right Python is already there, it only prints the path.
-No installer runs and no administrator rights are needed. See ../python-runtime.md.
+python-build-standalone release, or uses a file given with -Archive, and refuses it unless its size
+and SHA-256 match. Then it unpacks it, checks its version, and prints the path of its python
+executable. If the right Python is already there, it only prints the path. No installer runs and no
+administrator rights are needed. See README.md beside this script.
 
 .EXAMPLE
 pwsh runtime/Get-Python.ps1
+
+.EXAMPLE
+pwsh runtime/Get-Python.ps1 -Archive C:\Downloads\cpython-3.12.16+20261211-x86_64-pc-windows-msvc-install_only_stripped.tar.gz
 #>
 [CmdletBinding()]
 param(
     # Downloads and unpacks again even if the right Python is already there.
-    [switch] $Force
+    [switch] $Force,
+    # Uses this file instead of downloading, for a PC that cannot reach Astral's release. It gets the same checks.
+    [string] $Archive
 )
 
 Set-StrictMode -Version Latest
@@ -44,24 +50,34 @@ if (-not $Force -and (Test-Path $marker)) {
 $work = Join-Path ([IO.Path]::GetTempPath()) ("mdoffice-python-" + [guid]::NewGuid())
 $null = New-Item -ItemType Directory $work
 try {
-    $archive = Join-Path $work $build.file
     $url = $pin.source + [Uri]::EscapeDataString($build.file)
-    try {
-        Invoke-WebRequest -Uri $url -OutFile $archive -UseBasicParsing
-    } catch {
-        throw "Could not download Python from $url : $($_.Exception.Message)"
+    if ($Archive) {
+        if (-not (Test-Path -LiteralPath $Archive -PathType Leaf)) { throw "There is no file at $Archive." }
+        $archivePath = (Resolve-Path -LiteralPath $Archive).ProviderPath
+        $from = $archivePath
+    } else {
+        $archivePath = Join-Path $work $build.file
+        $from = $url
+        try {
+            Invoke-WebRequest -Uri $url -OutFile $archivePath -UseBasicParsing
+        } catch {
+            throw ("Could not download Python from $url : $($_.Exception.Message)`n" +
+                "If this PC cannot reach it, download $($build.file) in a browser from that address, or get it another way, " +
+                "then run: pwsh runtime/Get-Python.ps1 -Archive <path to the file>")
+        }
     }
-    $bytes = (Get-Item $archive).Length
-    $hash = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
+    $bytes = (Get-Item -LiteralPath $archivePath).Length
+    $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $archivePath).Hash.ToLowerInvariant()
     if ($bytes -ne $build.bytes -or $hash -ne $build.sha256) {
-        throw "The file from $url does not match the pin, so it was not used. Expected $($build.bytes) bytes and SHA-256 $($build.sha256), got $bytes bytes and $hash."
+        throw ("$from does not match the pinned Python for this PC, so it was not used. Expected $($build.file), " +
+            "$($build.bytes) bytes, SHA-256 $($build.sha256). Got $bytes bytes, SHA-256 $hash.")
     }
-    Write-Information "Downloaded and checked $url" -InformationAction Continue
+    Write-Information "Checked $from" -InformationAction Continue
 
     # Windows 10 and later, and macOS, include tar.
     $unpacked = Join-Path $work 'unpacked'
     $null = New-Item -ItemType Directory $unpacked
-    & tar -xzf $archive -C $unpacked
+    & tar -xzf $archivePath -C $unpacked
     if ($LASTEXITCODE -ne 0) { throw "tar could not unpack $($build.file) (exit code $LASTEXITCODE)." }
     $newPython = Join-Path $unpacked 'python'
     $newExecutable = Join-Path $newPython $build.executable
