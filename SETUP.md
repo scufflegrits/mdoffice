@@ -2,6 +2,8 @@
 
 A checklist for getting md-word and md-portal working, from the project's ZIP file to a converted test document. Each step has a command to run and a check that it worked. Tick each box before moving on.
 
+Setting up a work PC for the first time? Record each result in [`work-pc-checks.md`](work-pc-checks.md) as you go, so Claude Code at work can see what happened.
+
 You need about 15 minutes and an internet connection. No administrator rights are needed, except possibly for PowerShell 7 in step 1.
 
 ## 1. Install PowerShell 7

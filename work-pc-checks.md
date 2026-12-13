@@ -1,0 +1,137 @@
+# Work PC checks
+
+A form to fill in at work while setting up and trying md-word and md-portal on a work PC. Write each result into this file as you go. Claude Code at work then reads it to learn what works on a work PC and what needs fixing.
+
+## For Claude Code at work
+
+- The user fills this in on a work PC. Read it before changing anything about setup, the project's Python, the portal on Windows, Edge, the proxy or Word.
+- Everything here was planned and tried on a Mac and a Windows 11 lab VM with no proxy and no company policies. This file is the first record from a real work PC.
+- For each **Fail**, or a result that differs from **Expected**, tell the user what you think caused it and suggest a fix. Ask before changing code.
+- Record results where the development copy keeps them, such as its own `test-matrix.md`.
+- This file may contain work details, such as policy values and proxy addresses. Like everything at work, it never goes to the public repository.
+
+## How to fill it in
+
+- Tick each box when done: `- [x]`.
+- After **Result:**, write **Pass**, **Fail** or **Skipped**, and why if not Pass.
+- Paste messages and command output in full, between the `~~~text` lines under **Output:**. A wrong result is useful; an empty one is not.
+- Leave out anything you would not want Claude at work to read.
+
+Date tried:
+
+## 1. About this PC
+
+- [ ] In **Windows PowerShell** or **PowerShell 7**, run this and paste what it prints. It only reads; it changes nothing.
+
+  ~~~powershell
+  $edge = Get-Item "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+  $word = Get-ItemProperty 'Registry::HKEY_CLASSES_ROOT\Word.Application\CurVer' -ErrorAction SilentlyContinue
+  $inet = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings' -ErrorAction SilentlyContinue
+  [ordered]@{
+      Windows       = (Get-CimInstance Win32_OperatingSystem).Caption + ' ' + [Environment]::OSVersion.Version
+      PowerShell7   = if (Get-Command pwsh -ErrorAction SilentlyContinue) { pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()' }
+      Edge          = $edge.VersionInfo.ProductVersion
+      VSCode        = (Get-Command code -ErrorAction SilentlyContinue).Source
+      Word          = $word.'(default)'
+      Documents     = [Environment]::GetFolderPath('MyDocuments')
+      Desktop       = [Environment]::GetFolderPath('Desktop')
+      ProxyPacFile  = [bool] $inet.AutoConfigURL
+      ProxyServer   = [bool] $inet.ProxyEnable
+  } | Format-Table -AutoSize | Out-String -Width 200
+  ~~~
+
+  **Output:**
+
+  ~~~text
+
+  ~~~
+
+## 2. Setup checklist
+
+Follow [`SETUP.md`](SETUP.md) step by step, and record each step here.
+
+| Step | Expected | Result | Notes |
+| --- | --- | --- | --- |
+| 1. PowerShell 7 | Already there, or installed by winget. `$PSVersionTable` shows 7.4 or later. | | |
+| 2. VS Code | Already there, or installed by winget. `code --version` prints a version. | | |
+| 3. Unpack the project | The listing shows `md-portal`, `md-word`, `runtime`, `SETUP.md`. `Get-ExecutionPolicy` prints `RemoteSigned`, `Unrestricted` or `Bypass`. | | |
+| 4. `powershell-yaml` | Installs from the PowerShell Gallery, and prints its version | | |
+| 5. The project's Python | `Get-Python.ps1` downloads through the proxy, and prints `3.12.16 tkinter ok` | | |
+| 6. The converter | `{"problems":[]}`, then `Created` | | |
+| 7. The portal | The shortcut is made. The page opens, **PowerShell** is green, and the example document checks with no problems. | | |
+
+Paste any message from a step that did not go as expected, with its step number:
+
+~~~text
+
+~~~
+
+If step 5's download failed: did the `-Archive` route work, with the file downloaded in a browser? **Result:**
+
+## 3. The portal on Windows
+
+Start the portal from the **Markdown to Word** desktop shortcut.
+
+| Check | Expected | Result | Notes |
+| --- | --- | --- | --- |
+| No window from the shortcut | No console or Terminal window opens, even briefly, and nothing new appears in the taskbar | | |
+| **Browse...** for the Markdown file | Opens in front of the browser, starts in your Documents folder, shows the portal's blue page icon | | |
+| Documents in OneDrive | If the Documents line in section 1 is in OneDrive or on a share, the file window starts there | | |
+| **Cancel** | The page stays as it was, with no error | | |
+| Check and Convert | **Markdown** and **Word file** go green; page numbers amber | | |
+| **Open in Word** | Word opens the file, in front of the browser | | |
+| **Open folder** | File Explorer opens in front, with the Word file selected | | |
+| **Open in VS Code** on a problem | VS Code opens in front, at the problem's line | | |
+| Convert while the Word file is open in Word | The page says the file is open and asks you to close it | | |
+| Close the browser, then double-click the shortcut again | The page comes back | | |
+| **Quit** | The page says the portal has stopped. In Task Manager, no `pythonw.exe` is left. | | |
+| Security software | No alert or block from the security software at any point | | |
+
+## 4. Word
+
+Open the Word file made in section 3, press **Ctrl+A**, then **F9**, and compare it with the template.
+
+| Check | Expected | Result | Notes |
+| --- | --- | --- | --- |
+| Opens cleanly | No repair message | | |
+| Fields update | The Table of Contents, List of Tables and List of Figures fill in with page numbers | | |
+| Cross-references | Such as "Table 2" and "Section 3.2", correct after F9 | | |
+| Headers and footers | Match the template, with the right page numbers | | |
+| Styles | Headings, steps, notes, code and tables look like the template | | |
+
+## 5. Edge settings
+
+These decide whether a later feature, drawing Mermaid diagrams with a hidden Edge, can work on this PC, and confirm that the portal's page is never sent through the proxy.
+
+- [ ] Run this and paste what it prints. An empty result means no such policy is set.
+
+  ~~~powershell
+  'HKLM:\SOFTWARE\Policies\Microsoft\Edge', 'HKCU:\SOFTWARE\Policies\Microsoft\Edge' | ForEach-Object {
+      Get-ItemProperty $_ -ErrorAction SilentlyContinue |
+          Select-Object @{ n = 'Where'; e = { $_.PSPath -replace '.*::' } }, ProxyBypassList, ProxyMode, DeveloperToolsAvailability, RemoteDebuggingAllowed, HeadlessModeEnabled
+  } | Format-List
+  ~~~
+
+  **Output:**
+
+  ~~~text
+
+  ~~~
+
+- [ ] Also open `edge://policy` in Edge, and note anything about proxies, developer tools, remote debugging or headless mode:
+
+## 6. Questions to answer
+
+- **Horizontal lines.** Do existing Markdown documents use them? In PowerShell 7, from the folder that holds them, run this. Ignore the `---` lines at the very top of a file, which mark its frontmatter.
+
+  ~~~powershell
+  Get-ChildItem -Recurse -Filter *.md | Select-String -Pattern '^\s*(-\s*){3,}$|^\s*(\*\s*){3,}$|^\s*(_\s*){3,}$' | Select-Object Path, LineNumber, Line
+  ~~~
+
+  **Answer:**
+- **Footnotes.** Do existing documents use them? Search for `[^` the same way, with `-SimpleMatch -Pattern '[^'`. **Answer:**
+- **Template supplements.** Does a group need one now? Which styles would it add or override? **Answer:**
+
+## 7. Anything else
+
+Anything surprising, slow or confusing:
