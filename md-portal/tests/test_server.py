@@ -321,6 +321,35 @@ class SupplementCheckTest(unittest.TestCase):
         self.assertTrue(result['ok'], result)
         self.assertIn('adds a style for horizontalLine', result['supplement'])
 
+    def test_clearing_use_supplement_leaves_it_out(self):
+        with tempfile.TemporaryDirectory() as folder:
+            templates = Path(folder) / 'templates'
+            shutil.copytree(HERE / 'templates', templates)
+            for name in ('supplement.json', 'supplement.docx'):
+                shutil.copy(MD_WORD / 'supplement-sample' / name, templates / 'operations-report')
+            document = Path(folder) / 'doc.md'
+            document.write_text('---\ntitle: A\nrelease: 1.0\nmarking: B\n---\n\nText.\n\n---\n', encoding='utf-8')
+            portal = portal_server.Portal(MD_WORD / 'Convert-MarkdownToWord.ps1', templates, MD_WORD / 'sample.md',
+                                          Path(folder) / 'settings')
+            portal.start()
+            portal.checkSetup()
+            chosen = portal.use_file(document, remember=False)
+            result = portal.checkMarkdown('operations-report', chosen['path'], chosen['folder'], supplement=False)
+            # Without the supplement there is no style for the horizontal line, so the check finds it.
+            self.assertFalse(result['ok'], result)
+            self.assertNotIn('supplement', result)
+            self.assertIn('Horizontal lines are not supported', result['problems'][0]['message'])
+            # A template with no supplement ignores the box.
+            plain = portal.job('procedure-guide', chosen['path'], chosen['folder'], supplement=False)
+            self.assertNotIn('NoSupplement', plain)
+
+    def test_a_converter_without_the_switch_says_so(self):
+        portal = portal_server.Portal(MD_WORD / 'Convert-MarkdownToWord.ps1', HERE / 'templates', MD_WORD / 'sample.md', Path('unused'))
+        portal.templates = {'t': {'supplement': True, 'config': Path('template.json')}}
+        portal.parameters = ['Check']
+        with self.assertRaisesRegex(portal_server.Problem, 'cannot leave out the template supplement'):
+            portal.job('t', 'file.md', 'folder', supplement=False)
+
 
 if __name__ == '__main__':
     unittest.main()

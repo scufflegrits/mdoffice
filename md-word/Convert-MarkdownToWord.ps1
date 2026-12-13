@@ -10,7 +10,9 @@ param(
     # Reports every problem as JSON and creates nothing. Exit code 0: no problems, 2: problems, 1: the check failed.
     [switch] $Check,
     # Adds a DRAFT watermark to every page. It can add the watermark, but never remove one that status: draft asks for.
-    [switch] $Draft
+    [switch] $Draft,
+    # Leaves out the template supplement beside the template JSON, so the document has the official template's look.
+    [switch] $NoSupplement
 )
 
 Set-StrictMode -Version Latest
@@ -986,7 +988,7 @@ $config = Get-Content -Raw -LiteralPath $configPath | ConvertFrom-Json
 $templateInput = $config.template
 if (-not [IO.Path]::IsPathRooted($templateInput)) { $templateInput = Join-Path $configDir $templateInput }
 $template = (Resolve-Path -LiteralPath $templateInput).ProviderPath
-$supplement = Read-Supplement -ConfigDir $configDir -Template $template -Config $config
+$supplement = if ($NoSupplement) { $null } else { Read-Supplement -ConfigDir $configDir -Template $template -Config $config }
 $mdDir = [IO.Path]::GetDirectoryName($mdPath)
 if (-not $Output) { $Output = [IO.Path]::ChangeExtension($mdPath, '.docx') }
 $lines = [IO.File]::ReadAllLines($mdPath, $utf8)

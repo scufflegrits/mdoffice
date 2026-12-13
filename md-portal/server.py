@@ -421,19 +421,25 @@ class Portal:
         self.parameters = found['parameters']
         return {'ok': True}
 
-    def job(self, templateId, file, folder):
+    def job(self, templateId, file, folder, supplement=True):
         if templateId not in self.templates:
             raise Problem('That template is no longer available. Reload the page.')
+        # The page's Use supplement box. Leaving the supplement out needs the converter's -NoSupplement.
+        leave_out = not supplement and self.templates[templateId]['supplement']
+        if leave_out and 'NoSupplement' not in self.parameters:
+            raise Problem('This converter cannot leave out the template supplement. Tick Use supplement, '
+                          'or remove the supplement from the template folder.')
         if file not in self.files or folder not in self.folders:
             raise Problem('Choose the file and folder again with the Browse buttons.')
         if not Path(file).is_file():
             raise Problem(f'{Path(file).name} is no longer there. Choose the file again.')
         if not Path(folder).is_dir():
             raise Problem(f'The folder is no longer there: {folder}')
-        return {'Markdown': file, 'TemplateConfig': str(self.templates[templateId]['config'])}
+        return {'Markdown': file, 'TemplateConfig': str(self.templates[templateId]['config']),
+                **({'NoSupplement': True} if leave_out else {})}
 
-    def checkMarkdown(self, templateId, file, folder):
-        job = self.job(templateId, file, folder)
+    def checkMarkdown(self, templateId, file, folder, supplement=True):
+        job = self.job(templateId, file, folder, supplement)
         self.problems, name, supplement = [], Path(file).name, None
         with self.converting:
             if 'Check' in self.parameters:
@@ -460,8 +466,8 @@ class Portal:
             raise Problem(result['message'] or 'The converter stopped without giving a reason.')
         return {'ok': True, 'supplement': supplement} if supplement else {'ok': True}
 
-    def createWord(self, templateId, file, folder, replace=False):
-        job = self.job(templateId, file, folder)
+    def createWord(self, templateId, file, folder, replace=False, supplement=True):
+        job = self.job(templateId, file, folder, supplement)
         target = Path(folder) / (Path(file).stem + '.docx')
         about = {'name': target.name, 'folder': folder}
         if target.exists():

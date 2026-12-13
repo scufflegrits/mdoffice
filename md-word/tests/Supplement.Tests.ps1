@@ -22,12 +22,13 @@ BeforeAll {
     }
 
     # Runs the converter in its own PowerShell, so the exit code is real.
-    function script:Invoke-Converter([string] $Config, [string] $Text, [switch] $Check) {
+    function script:Invoke-Converter([string] $Config, [string] $Text, [switch] $Check, [switch] $NoSupplement) {
         $folder = Join-Path $TestDrive ([guid]::NewGuid())
         New-Item -ItemType Directory $folder | Out-Null
         $markdown = Join-Path $folder 'doc.md'
         [IO.File]::WriteAllText($markdown, $Header + $Text, [Text.UTF8Encoding]::new($false))
         [string[]] $arguments = if ($Check) { '-Check' } else { '-Output', (Join-Path $folder 'doc.docx') }
+        if ($NoSupplement) { $arguments += '-NoSupplement' }
         $output = & pwsh -NoProfile -File $Converter -Markdown $markdown -TemplateConfig $Config @arguments 2>&1
         # PowerShell wraps long error messages across lines, with colours and a margin. Join them back up.
         $text = ($output | Out-String) -replace '\x1b\[[0-9;]*m' -replace '(?m)^\s*\|\s?' -replace '\s+', ' '
@@ -100,6 +101,16 @@ Describe 'The sample supplement' {
         ([regex]::Matches($styles, 'w:styleId="Note"')).Count | Should -Be 1
         ([regex]::Matches($styles, 'w:styleId="GroupDivider"')).Count | Should -Be 1
         $styles | Should -Match 'EAF1FB'
+    }
+
+    It 'is left out with -NoSupplement, so the document has the official look' {
+        $run = Invoke-Converter $WithSample "Text.`n" -Check -NoSupplement
+        $run.Output | Should -BeExactly '{"problems":[]}'
+        $run = Invoke-Converter $WithSample "Note: Look.`n" -NoSupplement
+        $run.Output | Should -Not -Match 'template supplement'
+        $styles = Read-DocxPart $run.Docx 'word/styles.xml'
+        $styles | Should -Not -Match 'GroupDivider'
+        $styles | Should -Not -Match 'EAF1FB'
     }
 
     It 'leaves the template file itself unchanged' {

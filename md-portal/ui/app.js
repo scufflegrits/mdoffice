@@ -4,7 +4,7 @@
 // Everything outside the browser goes through the `portal` functions (see README.md).
 
 const $ = (id) => document.getElementById(id);
-const state = { templates: [], templateId: null, file: null, folder: null, folderPicked: false, editor: null, checking: false, passed: false, busy: '' };
+const state = { templates: [], templateId: null, leaveOut: new Set(), file: null, folder: null, folderPicked: false, editor: null, checking: false, passed: false, busy: '' };
 
 // The steps run in this order. Each one must succeed before the next starts.
 const STEPS = [
@@ -30,12 +30,23 @@ function showTemplates() {
       if ($('remember').checked) saveSelection();
       changed();
     });
-    return el('label', { className: 'cover' },
+    const cover = el('label', { className: 'cover' },
       input,
       el('img', { src: template.cover, alt: '' }),
-      el('span', { className: 'name', textContent: template.name }),
-      ...(template.supplement ? [el('span', { className: 'supplement', textContent: 'With supplement' })] : []));
+      el('span', { className: 'name', textContent: template.name }));
+    return el('div', { className: 'tile' }, cover, ...(template.supplement ? [supplementBox(template)] : []));
   }));
+}
+
+// A template with a supplement starts with it ticked. Clearing the box gives the official template's look.
+function supplementBox(template) {
+  const box = el('input', { type: 'checkbox', checked: !state.leaveOut.has(template.id) });
+  box.addEventListener('change', () => {
+    if (box.checked) state.leaveOut.delete(template.id);
+    else state.leaveOut.add(template.id);
+    if (state.templateId === template.id) changed();
+  });
+  return el('label', { className: 'use-supplement' }, box, 'Use supplement');
 }
 
 // Saves the chosen template for next time, or forgets it when the box is cleared.
@@ -64,7 +75,7 @@ function refresh() {
   $('check').hidden = missing.length > 0;
   $('convert').textContent = state.busy === 'convert' ? 'Converting…' : 'Convert';
   $('try-example').hidden = Boolean(state.file);
-  for (const control of [$('choose-file'), $('try-example'), $('choose-folder'), $('reset-folder'), ...document.querySelectorAll('.cover input')]) {
+  for (const control of [$('choose-file'), $('try-example'), $('choose-folder'), $('reset-folder'), ...document.querySelectorAll('.tile input')]) {
     control.disabled = Boolean(state.busy);
   }
 }
@@ -277,7 +288,7 @@ async function checkDocument(job, isLatest) {
 }
 
 function currentJob() {
-  return { templateId: state.templateId, file: state.file.path, folder: state.folder };
+  return { templateId: state.templateId, file: state.file.path, folder: state.folder, supplement: !state.leaveOut.has(state.templateId) };
 }
 
 function beginSteps() {

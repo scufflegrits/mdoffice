@@ -106,7 +106,8 @@ Then try the sample template supplement. Copy `supplement.json` and `supplement.
 | Supplement: opens cleanly | No repair message | | |
 | Supplement: horizontal line | A thin grey line, with the **Group Divider** style in Word's Styles pane | | |
 | Supplement: note | A blue bar on the left and light-blue shading | | |
-| Supplement: in the portal | "With supplement" under the cover, and a sentence saying what it changes after a check | | |
+| Supplement: in the portal | After a restart, **Use supplement** under the cover, ticked, and a sentence saying what it changes after a check | | |
+| Supplement: box cleared | The check reports the `---` line again, and a converted file has the template's own Note style | | |
 
 ## 5. Edge settings
 

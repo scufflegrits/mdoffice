@@ -56,6 +56,10 @@ To try it, copy `supplement.json` and `supplement.docx` into a template's folder
 
 4. **Put both files beside the template's JSON**, and convert a test document. A conversion says what the supplement changed, and so does the portal, after a check.
 
+## Leaving it out
+
+To convert with the official template's look, add `-NoSupplement` to the converter's command. In the portal, restart it after adding a supplement, then clear **Use supplement** under the template's cover. The box starts ticked each time the page opens.
+
 ## What stops the conversion
 
 A supplement that cannot be used stops every conversion with that template, with a message saying why, until it is fixed or removed:

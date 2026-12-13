@@ -96,8 +96,9 @@ window.portal = (() => {
         ? { ok: false, message: 'PowerShell 7 was not found on this PC. Install it, then try again.' }
         : { ok: true };
     },
-    async checkMarkdown() {
+    async checkMarkdown({ templateId, supplement }) {
       await wait(scenario.value === 'long' ? 9000 : 1200);
+      if (scenario.value !== 'problem' && !(templateId === 'report' && supplement)) return { ok: true };
       if (scenario.value !== 'problem') return { ok: true, supplement: 'Uses the template supplement, which overrides the styles Note; adds the styles GroupDivider; adds a style for horizontalLine.' };
       return {
         ok: false,

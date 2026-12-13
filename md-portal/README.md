@@ -73,7 +73,7 @@ Add a folder to `templates/` with the Word template, its JSON from the md-word e
 }
 ~~~
 
-The cover can be PNG, JPG or SVG. To add a group's own styles, put a template supplement beside the template's JSON; the page then shows "With supplement" under its cover. See [`../md-word/supplement-sample/README.md`](../md-word/supplement-sample/README.md). Check that the `template` path inside the md-word JSON is correct from its new folder. Reload the page to see the template.
+The cover can be PNG, JPG or SVG. To add a group's own styles, put a template supplement beside the template's JSON; the page then shows a **Use supplement** tick box under its cover. Restart the portal after adding one. See [`../md-word/supplement-sample/README.md`](../md-word/supplement-sample/README.md). Check that the `template` path inside the md-word JSON is correct from its new folder. Reload the page to see the template.
 
 ## What is not included
 
