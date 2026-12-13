@@ -81,7 +81,7 @@ revisions:
     author: Engineer Name
   - revision: "B"
     date: 2026-12-12
-    affected: ["@install-server", "@error-codes"]
+    affected: ["@install-the-server", "@error-codes"]
     change: Updated install steps and added error codes
     author: Engineer Name
 ---
@@ -99,7 +99,7 @@ The single-value fields are examples. Take the real set from the current templat
 - Frontmatter replaces the older companion `.metadata.json` file. Keep reading that file when a document has no frontmatter, so existing documents still convert. Stop if both are present.
 - Treat `revision` and `document_number` as text. An unquoted `1.0` must not become `1`.
 
-PowerShell has no built-in YAML reader. The user confirmed that extra modules can be installed, so use one, such as `powershell-yaml`, instead of writing a reader. If the module is missing, stop and print the install command. Names such as `"@install-server"` must be quoted, because `@` cannot start a plain YAML value.
+PowerShell has no built-in YAML reader. The user confirmed that extra modules can be installed, so use one, such as `powershell-yaml`, instead of writing a reader. If the module is missing, stop and print the install command. Names such as `"@install-the-server"` must be quoted, because `@` cannot start a plain YAML value.
 
 ### 2. Document structure and page numbers
 
@@ -176,7 +176,7 @@ The footer shows a total that counts only its own part:
 In a single file, a heading starts each appendix:
 
 ~~~markdown
-# Appendix: Port List <!-- name: port-list -->
+# Appendix: Port List
 ~~~
 
 In a split document, appendices have their own list in the frontmatter. See "Split documents".
@@ -185,20 +185,20 @@ In a split document, appendices have their own list in the frontmatter. See "Spl
 
 ### 5. Captions, names and cross-references
 
-**Decided.** Captions go directly below the table or image. A name in a comment at the end of the line makes the item available for cross-references.
+**Decided.** Captions go directly below the table or image. Tables, figures and headings can all be referred to by name, with nothing extra to type.
 
 ~~~markdown
 | Port | Purpose |
 | --- | --- |
 | 443 | Web access |
-Table: Required ports <!-- name: required-ports -->
+Table: Required ports
 
 ![Configuration screen](images/config.png)
-Figure: Configuration screen <!-- name: config-screen -->
+Figure: Configuration screen
 
-## Install the server <!-- name: install-server -->
+## Install the server
 
-Open the ports listed in [@required-ports] before starting [@install-server].
+Open the ports listed in [@required-ports] before starting [@install-the-server].
 ~~~
 
 The last line becomes "Open the ports listed in Table 12 before starting Section 3.2."
@@ -211,11 +211,14 @@ The last line becomes "Open the ports listed in Table 12 before starting Section
 | Appendix | Appendix A |
 
 - References are live Word fields, so they follow later renumbering.
-- An unknown or duplicate name stops the conversion.
-- Names are optional. `Table:` and `Figure:` lines without one work as before.
-- The name is a comment so that it stays hidden in the VS Code preview. The user rejected the more common `{#name}` form because it shows there as text. Any new syntax must also leave the preview clean.
-- The name never appears in the Word document.
-- A comment that looks like a name but cannot be read, such as `<!-- nmae: ports -->`, stops the conversion.
+- An unknown name stops the conversion.
+
+**Names come from the text.** Engineers type only `Table: Required ports`, exactly as in the existing converter. Never ask them to add a name, ID or comment. The user rejected `{#name}` because it shows up in the VS Code preview, and `<!-- name: ... -->` because it is too much to type.
+
+- The name is the caption or heading text in lower case, with punctuation removed and spaces changed to hyphens. "Required ports" becomes `required-ports`. VS Code makes its heading links the same way.
+- For an appendix, leave out the `Appendix:` prefix. `# Appendix: Port List` becomes `port-list`.
+- Two items may have the same name if nothing refers to it. If something does, stop, show both lines, and ask the engineer to reword one.
+- Rewording a caption changes its name. Any reference to the old name then stops the conversion, with the closest match suggested.
 
 **Default:** a heading inside an appendix reads "Section A.1".
 
@@ -246,7 +249,7 @@ Example:
    > systemctl stop example
    > systemctl status example
 
-2. Open the file shown in [@config-screen].
+2. Open the file shown in [@configuration-screen].
 
    Warning: Back up the file before changing it.
 
@@ -334,7 +337,7 @@ Check how file share paths must be written to show up in the VS Code preview. Ma
 **Decided**
 
 - The columns are revision, date, pages affected, change and author.
-- Section numbers are acceptable under "pages affected", so the converter does not need page numbers. `["@install-server", "@error-codes"]` becomes "Section 3.2, Appendix B".
+- Section numbers are acceptable under "pages affected", so the converter does not need page numbers. `["@install-the-server", "@error-codes"]` becomes "Section 3.2, Appendix B".
 - `All` is acceptable for a new document or a significant change in structure.
 - Older entries must keep the section numbers from their own release. They are history, and later renumbering must not change them.
 

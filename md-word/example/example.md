@@ -16,7 +16,7 @@ revisions:
     author: Example Author
   - revision: "B"
     date: 2026-12-12
-    affected: ["@install-server", "@error-codes"]
+    affected: ["@install-the-server", "@error-codes"]
     change: Updated the installation steps and added error codes
     author: Example Author
 ---
@@ -43,7 +43,7 @@ revisions:
 
 <!-- word-exclude-end -->
 
-# Introduction <!-- name: introduction -->
+# Introduction
 
 This guide explains how to install Request Tracker, a made-up program. It is also a working example: compare this Markdown file with the Word document it produces to see how each part is written.
 
@@ -55,7 +55,7 @@ and a blank line starts a new paragraph.
 
 This guide is for the people who install and look after the server. If you only need the error codes, go to [@error-codes].
 
-## Text formatting <!-- name: text-formatting -->
+## Text formatting
 
 Text can be **bold**, *italic* or `code`. Use code for file names such as `tracker.conf`, and **bold** for buttons and menus. For background, see the [example website](https://example.com).
 
@@ -71,18 +71,18 @@ Bullets can have more than one level:
   on an indented second line
 - Any current web browser
 
-# Before you begin <!-- name: before-you-begin -->
+# Before you begin
 
 ## Network ports
 
-Open the ports in [@required-ports] before you start [@install-server].
+Open the ports in [@required-ports] before you start [@install-the-server].
 
 | Port | Purpose | Required |
 | :--- | :--- | :---: |
 | 443 | Web access | Yes |
 | 5432 | Database, *internal only* | Yes |
 | 25 | Email alerts | No |
-Table: Required ports <!-- name: required-ports -->
+Table: Required ports
 
 ## Server size
 
@@ -93,7 +93,7 @@ The columns in [@server-sizes] show each kind of alignment.
 | Small | Up to 50 people | **Tested** | 8 |
 | Medium | Up to 500 people | **Tested** | 32 |
 | Large | More than 500 people, spread across several sites that each need their own copy of the data | Planned | 128 |
-Table: Server sizes <!-- name: server-sizes -->
+Table: Server sizes
 
 A cell can be empty, contain code, or show a vertical bar:
 
@@ -111,7 +111,7 @@ Table: Optional settings
 
 <!-- pagebreak -->
 
-# Install the server <!-- name: install-server -->
+# Install the server
 
 ## Install the software
 
@@ -142,7 +142,7 @@ Table: Optional settings
 
 Note: The first start can take a few minutes.
 
-## Configure the service <!-- name: configure-service -->
+## Configure the service
 
 Caution: Changing the port disconnects everyone who is signed in.
 
@@ -165,26 +165,26 @@ Warning: Back up the configuration file before you change it. A mistake can stop
 
 ### Check the result
 
-If the page does not open, compare the port with [@required-ports] and look up the message in [@error-code-list].
+If the page does not open, compare the port with [@required-ports] and look up the message in [@code-meanings].
 
 # How requests move
 
 Each request follows the route in [@normal-route].
 
 ![A request moves from intake to review and then to an owner](images/request-handoff.png)
-Figure: Normal route <!-- name: normal-route -->
+Figure: Normal route
 
 When details are missing, the reviewer follows [@missing-details-route] instead.
 
-# Appendix: Error Codes <!-- name: error-codes -->
+# Appendix: Error Codes
 
 ## Codes and fixes
 
 | Code | Meaning | Fix |
 | ---: | --- | --- |
-| 100 | The port is in use | See [@configure-service] |
+| 100 | The port is in use | See [@configure-the-service] |
 | 200 | The database is missing | Repeat step 3 of the installation |
-Table: Error codes <!-- name: error-code-list -->
+Table: Code meanings
 
 ## Codes by type
 
@@ -196,10 +196,10 @@ Codes 100 to 199 are network errors.
 
 Codes 200 to 299 are database errors.
 
-# Appendix: Other Routes <!-- name: other-routes -->
+# Appendix: Other Routes
 
 ![The reviewer flags the gap, asks for the detail and resumes the review](images/exception%20route.png)
-Figure: Route when details are missing <!-- name: missing-details-route -->
+Figure: Missing details route
 
 Type | Owner
 --- | ---

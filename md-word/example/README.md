@@ -46,24 +46,24 @@ It describes the finished converter in [`../CLAUDE.md`](../CLAUDE.md), so it wil
 1. Table 1, Required ports
 2. Table 2, Server sizes
 3. Table 3, Optional settings
-4. Table A-1, Error codes
+4. Table A-1, Code meanings
 5. Table B-1, Who handles each route
 
 ### List of Figures
 
 1. Figure 1, Normal route
-2. Figure B-1, Route when details are missing
+2. Figure B-1, Missing details route
 
 ### Cross-references
 
 | In the Markdown | In Word |
 | --- | --- |
 | `[@error-codes]` | Appendix A |
-| `[@install-server]` | Section 3 |
-| `[@configure-service]` | Section 3.2 |
+| `[@install-the-server]` | Section 3 |
+| `[@configure-the-service]` | Section 3.2 |
 | `[@required-ports]` | Table 1 |
 | `[@server-sizes]` | Table 2 |
-| `[@error-code-list]` | Table A-1 |
+| `[@code-meanings]` | Table A-1 |
 | `[@normal-route]` | Figure 1 |
 | `[@missing-details-route]` | Figure B-1 |
 
