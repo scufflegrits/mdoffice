@@ -75,7 +75,7 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | `-Finish`: fields and page numbers updated by Word | Not built | Cannot |  |  |  |
 | 80,000 words | Pass | Pass |  |  | About 3 seconds on a Mac |
 | `---` under a list item | Pass |  |  | Pass (lab VM) | Straight under the item, it is reported as an underlined heading on the item's line; after a blank line, as a horizontal line on its own line. Both as the user decided on 2026-12-13. |
-| Template supplement: overrides and adds styles, maps features | Pass | Pass |  |  | 21 Pester tests. Pages showed the sample's horizontal line and its overridden Note style. |
+| Template supplement: overrides and adds styles, maps features | Pass | Pass |  | Pass (lab VM) | 22 Pester tests. Pages showed the sample's horizontal line and its overridden Note style. On the VM, 2026-12-13: a Word file made through the portal with the sample supplement had the grey line for `---` after a blank line and the blue Note style, checked in Pages; `---` straight under text was still reported as an underlined heading. Not yet opened in Word. |
 | Template supplement: broken ones stop with a message | Pass | Cannot |  |  | Bad JSON, unknown setting, missing file or style, list or table style, name clash, missing base style, unknown feature, unmapped style |
 
 ## md-word config generator
@@ -90,8 +90,8 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 
 | Feature | Automated | Mac | Word | Windows | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Page, server and four steps | Pass | Pass |  | Pass (lab VM) | 33 unittests. On the VM: started from the desktop shortcut on the project's Python, checked as soon as a template was picked, and converted. |
-| Template supplement on the page | Pass | Pass |  |  | **Use supplement** under the cover, ticked at first. Cleared, the check leaves it out. What it changes shows when a check passes. |
+| Page, server and four steps | Pass | Pass |  | Pass (lab VM) | 35 unittests. On the VM: started from the desktop shortcut on the project's Python, checked as soon as a template was picked, and converted. |
+| Template supplement on the page | Pass | Pass |  | Pass (lab VM) | **Use supplement** under the cover, ticked at first. Cleared, the check leaves it out. What it changes shows when a check passes. |
 | Every problem listed, with Open in VS Code | Pass | Pass |  | Pass (lab VM) | Opens the right part of a split document. On the VM VS Code opened the file at the problem's line, in front of Edge, after the fix that brings it to the front. |
 | Browse windows (tkinter) | Pass | Pass |  | Pass (lab VM) | On the VM both opened in front of Edge, filtered to Markdown files, and Cancel changed nothing. A path with spaces and brackets came back intact; an accented letter was not tried there. After the fixes, with nothing remembered, the file window starts in Documents and shows the portal's icon, also when the portal runs on `pythonw.exe`. |
 | Open in Word, Open folder | Cannot | Pass |  | Partly (lab VM) | Open folder opens the right folder with the file selected, in front of Edge, after the fix that brings it to the front. Word is not installed on the VM, so Open in Word brought up Windows' "How do you want to open this file?" picker; it is not known yet whether Word comes to the front. Try it on a work PC. |
