@@ -35,6 +35,8 @@ The server accepts connections only from your own PC, and only from the page it 
 
 ## Start it
 
+To set up a new Windows PC from the project's ZIP file, follow the checklist in [`../SETUP.md`](../SETUP.md).
+
 The first time on a PC, set up the project's Python. In PowerShell 7, from the project folder, run `pwsh runtime/Get-Python.ps1`. See [`../runtime/README.md`](../runtime/README.md). If it is missing, the portal says so and does not start.
 
 - **Windows:** double-click `start-portal.cmd`. For a desktop shortcut, right-click it and choose **Send to > Desktop**.

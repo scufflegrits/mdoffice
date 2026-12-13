@@ -4,6 +4,8 @@ Convert a Markdown document to an editable `.docx` using PowerShell 7 and an exi
 
 ## Requirements
 
+To set up a new Windows PC step by step, follow the checklist in [`../SETUP.md`](../SETUP.md).
+
 | Requirement | Why |
 | --- | --- |
 | PowerShell 7 | Runs the converter |

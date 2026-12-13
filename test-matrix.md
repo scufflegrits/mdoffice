@@ -96,6 +96,12 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | Page numbers step | Not built | Not built |  |  | Shows the manual steps |
 | Add or replace a template | Not built | Not built |  |  | On the roadmap |
 
+## Setup
+
+| Feature | Automated | Mac | Word | Windows | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `SETUP.md` checklist | Cannot |  |  | Partly (lab VM) | Steps 3 to 6 run as written on 2026-12-13, from a ZIP marked as downloaded from the internet: every check gave the expected output. Steps 1 and 2 were already installed there, so only their checks ran; the winget package names were confirmed with `winget`. Not yet followed on a new work PC. |
+
 ## Project Python
 
 | Feature | Automated | Pages (Mac) | Word | Windows | Notes |

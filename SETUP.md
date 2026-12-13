@@ -1,0 +1,146 @@
+# Setting up on a Windows PC
+
+A checklist for getting md-word and md-portal working, from the project's ZIP file to a converted test document. Each step has a command to run and a check that it worked. Tick each box before moving on.
+
+You need about 15 minutes and an internet connection. No administrator rights are needed, except possibly for PowerShell 7 in step 1.
+
+## 1. Install PowerShell 7
+
+PowerShell 7 runs the converter and the setup scripts. It is not the "Windows PowerShell" that comes with Windows. Both are on the approved software list, along with VS Code.
+
+- [ ] Open **Windows PowerShell** from the Start menu, and run:
+
+  ~~~powershell
+  winget install --id Microsoft.PowerShell --source winget --accept-package-agreements --accept-source-agreements
+  ~~~
+
+  If Windows asks for permission to make changes, allow it. If you are not allowed to, ask IT to install PowerShell 7 for you.
+- [ ] Close that window. Open **PowerShell 7** from the Start menu (its icon is black). Use it for every step from here on.
+- [ ] **Check:** this prints 7.4 or later.
+
+  ~~~powershell
+  $PSVersionTable.PSVersion.ToString()
+  ~~~
+
+## 2. Install VS Code
+
+VS Code is where you write Markdown and see its preview. The portal's **Open in VS Code** button needs it.
+
+- [ ] Run:
+
+  ~~~powershell
+  winget install --id Microsoft.VisualStudioCode --source winget --scope user --accept-package-agreements --accept-source-agreements
+  ~~~
+
+- [ ] Close PowerShell 7 and open it again, so it finds the `code` command.
+- [ ] **Check:** this prints a version number on its first line.
+
+  ~~~powershell
+  code --version
+  ~~~
+
+## 3. Unpack the project
+
+These commands put the project in an `mdoffice` folder in your user folder. Change `$zip` if the ZIP file is somewhere else, or has another name.
+
+- [ ] Run:
+
+  ~~~powershell
+  $zip = "$HOME\Downloads\mdoffice.zip"
+  Unblock-File $zip
+  Expand-Archive $zip -DestinationPath "$HOME\mdoffice"
+  Set-Location "$HOME\mdoffice"
+  ~~~
+
+  `Unblock-File` tells Windows the file is trusted. Without it, Windows marks every script in the ZIP as downloaded from the internet, and PowerShell refuses to run them.
+- [ ] **Check:** this lists `md-portal`, `md-word`, `runtime` and `SETUP.md`.
+
+  ~~~powershell
+  Get-ChildItem -Name
+  ~~~
+
+  If you see a single folder instead, such as `mdoffice-main`, the files are one level down. Go into it with `Set-Location mdoffice-main` and check again. Use that folder as the project folder from here on.
+- [ ] **Check:** this prints `RemoteSigned`, `Unrestricted` or `Bypass`.
+
+  ~~~powershell
+  Get-ExecutionPolicy
+  ~~~
+
+  If it prints `Restricted` or `AllSigned`, PowerShell will not run the project's scripts. Ask IT, and mention that the scripts are unsigned.
+
+## 4. Install the YAML module
+
+The converter needs the `powershell-yaml` module to read the details at the top of each Markdown file. It installs for your account only.
+
+- [ ] Run, and answer **Y** if PowerShell asks whether to trust the PowerShell Gallery:
+
+  ~~~powershell
+  Install-Module -Name powershell-yaml -Scope CurrentUser
+  ~~~
+
+- [ ] **Check:** this prints a version number, such as `0.4.12`.
+
+  ~~~powershell
+  (Get-Module -ListAvailable powershell-yaml).Version.ToString()
+  ~~~
+
+If the PowerShell Gallery is blocked at work, ask IT how modules are installed there.
+
+## 5. Get the project's Python
+
+md-portal runs on its own copy of Python, 3.12.16, which this script downloads into the project folder. It installs nothing on the PC. See [`runtime/README.md`](runtime/README.md).
+
+- [ ] From the project folder, run:
+
+  ~~~powershell
+  pwsh runtime/Get-Python.ps1
+  ~~~
+
+  It ends with `Python 3.12.16 is ready.` and the path of `python.exe`.
+
+  If the download is blocked, the message names the file to get another way. Then run the script with that file:
+
+  ~~~powershell
+  pwsh runtime/Get-Python.ps1 -Archive "$HOME\Downloads\cpython-3.12.16+20261211-x86_64-pc-windows-msvc-install_only_stripped.tar.gz"
+  ~~~
+
+- [ ] **Check:** this prints `3.12.16 tkinter ok`. The portal's file windows need `tkinter`.
+
+  ~~~powershell
+  .\runtime\python\python.exe -c "import platform, tkinter; print(platform.python_version(), 'tkinter ok')"
+  ~~~
+
+## 6. Check the converter
+
+- [ ] **Check:** the converter reads the sample document and finds nothing wrong. It prints `{"problems":[]}`.
+
+  ~~~powershell
+  pwsh md-word/Convert-MarkdownToWord.ps1 -Check -Markdown md-word/sample.md -TemplateConfig md-portal/templates/operations-report/template.json
+  ~~~
+
+- [ ] **Check:** the converter makes a Word file from it. It prints `Created` and the file's path.
+
+  ~~~powershell
+  pwsh md-word/Convert-MarkdownToWord.ps1 -Markdown md-word/sample.md -TemplateConfig md-portal/templates/operations-report/template.json -Output "$env:TEMP\mdoffice-check.docx" -Force
+  ~~~
+
+- [ ] If Word is installed, open that file. Press Ctrl+A, then F9, to update its page numbers. Then delete it.
+
+## 7. Start the portal
+
+- [ ] Double-click `md-portal\start-portal.cmd` in File Explorer. To find it from PowerShell, run `Invoke-Item md-portal`.
+- [ ] **Check:** the page opens in your browser, and **PowerShell** at the bottom shows a green tick.
+- [ ] Click **Try the example document**, then a template cover. **Markdown** turns green with "No problems".
+- [ ] For a desktop shortcut, right-click `start-portal.cmd` and choose **Show more options**, then **Send to > Desktop (create shortcut)**.
+- [ ] Click **Quit** on the page when you are done.
+
+## If something goes wrong
+
+| What you see | What to do |
+| --- | --- |
+| `winget` is not recognised | Install **App Installer** from the Microsoft Store, or ask IT to install PowerShell 7 and VS Code. |
+| `code` is not recognised after step 2 | Close and reopen PowerShell 7. If it still fails, sign out of Windows and back in. |
+| A script "cannot be loaded because running scripts is disabled", or "is not digitally signed" | Step 3: run `Get-ChildItem -Recurse | Unblock-File` in the project folder, and check the execution policy. |
+| `Reading frontmatter needs the powershell-yaml module` | Step 4 |
+| `md-portal runs on the project's own Python, which is not set up on this PC yet` | Step 5 |
+| Anything from `Get-Python.ps1` | See "Problems" in [`runtime/README.md`](runtime/README.md). |

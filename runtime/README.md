@@ -2,7 +2,7 @@
 
 The tools in this project are tested with one exact Python: **3.12.16**, from Astral's python-build-standalone release 20261211. This folder holds a script that puts that Python in `runtime/python/`, beside it. It installs nothing on the PC, changes no settings and needs no administrator rights.
 
-You need PowerShell 7. The script works on Windows on x64 PCs and on Apple silicon Macs.
+You need PowerShell 7. For setting up a whole PC, including PowerShell 7, see the checklist in [`../SETUP.md`](../SETUP.md). The script works on Windows on x64 PCs and on Apple silicon Macs.
 
 ## Get it
 

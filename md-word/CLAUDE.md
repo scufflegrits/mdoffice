@@ -771,6 +771,7 @@ This is not inventing formatting. The rule against that exists to stop documents
 - **Additions only.** A supplement may define only what the official template lacks. It never changes or replaces anything the official template defines.
 - **One supplement per template, provided by the user.** The person who sets up the template on their machine supplies it and is responsible for it. Nothing in this repository makes or approves one.
 - **It sits beside the template,** in the template folder on the machine where the converter runs.
+- **It is not tied to a template version.** It does not record which official template it was made for, and is used with whichever template is beside it.
 - **The official template and its extracted JSON are never edited for it.** When a new official template is extracted, the supplement carries over unchanged.
 
 **Default**
@@ -788,10 +789,6 @@ This is not inventing formatting. The rule against that exists to stop documents
 - **When the official template catches up.** If a new official template defines a feature the supplement also covers, the official one is used and the check warns that the supplement's entry is no longer needed. It does not stop.
 - **Visible everywhere.** The check result and the portal name the supplement whenever it is used, for example "Operations Report, with supplement". A supplement is found only beside the template JSON passed to the converter, never anywhere else.
 - **Features it can add.** Only Markdown the converter already understands. A horizontal line is the first case: it stops today, and with a mapped style it would convert. Report it as a template gap when neither file maps it, as today.
-
-**Not decided**
-
-- Whether a supplement records which official template version it was made for, such as the hash kept by "Templates as posted", so a new template can be checked against it.
 
 ## Errors
 
