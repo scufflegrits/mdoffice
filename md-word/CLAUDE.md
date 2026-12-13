@@ -715,7 +715,7 @@ A version number means PowerShell can start Word. It does not prove that updatin
   - the rest to stop Edge
 
   On the Mac with Brave the whole job took 1 second. Expect a few seconds on a work PC. That is one more reason for the cache.
-- A normal Edge window was open on the VM's desktop with 10 processes. All 10 were still running afterwards. Nothing from the test was left running, its profile folder was deleted, and Defender reported nothing.
+- The user had Edge open on the VM's desktop, with three tabs, over Remote Desktop. Desktop screenshots taken before and after two runs showed the same window and tabs, with no new window. All 10 of its processes were still running afterwards. Nothing from the test was left running, its profile folder was deleted, and Defender reported nothing.
 
 A work PC can still differ, with its policies, its security software and a signed-in work profile. So the "Try first" list still applies there.
 

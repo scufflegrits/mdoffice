@@ -56,7 +56,7 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | Same picture stored once | Pass | Cannot |  |  |  |
 | Mermaid blocks stop until diagrams are drawn | Pass | Cannot |  |  | Reported at the opening fence. Its caption and references are not reported again. A Mermaid block shown inside a longer fence stays code. |
 | Mermaid diagrams drawn as figures | Not built | Not built |  |  | Planned. See "Mermaid diagrams" in `md-word/CLAUDE.md`. A prototype drew diagrams in headless Brave from PowerShell 7. |
-| Mermaid prototype: headless Edge from PowerShell 7 | Not built | Pass (Brave) |  | Pass (lab VM) | Windows 11 lab VM, Edge 159, no policies: drew the flowchart template, reported a broken diagram, left a desktop Edge window alone, about 7 seconds. A managed work PC is not tried yet. |
+| Mermaid prototype: headless Edge from PowerShell 7 | Not built | Pass (Brave) |  | Pass (lab VM) | Windows 11 lab VM, Edge 159, no policies: drew the flowchart template, reported a broken diagram, left the user's open Edge window and tabs alone (screenshots before and after), about 7 seconds. A managed work PC is not tried yet. |
 | Pictures: JPG, GIF, absolute or file share paths | Not built | Not built |  |  | PNG at relative paths only |
 | Captions, List of Tables, List of Figures | Pass | Partly |  |  | Pages leaves the two lists without page numbers |
 | Table of contents | Pass | Pass |  |  | Pages builds its own, and its entries link to their pages in the PDF. Word builds it with F9. |
