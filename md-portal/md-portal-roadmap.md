@@ -12,7 +12,7 @@ An idea is ready to move when the proof of concept works, someone other than the
 | Fill in document details on the page | No YAML to type | Typing frontmatter works today |
 | Web and SharePoint images | Documents can use images stored online | Sign-in needs to be worked out |
 | Starter document for each template | New engineers do not begin with a blank page | Needs a settled set of frontmatter fields |
-| Draft checkbox | Easy review copies | Needs the converter's draft watermark first |
+| Draft checkbox | Easy review copies | Not part of the proof of concept. The converter in this repository has `-Draft`; check that the development copy does too. |
 | PowerPoint | Slides from Markdown | Needs its own converter |
 | Run on a server | Nothing to install on each PC | Needs a host, and changes how files get in and out |
 
