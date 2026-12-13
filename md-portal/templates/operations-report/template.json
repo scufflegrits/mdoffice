@@ -18,21 +18,27 @@
       "Heading2",
       "Heading3"
     ],
-    "bullet": "ListBullet",
+    "bullet": [
+      "ListBullet",
+      "ListBullet2",
+      "ListBullet3"
+    ],
     "steps": [
       "ListNumber",
       "ListNumber2",
       "ListNumber3"
     ],
-    "stepText": [
+    "listText": [
       "ListContinue",
       "ListContinue2",
       "ListContinue3"
     ],
     "command": "MacroText",
+    "code": "CodeBlock",
     "note": "Note",
     "caution": "Caution",
     "warning": "Warning",
+    "checklist": "Checklist",
     "table": "OperationsReportTable",
     "cell": "ExhibitCell",
     "image": "ExhibitImage",

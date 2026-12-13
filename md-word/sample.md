@@ -56,6 +56,12 @@ Note: Only an intake coordinator can reopen a request.
 
    > tracker find --status closed --id REQ-1042
 
+   The result looks like this:
+
+   ```text
+   REQ-1042  closed  2026-11-30  Service Request Intake
+   ```
+
 2. Reopen it and add a reason.
    1. Choose **Reopen**.
    2. Type the reason the request is being reopened.
@@ -63,3 +69,8 @@ Note: Only an intake coordinator can reopen a request.
 3. Check that the status shows *In review*.
 
    Warning: A reopened request keeps its original due date. Agree a new date with the requestor.
+
+Before you finish, check that:
+
+- [x] The reason is recorded
+- [ ] The requestor has been told

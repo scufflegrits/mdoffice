@@ -490,7 +490,6 @@ if ($config.captions.table.label -ieq $config.captions.figure.label) { throw 'Ta
 $headingPattern = '^(#{1,3})[ \t]+(.+)$'
 $imagePattern = '^!\[(?<alt>[^\]]*)\]\((?:<(?<source>[^>]+)>|(?<source>[^)\s]+))(?:[ \t]+(?:"[^"]*"|''[^'']*''))?\)$'
 $imageStartPattern = '(?<!\\)!\[[^\]]*\]\('
-$bulletPattern = '^[-*+][ \t]+(.+)$'
 # Markdown that this converter cannot show in Word. Each one stops the conversion, so it never appears as stray text.
 $horizontalLinePattern = '^([-*_])(?:[ \t]*\1){2,}[ \t]*$'
 $underlinePattern = '^(?:=+|-+)[ \t]*$'
@@ -508,46 +507,81 @@ function Get-UnsupportedText([string] $Text) {
     if ($plain -match $htmlPattern) { return "HTML is not supported: $($Matches[0]). Use Markdown instead." }
 }
 $paragraph = [Collections.Generic.List[string]]::new()
-$stepPattern = '^(?<indent> *)(?<number>[0-9]{1,9})[.)](?:(?<space>[ ]{1,4})(?<text>.*))?$'
+$itemPattern = '^(?<indent> *)(?:(?<number>[0-9]{1,9})[.)]|(?<bullet>[-*+]))(?:(?<space>[ ]{1,4})(?<text>.*))?$'
+$fencePattern = '^(?<indent> {0,3})(?<mark>\x60{3,}|~{3,})'
 $notePattern = '^(?i:(?<kind>note|caution|warning)):[ \t]+\S'
 
-# Works out which lines belong to a step, before anything else is read. Text indented under a step belongs
-# to it, as in the VS Code preview. Each line is stored without that indent, so the rest of the reading
-# works as it does outside a step. A step records whether it starts a new list, so Word restarts at 1.
+# Returns whether a line closes the code block that the given fence opened.
+function Test-FenceEnd([string] $Line, [string] $Mark) {
+    $Line.Trim() -match ('^' + [regex]::Escape($Mark.Substring(0, 1)) + '{' + $Mark.Length + ',}$')
+}
+
+# Works out which lines belong to a list item, before anything else is read. Text indented under a step or
+# bullet belongs to it, as in the VS Code preview. Each line is stored without that indent, so the rest of the
+# reading works as it does outside a list. A step records whether it starts a new list, so Word restarts at 1.
+# Lines inside a code block are never read as list items.
 $listDepth = [int[]]::new($lines.Length)
-$stepAt = @{}
+$itemAt = @{}
 $contentIndents = [Collections.Generic.List[int]]::new()
-$openDepth = 0
+$openKinds = [Collections.Generic.List[string]]::new()
 $previousInList = $false
+$fence = $null
 for ($n = 0; $n -lt $lines.Length; $n++) {
     $raw = $lines[$n]
     while ($raw -match '^( *)\t') { $raw = $raw.Substring(0, $Matches[1].Length) + '    ' + $raw.Substring($Matches[1].Length + 1) }
-    if ($raw.Trim() -eq '') { $previousInList = $previousInList -and $contentIndents.Count -gt 0; continue }
     $indent = $raw.Length - $raw.TrimStart(' ').Length
-    $isStep = $raw -match $stepPattern
-    $continues = -not $isStep -and $previousInList -and $lines[$n - 1].Trim() -ne '' -and
-        $raw.TrimStart() -notmatch '^(#|>|\||!\[|[-*+][ \t])' -and $raw.TrimStart() -notmatch $notePattern
+    if ($fence) {
+        $lines[$n] = if ($raw.Trim() -eq '') { '' } else { $raw.Substring([Math]::Min($indent, $fence.Strip)) }
+        $listDepth[$n] = $fence.Depth
+        if (Test-FenceEnd $raw $fence.Mark) { $fence = $null; $previousInList = $false }
+        continue
+    }
+    if ($raw.Trim() -eq '') { $previousInList = $previousInList -and $contentIndents.Count -gt 0; continue }
+    $isItem = $raw -match $itemPattern -and $raw.Trim() -notmatch $horizontalLinePattern
+    $itemMatch = $Matches
+    $continues = -not $isItem -and $previousInList -and $lines[$n - 1].Trim() -ne '' -and
+        $raw.TrimStart() -notmatch '^(#|>|\||!\[|\x60{3}|~{3})' -and $raw.TrimStart() -notmatch $notePattern
     if (-not $continues) {
         while ($contentIndents.Count -gt 0 -and $indent -lt $contentIndents[-1]) { $contentIndents.RemoveAt($contentIndents.Count - 1) }
     }
-    if ($isStep) {
+    $base = if ($contentIndents.Count -gt 0) { $contentIndents[-1] } else { 0 }
+    # Four spaces more than the text around it make a code line, not a new item.
+    if ($isItem -and $indent -ge $base + 4) { $isItem = $false }
+    if ($isItem) {
         $depth = $contentIndents.Count + 1
-        $space = if ($Matches['space'] -and $Matches['space'].Length -le 4) { $Matches['space'].Length } else { 1 }
-        $contentIndents.Add($indent + $Matches['number'].Length + 1 + $space)
-        $stepAt[$n] = @{ Depth = $depth; Start = [int] $Matches['number']; NewList = $depth -gt $openDepth }
-        $openDepth = $depth
-        $lines[$n] = [string] $Matches['text']
+        $kind = if ($itemMatch['number']) { 'step' } else { 'bullet' }
+        $text = [string] $itemMatch['text']
+        $checked = $false
+        if ($kind -eq 'bullet' -and $text -match '^\[(?<box>[ xX])\](?:[ \t]+(?<rest>.*))?$') {
+            $kind = 'check'
+            $checked = $Matches['box'] -ne ' '
+            $text = [string] $Matches['rest']
+        }
+        $marker = if ($itemMatch['number']) { $itemMatch['number'].Length + 1 } else { 1 }
+        $space = if ($itemMatch['space']) { $itemMatch['space'].Length } else { 1 }
+        $contentIndents.Add($indent + $marker + $space)
+        $parent = if ($depth -gt 1 -and $openKinds.Count -ge $depth - 1) { $openKinds[$depth - 2] } else { '' }
+        $newList = $openKinds.Count -lt $depth -or $openKinds[$depth - 1] -ne $kind
+        while ($openKinds.Count -ge $depth) { $openKinds.RemoveAt($openKinds.Count - 1) }
+        $openKinds.Add($kind)
+        $start = if ($itemMatch['number']) { [int] $itemMatch['number'] } else { 0 }
+        $itemAt[$n] = @{ Kind = $kind; Depth = $depth; Start = $start; NewList = $newList; Parent = $parent; Checked = $checked }
+        $lines[$n] = $text
         $listDepth[$n] = $depth
         $previousInList = $true
     } elseif ($contentIndents.Count -gt 0) {
         $depth = $contentIndents.Count
-        $openDepth = [Math]::Min($openDepth, $depth)
-        $lines[$n] = if ($continues) { $raw.TrimStart() } else { $raw.Substring([Math]::Min($indent, $contentIndents[-1])) }
+        while ($openKinds.Count -gt $depth) { $openKinds.RemoveAt($openKinds.Count - 1) }
+        $lines[$n] = if ($continues) { $raw.TrimStart() } else { $raw.Substring([Math]::Min($indent, $base)) }
         $listDepth[$n] = $depth
         $previousInList = $true
     } else {
-        $openDepth = 0
+        $openKinds.Clear()
         $previousInList = $false
+    }
+    if (-not $isItem -and $lines[$n] -match $fencePattern) {
+        $fence = @{ Mark = $Matches['mark']; Depth = $listDepth[$n]; Strip = $base + $Matches['indent'].Length }
+        if ($contentIndents.Count -eq 0) { $fence.Strip = $Matches['indent'].Length }
     }
 }
 
@@ -585,22 +619,65 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
     $isTable = $delimiter.Count -gt 0 -and @($delimiter -notmatch '^:?-+:?$').Count -eq 0
     $isImage = $line -match $imagePattern
     $isCommand = $line.StartsWith('>')
+    $isFence = $lines[$i] -match $fencePattern -and -not $itemAt.ContainsKey($i)
+    # Four spaces at the start of a line make a code block, unless the line continues a paragraph.
+    $isIndentedCode = $paragraph.Count -eq 0 -and $line -ne '' -and $lines[$i] -match '^ {4}' -and -not $itemAt.ContainsKey($i)
     $isBlock = $line -eq '' -or $line -eq '<!-- pagebreak -->' -or $line -match $headingPattern -or
-        $isImage -or $isTable -or $line -match $bulletPattern -or $stepAt.ContainsKey($i) -or $isCommand -or
+        $isImage -or $isTable -or $itemAt.ContainsKey($i) -or $isCommand -or $isFence -or
         $line -match $notePattern -or $listDepth[$i] -ne $paragraphInfo.Depth
     if ($isBlock) { Close-Paragraph }
-    if ($stepAt.ContainsKey($i)) {
-        $step = $stepAt[$i]
-        if (-not (Test-TemplateStyle -Key 'steps' -What 'numbered steps' -Line ($i + 1))) { continue }
-        if ($step.Depth -gt @($config.styles.steps).Count) {
-            Add-Problem ($i + 1) "Steps can be nested $(@($config.styles.steps).Count) levels deep in this template. Move this step up a level."
+    if ($itemAt.ContainsKey($i)) {
+        $item = $itemAt[$i]
+        $kindName = @{ step = 'steps'; bullet = 'bullets'; check = 'checklist items' }[$item.Kind]
+        $styleKey = @{ step = 'steps'; bullet = 'bullet'; check = 'checklist' }[$item.Kind]
+        $what = @{ step = 'numbered steps'; bullet = 'bullets'; check = 'checklists' }[$item.Kind]
+        if (-not (Test-TemplateStyle -Key $styleKey -What $what -Line ($i + 1))) { continue }
+        $levels = @($config.styles.$styleKey).Count
+        if ($item.Kind -ne 'check' -and $item.Depth -gt $levels) {
+            $unit = if ($levels -eq 1) { 'level' } else { 'levels' }
+            $kindTitle = $kindName.Substring(0, 1).ToUpperInvariant() + $kindName.Substring(1)
+            Add-Problem ($i + 1) "$kindTitle can be nested $levels $unit deep in this template. Move this one up a level."
             continue
         }
         if ($line -eq '') {
-            Add-Problem ($i + 1) 'The step has no text. Put the text on the same line as the number.'
+            Add-Problem ($i + 1) 'This list item has no text. Put the text on the same line as its number or bullet.'
             continue
         }
-        $paragraphInfo = @{ Kind = 'step'; Depth = $step.Depth; Start = $step.Start; NewList = $step.NewList }
+        $paragraphInfo = $item.Clone()
+    }
+    if ($isFence) {
+        $mark = $Matches['mark']
+        $start = $i
+        $code = [Collections.Generic.List[string]]::new()
+        $closed = $false
+        for ($i++; $i -lt $lines.Length; $i++) {
+            if (Test-FenceEnd $lines[$i] $mark) { $closed = $true; break }
+            $code.Add($lines[$i])
+        }
+        if (-not $closed) {
+            # Everything after an unclosed fence is code, so nothing after it can be checked sensibly.
+            Add-Problem ($start + 1) "The code block has no closing $mark line. Add one after the last line of code."
+            break
+        }
+        if (Test-TemplateStyle -Key 'code' -What 'code blocks' -Line ($start + 1)) {
+            $blocks.Add(@{ Kind = 'code'; Lines = $code.ToArray(); Depth = $listDepth[$start] })
+        }
+        continue
+    }
+    if ($isIndentedCode) {
+        $start = $i
+        $code = [Collections.Generic.List[string]]::new()
+        while ($i -lt $lines.Length -and ($lines[$i].Trim() -eq '' -or $lines[$i] -match '^ {4}') -and
+            -not $itemAt.ContainsKey($i) -and ($lines[$i].Trim() -eq '' -or $listDepth[$i] -eq $listDepth[$start])) {
+            $code.Add($(if ($lines[$i].Trim() -eq '') { '' } else { $lines[$i].Substring(4) }))
+            $i++
+        }
+        $i--
+        while ($code.Count -gt 0 -and $code[-1] -eq '') { $code.RemoveAt($code.Count - 1) }
+        if (Test-TemplateStyle -Key 'code' -What 'code blocks' -Line ($start + 1)) {
+            $blocks.Add(@{ Kind = 'code'; Lines = $code.ToArray(); Depth = $listDepth[$start] })
+        }
+        continue
     }
     if ($isCommand) {
         if (-not (Test-TemplateStyle -Key 'command' -What 'commands' -Line ($i + 1))) { continue }
@@ -639,10 +716,6 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
     } elseif ($line -match $headingPattern) {
         $headingText = $Matches[2].Trim() -replace '[ \t]+#+$', ''
         $blocks.Add(@{ Kind = 'heading'; Level = $Matches[1].Length; Text = $headingText })
-    } elseif ($listDepth[$i] -gt 0 -and $line -match $bulletPattern) {
-        Add-Problem ($i + 1) 'Bullets inside steps are not supported yet.'
-    } elseif ($line -match $bulletPattern) {
-        $blocks.Add(@{ Kind = 'bullet'; Text = $Matches[1] })
     } elseif ($line -match $imagePattern) {
         $alt = $Matches['alt']
         $source = $Matches['source']
@@ -730,7 +803,7 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
     } else {
         if ($paragraph.Count -eq 0 -and $paragraphInfo.Kind -eq 'body') {
             $paragraphInfo.Depth = $listDepth[$i]
-            if ($listDepth[$i] -gt 0 -and -not (Test-TemplateStyle -Key 'stepText' -What 'text inside steps' -Line ($i + 1))) { continue }
+            if ($listDepth[$i] -gt 0 -and -not (Test-TemplateStyle -Key 'listText' -What 'text inside lists' -Line ($i + 1))) { continue }
         }
         $paragraph.Add($line)
     }
@@ -835,8 +908,8 @@ try {
                 @{ Abstract = $num.GetAttribute('val', $wordNs); Level = if ($level) { [int] $level } else { 0 } }
             })
         }
-        # Commands and notes inside a step line up with the step's text.
-        $stepIndents = @(foreach ($styleId in @($config.styles.PSObject.Properties['stepText'] | ForEach-Object { $_.Value })) {
+        # Commands, notes, code and checklists inside a list line up with the text of the item they belong to.
+        $listIndents = @(foreach ($styleId in @($config.styles.PSObject.Properties['listText'] | ForEach-Object { $_.Value })) {
             [int] (Get-StyleValue -StyleDoc $styleDoc -Ns $styleNs -StyleId $styleId -XPath 'w:pPr/w:ind' -Attribute 'left')
         })
         $body = [Text.StringBuilder]::new()
@@ -884,9 +957,9 @@ try {
                 'step' {
                     $style = $stepStyles[$block.Depth - 1]
                     if ($block.NewList) {
-                        if ($block.Depth -gt 1 -and $style.Abstract -eq $stepStyles[0].Abstract) {
+                        if ($block.Parent -eq 'step' -and $style.Abstract -eq $stepStyles[$block.Depth - 2].Abstract) {
                             # One list holds every level, so Word restarts the sub-steps itself.
-                            $stepLists[$block.Depth] = $stepLists[1]
+                            $stepLists[$block.Depth] = $stepLists[$block.Depth - 1]
                         } else {
                             $num = $numbering.CreateElement('w', 'num', $wordNs)
                             [void] $num.SetAttribute('numId', $wordNs, "$nextNumId")
@@ -904,18 +977,31 @@ try {
                     $numberingXml = '<w:numPr><w:ilvl w:val="{0}"/><w:numId w:val="{1}"/></w:numPr>' -f $style.Level, $stepLists[$block.Depth]
                     [void] $body.Append((Format-WordParagraph @($config.styles.steps)[$block.Depth - 1] (ConvertTo-InlineRun $block.Text) -NewPage:$newPage -Numbering $numberingXml))
                 }
+                'bullet' {
+                    $style = @($config.styles.bullet)[$block.Depth - 1]
+                    [void] $body.Append((Format-WordParagraph $style (ConvertTo-InlineRun $block.Text) -NewPage:$newPage))
+                }
                 default {
-                    $style = $config.styles.($block.Kind)
+                    $styleKey = if ($block.Kind -eq 'check') { 'checklist' } else { $block.Kind }
+                    $style = $config.styles.$styleKey
+                    # A checklist item sits inside the item above it. Everything else sits inside the item at its own depth.
                     $depth = if ($block.ContainsKey('Depth')) { $block.Depth } else { 0 }
+                    if ($block.Kind -eq 'check') { $depth-- }
                     $indent = 0
                     if ($depth -gt 0) {
                         if ($block.Kind -eq 'body') {
-                            $style = @($config.styles.stepText)[[Math]::Min($depth, @($config.styles.stepText).Count) - 1]
-                        } elseif ($stepIndents.Count -gt 0) {
-                            $indent = $stepIndents[[Math]::Min($depth, $stepIndents.Count) - 1] + [int] (Get-StyleValue -StyleDoc $styleDoc -Ns $styleNs -StyleId $style -XPath 'w:pPr/w:ind' -Attribute 'left')
+                            $style = @($config.styles.listText)[[Math]::Min($depth, @($config.styles.listText).Count) - 1]
+                        } elseif ($listIndents.Count -gt 0) {
+                            $indent = $listIndents[[Math]::Min($depth, $listIndents.Count) - 1] + [int] (Get-StyleValue -StyleDoc $styleDoc -Ns $styleNs -StyleId $style -XPath 'w:pPr/w:ind' -Attribute 'left')
                         }
                     }
-                    $runs = if ($block.Kind -eq 'command') { Format-CommandRun $block.Text } else { ConvertTo-InlineRun $block.Text }
+                    $runs = switch ($block.Kind) {
+                        'command' { Format-CommandRun $block.Text }
+                        'code' { @($block.Lines | ForEach-Object { Format-CommandRun $_ }) -join '<w:r><w:br/></w:r>' }
+                        # A plain box symbol, not a clickable control, so it prints the same everywhere.
+                        'check' { (Format-WordTextRun ($(if ($block.Checked) { [char] 0x2612 } else { [char] 0x2610 }))) + '<w:r><w:tab/></w:r>' + (ConvertTo-InlineRun $block.Text) }
+                        default { ConvertTo-InlineRun $block.Text }
+                    }
                     [void] $body.Append((Format-WordParagraph $style $runs -NewPage:$newPage -Indent $indent))
                 }
             }

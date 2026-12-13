@@ -50,7 +50,7 @@ Text after a table with no caption.
 
 See ![inline](assets/request-handoff.png) here.
 
-~~~
+Some <u>underlined</u> text.
 
 #### Too deep
 
@@ -81,13 +81,13 @@ Describe 'Check mode' {
     }
 
     It 'lists frontmatter problems with the body problems' {
-        $run = Invoke-Check ("---`ntitle: A`nauthor: C`nrelease: ~`n---`n`n# Heading`n`n~~~`n")
+        $run = Invoke-Check ("---`ntitle: A`nauthor: C`nrelease: ~`n---`n`n# Heading`n`n#### Deep`n")
         $run.Code | Should -Be 2
         @($run.Problems | ForEach-Object { "$($_.line) $($_.message)" }) | Should -Be @(
             "3 Unknown field 'author'. The fields are title, release, marking."
             "4 'release' must be a single line of text."
             "1 The frontmatter has no 'marking'. Add a line such as 'marking: ...' between the --- lines."
-            '9 Unsupported Markdown or misplaced caption: ~~~'
+            '9 Unsupported Markdown or misplaced caption: #### Deep'
         )
     }
 

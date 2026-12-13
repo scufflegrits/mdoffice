@@ -53,8 +53,8 @@ Describe 'Frontmatter' {
     }
 
     It 'reports a problem in the body at its line in the file' {
-        $result = Convert-Test ($Header + "# Title`n`nText.`n`n~~~`n")
-        # The five frontmatter lines come first, so the unsupported fence is on line 10.
+        $result = Convert-Test ($Header + "# Title`n`nText.`n`n#### Deep`n")
+        # The five frontmatter lines come first, so the heading that is too deep is on line 10.
         $result.Error | Should -Match 'line 10\b'
         $result.Created | Should -BeFalse
     }

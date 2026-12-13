@@ -296,17 +296,19 @@ Example:
 
 In Word, give each procedure its own `w:num` that points to the template's list definition and includes a start override. Otherwise numbering runs on from the previous procedure.
 
-**Built in this repository, for comparison.** The converter here handles steps, commands and notes:
+**Built in this repository, for comparison.** The converter here handles steps, nested bullets, checklists, commands, code blocks and notes:
 
-- **Indents.** A first pass works out which lines belong to a step from their indentation, then removes it. Everything else reads those lines exactly as it reads lines outside a step.
+- **Indents.** A first pass works out which lines belong to a list item, step or bullet, from their indentation, then removes it. Everything else reads those lines exactly as it reads lines outside a list. The same pass skips code blocks, so `1. text` inside one is never read as a step.
+- **Nesting.** Steps and bullets nest inside each other. The style comes from the item's kind and depth: a bullet inside a step is the second bullet style.
 - **Numbering.** Each list, and each list of sub-steps, gets its own `w:num` with a start override. If the template's sub-step styles share one multilevel list with the step style, sub-steps use the step's `w:num`, and Word restarts them.
-- **Configuration.** The template JSON names `steps` (one style per level), `stepText` (paragraphs under a step), `command`, `note`, `caution` and `warning`. `New-WordTemplateConfig.ps1` fills these in when the template has the usual styles.
+- **Configuration.** The template JSON names `bullet` and `steps` (one style per level; a single `bullet` style still works, with one level), `listText` (paragraphs under a list item), `command`, `code`, `note`, `caution`, `warning` and `checklist`. `New-WordTemplateConfig.ps1` fills these in when the template has the usual styles.
 - **Missing styles.** Each missing style is reported once, as a template gap.
-- **Indenting commands and notes.** Inside a step, a command or note gets a left indent equal to its own style's indent plus the indent of the `stepText` style for that level. That is direct formatting, taken from the template's own values. **Default**, to confirm with the real template.
-- **Sample templates.** The sample templates here have made-up Note, Caution and Warning styles. Commands use Word's built-in `macro` style.
-- **Not yet handled.** Code blocks, checklists and bullets inside steps stop the conversion with a message.
+- **Indenting commands and notes.** Inside a list item, a command, code block, note or checklist gets a left indent equal to its own style's indent plus the indent of the `listText` style for that level. That is direct formatting, taken from the template's own values. **Default**, to confirm with the real template.
+- **Code and checklists.** A code block is one paragraph with a line break between lines, so its shading stays in one piece. Checklist items start with ☐ or ☒ and a tab.
+- **Sample templates.** The sample templates here have made-up Note, Caution, Warning, Code Block and Checklist styles. Commands use Word's built-in `macro` style.
+- **Not yet handled.** A table or image inside a step keeps the step's numbering going, but is not indented under it. An unclosed code block stops the conversion, because everything after it would be code.
 
-See `tests/Steps.Tests.ps1`.
+See `tests/Lists.Tests.ps1`.
 
 **Images**
 
@@ -520,9 +522,9 @@ Check whether the development copy still has these. Each one produced a wrong do
 
 - Links and `~~strikethrough~~` appeared as literal text.
 - `---` appeared as literal text. Frontmatter handling must not hide a stray `---` later in the file. The converter in this repository now stops on it.
-- Nested bullets were flattened to one level.
-- An indented continuation line under a bullet became a separate paragraph.
-- `- [ ]` was treated as an ordinary bullet, with the brackets in its text.
+- Nested bullets were flattened to one level. Fixed in this repository.
+- An indented continuation line under a bullet became a separate paragraph. Fixed in this repository.
+- `- [ ]` was treated as an ordinary bullet, with the brackets in its text. Fixed in this repository.
 - Escapes such as `\*` and italics written as `_text_` were not recognized.
 
 ## Out of scope

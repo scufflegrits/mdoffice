@@ -7,3 +7,4 @@ md-word/example/example.docx
 # Downloads and output from the research scripts
 md-word/research/modules/
 md-word/research/*.docx
+.DS_Store
