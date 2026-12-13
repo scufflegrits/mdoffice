@@ -91,7 +91,7 @@ The single-value fields are examples. Take the real set from the current templat
 
 - Each value is entered once and filled in everywhere it appears, including the Word document properties where the template uses them.
 - Fixed wording stays in the template. If engineers could type the whole footer, old footers would be copied from document to document, which is the problem this tool removes. Page numbers are always automatic.
-- The **last** entry in `revisions` supplies the current revision and date. There are no separate `revision` or `date` fields, so the cover cannot disagree with the revision history.
+- The **last** entry in `revisions` supplies the current revision and date. There are no separate `revision` or `date` fields, so the cover cannot disagree with the revision history. The date on the cover is always the date of the latest revision.
 - The JSON maps each field to its place in the template and records whether it is required. A missing required field or an unknown field stops the conversion and names the field.
 
 **Default**
@@ -99,7 +99,7 @@ The single-value fields are examples. Take the real set from the current templat
 - Frontmatter replaces the older companion `.metadata.json` file. Keep reading that file when a document has no frontmatter, so existing documents still convert. Stop if both are present.
 - Treat `revision` and `document_number` as text. An unquoted `1.0` must not become `1`.
 
-PowerShell has no built-in YAML reader. Ask the user whether modules can be installed. If so, `powershell-yaml` is an option. If not, write a small reader for exactly the shapes shown in this file (text values, lists, and lists of simple entries) and have it reject anything else with a line number. Names such as `"@install-server"` must be quoted, because `@` cannot start a plain YAML value.
+PowerShell has no built-in YAML reader. The user confirmed that extra modules can be installed, so use one, such as `powershell-yaml`, instead of writing a reader. If the module is missing, stop and print the install command. Names such as `"@install-server"` must be quoted, because `@` cannot start a plain YAML value.
 
 ### 2. Document structure and page numbers
 
@@ -116,7 +116,15 @@ PowerShell has no built-in YAML reader. Ask the user whether modules can be inst
 | Body | Yes | Restarts at 1 | Markdown |
 | Each appendix | Yes | Restarts at A-1, B-1... | Markdown |
 
-If one of the early parts runs to several pages, the later roman numerals move along.
+The **opening pages** are everything between the cover and the body: signatures, revision history, TOC and both lists. (The word "frontmatter" in this file always means the YAML in the Markdown file.) If one of these parts runs to several pages, the later roman numerals move along.
+
+The footer shows a total that counts only its own part:
+
+| Part | Footer text | Total counts |
+| --- | --- | --- |
+| Opening pages | Page ii of vi (**to confirm**, see "Ask the user") | Last roman numeral before the body |
+| Body | Page X of Y | Body pages only |
+| Appendix A | Page A-X of A-Y | Pages in Appendix A |
 
 **Default**
 
@@ -126,9 +134,11 @@ If one of the early parts runs to several pages, the later roman numerals move a
 
 **Word details**
 
-- Each change in page numbering needs its own section. Front matter uses `w:pgNumType` with `w:fmt="lowerRoman"` and `w:start="2"`. The body uses decimal with `w:start="1"`. A section that continues the numbering has no `w:start`.
+- Each change in page numbering needs its own section. The opening pages use `w:pgNumType` with `w:fmt="lowerRoman"` and `w:start="2"`. The body uses decimal with `w:start="1"`. A section that continues the numbering has no `w:start`.
 - A section's `w:sectPr` sits in the last paragraph of that section. The final section's `w:sectPr` is the last child of `w:body`. When appendices follow the body, the body needs its own `w:sectPr` before the first appendix.
 - A section with no header or footer references inherits them from the section before it.
+- For the footer total, do not use `NUMPAGES`, which counts the whole document. `SECTIONPAGES` is right only while a part is a single section, so a landscape page would break it. A safer choice is a bookmark at the end of the opening pages, the body and each appendix, with a `PAGEREF` to it in that part's footer. Each appendix then needs its own footer. Check that the appendix total shows as "A-Y", prefix included.
+- If the template's footer already handles totals correctly, keep its method.
 
 ### 3. Heading, table and figure numbers
 
@@ -347,9 +357,9 @@ Today this step is manual: open the file, press Ctrl+A then F9, and save.
 
 If Word is missing or COM is blocked, keep the converted file and print the manual instructions. That is not a failed conversion.
 
-`$doc.Fields.Update()` covers only the main text. Headers and footers are separate story ranges and need their own update.
+`$doc.Fields.Update()` covers only the main text. Headers and footers are separate story ranges and need their own update. This matters for the page totals in the footer. Ctrl+A then F9 in the main text does not update them either, so the manual instructions must cover the footers too.
 
-Check that COM works on the machine before building this:
+The user confirmed that PowerShell can start Word through COM at work. To check another machine:
 
 ~~~powershell
 $w = New-Object -ComObject Word.Application; $w.Version; $w.Quit()
@@ -423,7 +433,7 @@ Start by comparing the development copy with this file. Show the user a short li
 
 1. Frontmatter, including the cover, header and footer values
 2. Signature page and revision history
-3. Page numbering for the front matter and body
+3. Page numbering for the opening pages and body
 4. Appendices, with heading, caption and page numbers
 5. Names and cross-references, including those in the revision history
 6. Steps, commands, code, notes, checklists and nested lists
@@ -446,13 +456,13 @@ A feature is done when its tests pass, the document opens in Word without a repa
 
 ## Ask the user
 
-Ask these when they become relevant, not all at once:
+**Ask these two before building the cover, headers, footers or page numbering.** The user planned to check them against the template at work, so prompt for them:
 
-1. Which values on the cover, header and footer change between documents, and which are required?
-2. Is the date on the cover always the date of the latest revision?
-3. Does the footer show a total, as in "Page X of Y"? If so, what should it count?
-4. Can extra PowerShell modules be installed?
-5. Can PowerShell start Word through COM?
-6. Which template styles should be used for command input, code, notes, cautions, warnings and checklists?
-7. Which real document should be the first full test? A new, shorter one is easiest. An existing long one needs converting to Markdown first, which may move importing forward.
-8. How do reviews come back today: comments, tracked changes or direct edits in Word? Does the team use git? The answers decide how useful the review features under "Later" would be.
+1. Besides the title, which values in the header and footer change between documents, and which are required? The user confirmed that the title comes from the frontmatter and that the header and footer can differ between documents. Find out whether that means a few values or the whole text.
+2. Does the footer on the opening pages, such as the signature page, read "Page ii of vi"? The user was almost sure. Ask them to check the template, and follow the template if it differs.
+
+Ask the rest when they become relevant:
+
+3. Which template styles should be used for command input, code, notes, cautions, warnings and checklists?
+4. Which real document should be the first full test? A new, shorter one is easiest. An existing long one needs converting to Markdown first, which may move importing forward.
+5. How do reviews come back today: comments, tracked changes or direct edits in Word? Does the team use git? The answers decide how useful the review features under "Later" would be.
