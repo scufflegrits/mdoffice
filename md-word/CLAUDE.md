@@ -760,6 +760,39 @@ A work PC can still differ, with its policies, its security software and a signe
 - Whether to keep the PNGs in a folder beside the Word file, for review.
 - Whether a template's own font is passed to Mermaid. Decide once a diagram has been compared with the template in Word.
 
+### 14. Template supplements
+
+**Planned. Build only when the user asks.** A group sometimes formats something the official template does not cover, such as a horizontal line. That is too narrow a need to ask CM/DM, who own the official template, to change it for every group. A supplement lets that group define its extra formatting once, so its documents stay consistent with each other, while the official template stays untouched.
+
+This is not inventing formatting. The rule against that exists to stop documents drifting from the template one engineer at a time. A supplement is defined once, in a file someone owns, and it is visible in every check.
+
+**Decided** by the user on 2026-12-13
+
+- **Additions only.** A supplement may define only what the official template lacks. It never changes or replaces anything the official template defines.
+- **One supplement per template, provided by the user.** The person who sets up the template on their machine supplies it and is responsible for it. Nothing in this repository makes or approves one.
+- **It sits beside the template,** in the template folder on the machine where the converter runs.
+- **The official template and its extracted JSON are never edited for it.** When a new official template is extracted, the supplement carries over unchanged.
+
+**Default**
+
+- **Two files**, beside `template.docx` and `template.json`:
+  - `supplement.docx`: a Word file holding only the extra styles. The group designs them in Word, where they can see them.
+  - `supplement.json`: which Markdown feature each style is for, in the same form as the template JSON, for example `"horizontalLine": "Group Divider"`.
+
+  Describing fonts and borders in JSON instead would be hard to write, could not be previewed, and would mean the script building formatting itself.
+- **How the converter uses it.** It copies each named style definition from `supplement.docx` into the output's styles, along with any style it is based on that the official template lacks. Base supplement styles on the official template's styles, such as Normal, so they pick up its font and follow it when it changes.
+- **What stops the conversion:**
+  - The supplement names a style the official template already has, such as `Heading 1`. That would be a change, not an addition.
+  - It maps a feature the template JSON already maps.
+  - A style it names is missing from `supplement.docx`.
+- **When the official template catches up.** If a new official template defines a feature the supplement also covers, the official one is used and the check warns that the supplement's entry is no longer needed. It does not stop.
+- **Visible everywhere.** The check result and the portal name the supplement whenever it is used, for example "Operations Report, with supplement". A supplement is found only beside the template JSON passed to the converter, never anywhere else.
+- **Features it can add.** Only Markdown the converter already understands. A horizontal line is the first case: it stops today, and with a mapped style it would convert. Report it as a template gap when neither file maps it, as today.
+
+**Not decided**
+
+- Whether a supplement records which official template version it was made for, such as the hash kept by "Templates as posted", so a new template can be checked against it.
+
 ## Errors
 
 **Decided**
@@ -792,7 +825,7 @@ install-server.md, line 42: No table, figure or heading is named 'required-port'
 | Symbols written as `&copy;` or `\*` | Show the symbol |
 | Headings 4 to 6 | Convert as far as the template goes, then stop |
 | ```` ```mermaid ```` blocks | Stop for now. Planned: draw as a numbered figure. See "Mermaid diagrams". |
-| Horizontal lines, such as `---` | Stop for now. See "Ask the user". |
+| Horizontal lines, such as `---` | Stop for now. See "Ask the user". Planned: convert when a template supplement maps a style for them. See "Template supplements". |
 | Footnotes, such as `[^1]` | Stop for now. See "Ask the user". |
 | Underlined headings, images inside a sentence, HTML tags | Stop |
 
@@ -808,7 +841,7 @@ install-server.md, line 42: No table, figure or heading is named 'required-port'
 - The message must say which gap it is, so the engineer knows it is not a mistake in their document. For example: "The template 'misc' has no style for warnings. Ask the template owners to add one."
 - Never invent formatting in the script to cover a missing style. The document would no longer match the template, which is the problem this tool exists to solve.
 
-**Default:** while waiting for a template update, the user may choose an existing style as a stand-in. Record it in the JSON, where it is easy to find and remove, and never choose one silently.
+**Default:** while waiting for a template update, the user may choose an existing style as a stand-in. Record it in the JSON, where it is easy to find and remove, and never choose one silently. For formatting the official template will never have, a template supplement is the planned lasting answer. See "Template supplements".
 
 ### Check mode
 
@@ -879,6 +912,7 @@ Start by comparing the development copy with this file. Show the user a short li
 9. `-Finish`
 10. Templates as posted. **Not ready to build:** it needs more planning conversations first. It comes after items 1 to 4, because it has to find everything they fill in. Until it is built, test with hand-prepared templates.
 11. Mermaid diagrams. **Planned:** build only when the user asks. The stop on Mermaid blocks is built; copy it first if the development copy lacks it. Then start with the "Try first" list in "Mermaid diagrams", because it can rule the approach out.
+12. Template supplements. **Planned:** build only when the user asks.
 
 Build the check mode early, after item 1, and add each new feature's checks to it.
 
@@ -910,7 +944,7 @@ Ask the rest when they become relevant:
 
 3. Which template styles should be used for command input, code, notes, cautions, warnings and checklists?
 4. Which real document should be the first full test? A new, shorter one is easiest. An existing long one needs converting to Markdown first, which may move importing forward.
-5. Do real documents use footnotes or horizontal lines? The user was not sure. Offer to search existing Markdown files for `[^` and for lines of only `---`, `***` or `___`, leaving out the frontmatter markers. For documents still in Word, look for footnotes there. If they are used, support them. Word has real footnotes.
+5. Do real documents use footnotes or horizontal lines? The user was not sure. Offer to search existing Markdown files for `[^` and for lines of only `---`, `***` or `___`, leaving out the frontmatter markers. For documents still in Word, look for footnotes there. If they are used, support them. Word has real footnotes. A horizontal line would get its look from a template supplement; see "Template supplements".
 6. How do reviews come back today: comments, tracked changes or direct edits in Word? Does the team use git? The answers decide how useful the review features under "Later" would be.
 7. How does the posted template mark the values that change between documents: Word fields, content controls, document properties, or placeholder text such as `<Document Title>`? Ask before building "Templates as posted". A copy of the posted template cannot come to this repository, so the answer has to be described.
 8. Does each engineer add templates to md-portal, or does one person add them for everyone?
