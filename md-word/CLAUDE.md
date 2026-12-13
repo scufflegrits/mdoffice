@@ -576,13 +576,41 @@ A version number means PowerShell can start Word. It does not prove that updatin
 
 **Planned. Build only when the user asks.** Engineers write diagrams as Mermaid blocks in the Markdown. The converter draws each one as a picture and puts it in the Word file as a numbered figure. Ideas come from the user's `mermaid-guides` repository (`scufflegrits/mermaid-guides` on GitHub), which has a diagram standard, templates, a linter and render tools. The plan below was reviewed on 2026-12-13 by four separate reviews. Two of them drew Mermaid 12.3.0 diagrams in headless Brave, a Chromium browser like Edge, driven over the DevTools connection: one from plain PowerShell 7, one from a short Python script.
 
-**Built now: Mermaid blocks stop the conversion.** Until diagrams are drawn, a fenced block whose info string starts with `mermaid`, in any case, is reported at its opening line. The message tells the engineer to draw the diagram with the mermaid-guides tools and add it as a PNG picture. Its `Figure:` caption, and `[@name]` references to that caption, are not reported again. A Mermaid block shown as an example inside a longer fence, and an indented one, stay code. See `tests/Mermaid.Tests.ps1` and the last case in `format-tests/should-stop.md`. Check whether the development copy does this; if not, copy it first, on its own.
+**Built now: Mermaid blocks stop the conversion.** Until diagrams are drawn, a fenced block whose info string starts with `mermaid`, in any case, is reported at its opening line. The message tells the engineer to draw the diagram with a Mermaid tool and add it as a PNG picture. Its `Figure:` caption, and `[@name]` references to that caption, are not reported again. A Mermaid block shown as an example inside a longer fence, and an indented one, stay code. See `tests/Mermaid.Tests.ps1` and the last case in `format-tests/should-stop.md`. Check whether the development copy does this; if not, copy it first, on its own.
 
 **Decided**
 
 - **Nothing new to install.** Do not assume Node or npm can be installed on every PC that needs this. Use only what is already there: PowerShell 7 and Microsoft Edge, which comes with Windows 11. So do not use `mmdc`, the Mermaid command-line tool. It needs Node and Puppeteer, and Puppeteer downloads its own browser.
 - **A hidden Edge is fine, as long as it never touches the engineer's open Edge windows.** Edge runs with its own new profile folder, so it cannot hand the job to an open Edge or close one. The converter stops only the process it started, never Edge by name.
-- **Mermaid comes with this project.** Copy `mermaid.min.js` from mermaid-guides into `md-word/vendor/mermaid/`, with a note of its version and the licences below. Use the version mermaid-guides pins, 12.3.0 when this was written. That is GitHub's version, so the drawing matches GitHub. It comes from `node_modules/mermaid-12.3.0/dist/` after `npm ci` in mermaid-guides, which needs Node only on the machine doing the copying. It was not copied when this plan was written, because the mermaid-guides clone on the planning Mac had not run `npm ci`. GitHub may move to a newer Mermaid; recheck the version when updating.
+- **Copied from mermaid-guides commit `c62cf6d`** (2026-12-13), and committed here, so nothing at work or in a build needs mermaid-guides. Layout:
+
+  | Copy | From |
+  | --- | --- |
+  | `md-word/vendor/mermaid-guides/mermaid-standard-r2.5.1.md` | the standard, at the repository root |
+  | `md-word/vendor/mermaid-guides/tools/lint_mermaid.py` | the linter. It reads the standard one folder above itself, so keep this layout, or pass `--standard`. If it cannot find the standard, it warns and lints without its rule-ID check. |
+  | `md-word/vendor/mermaid-guides/templates/` | `class.md`, `er.md`, `flowchart.md`, `sequence.md` and `state.md`. Engineers start each diagram from one of these. |
+  | `md-word/vendor/mermaid-guides/LICENSE` | MIT |
+  | `md-word/vendor/mermaid/mermaid.min.js` | not in git there. Run `npm ci` at that commit, then copy `node_modules/mermaid-12.3.0/dist/mermaid.min.js`. |
+  | `md-word/vendor/mermaid/THIRD-PARTY-NOTICES.txt` | made here; see the next point |
+
+  Mermaid 12.3.0 is the version mermaid-guides pins in `package.json`, and GitHub's version when this was written, so the drawing matches GitHub. GitHub may move to a newer Mermaid.
+- **A record of the copies.** `md-word/vendor/mermaid-guides/SOURCE.md` records the mermaid-guides commit, its date, the Mermaid version, and the date of the copy. The converter never reads it.
+- **Copies are kept byte for byte.** Add `md-word/vendor/** -text` to `.gitattributes`, so git at work does not change their line endings.
+- **This project keeps working if mermaid-guides goes away.** The converter only ever uses the copies here. It never looks for a mermaid-guides clone, even if one is on the PC, so every engineer gets exactly the tested versions. Updating is optional and done on the planning Mac. While mermaid-guides is maintained, do not edit the copies: report problems there, and copy again. If it is archived or removed, the copies here become the source: fix them here, and say so in `SOURCE.md`.
+- **Bringing in an update**, on the planning Mac, which has Node 24 for `npm ci`:
+  1. In mermaid-guides, list what changed since the recorded commit:
+
+     ```sh
+     git diff --stat COMMIT..origin/main -- tools/lint_mermaid.py \
+       'mermaid-standard-r*.md' templates/ package.json package-lock.json LICENSE
+     git log --oneline COMMIT..origin/main -- tools/lint_mermaid.py \
+       'mermaid-standard-r*.md' templates/ package.json package-lock.json LICENSE
+     ```
+
+  2. Look for "Breaking for existing diagrams: <rule IDs>" in the commit messages. Diff the old and new standard for added or changed MUST rules too, in case a message missed one.
+  3. Copy what changed. The standard's file name carries its version, so replace the old copy and delete it; do not update it under the old name. A Mermaid upgrade shows only in `package.json` or `package-lock.json`: run `npm ci`, copy the new `mermaid.min.js`, and make the notices again.
+  4. Lint every sample diagram, and any real documents the user names, with the new linter. Run all the tests, including the real-browser ones.
+  5. Update `SOURCE.md` and `../test-matrix.md`.
 - **What is in the bundle**, checked on 2026-12-13 for Mermaid 12.3.0. The file is 5.5 MB. Mermaid is MIT. It includes ELK, the layout engine the standard requires for flowcharts, so no separate ELK file is needed. Its dependencies and their licences, from the npm registry:
   - elkjs: EPL-2.0 or GPL-3.0-or-later
   - DOMPurify: MPL-2.0 or Apache-2.0
@@ -590,10 +618,9 @@ A version number means PowerShell can start Word. It does not prove that updatin
   - d3: ISC. d3-sankey: BSD-3-Clause.
   - MIT: cytoscape and its two layouts, dagre-d3-es, KaTeX, roughjs, marked, dayjs, khroma, stylis, @iconify/utils, @upsetjs/venn.js, @braintree/sanitize-url, es-toolkit, ts-dedent, @mermaid-js/parser, and langium and lodash-es through other packages
 
-  Only DOMPurify's notice survives in the minified file. So the copy needs a `THIRD-PARTY-NOTICES.txt` listing each package, its version and licence text. For ELK under EPL-2.0, the notice must also say where its source code can be found. The user approved this bundle, with these licences, on 2026-12-13.
+  Only a few notices survive in the minified file. mermaid-guides does not make the missing ones, because it does not ship the file; this project does, so it makes them. On the planning Mac, after `npm ci` in mermaid-guides, run an npm licence tool against that `package-lock.json`, over Mermaid 12.3.0's dependency tree only: the repository also installs Mermaid 11.16.1 and the Mermaid command-line tool. Write `THIRD-PARTY-NOTICES.txt` with each package, its version and licence text. For ELK under EPL-2.0, the notice must also say where its source code can be found. The user approved this bundle, with these licences, on 2026-12-13.
 - **Diagrams follow the mermaid-guides standard.** That means its templates, its light palette, and each diagram's settings in its own front matter. Every sample diagram in this repository, in the README, `example/` and `format-tests/`, must pass its linter with no MUST findings.
 - **The linter runs on the project's own Python.** That is Python 3.12.16, the same for every tool here; see `../python-runtime.md`. mermaid-guides commit `267e3cd` made `lint_mermaid.py` run on Python 3.9 or later, and its toolchain is tested on 3.12.16 and 3.13.5.
-- **Copies from mermaid-guides carry version numbers.** mermaid-guides is being changed to give each file this project copies a version, listed in a manifest there. Bringing in an update is then: compare the manifest with the versions recorded here, copy what is newer, and run the tests. Read the manifest's notes on new or changed MUST rules first, because they can make existing documents stop. Never edit the copies here; change mermaid-guides and copy again.
 - **PNG first.** Put each diagram in Word as a PNG. Storing an SVG as well, with the PNG as a fallback for older readers, may come later.
 - **Diagrams live in the Markdown.** VS Code at work shows Mermaid blocks in the Markdown preview, but not separate `.mmd` files. So the converter reads only fenced blocks, not `.mmd` files.
 
@@ -719,7 +746,7 @@ A version number means PowerShell can start Word. It does not prove that updatin
 
 A work PC can still differ, with its policies, its security software and a signed-in work profile. So the "Try first" list still applies there.
 
-**Fallbacks.** If Edge cannot be used, the portal page, which already runs in Edge, could draw diagrams with the same `mermaid.min.js` into the job's picture folder. The converter would then stop on any diagram with no picture there. The last resort is today's: the engineer draws the diagram with the mermaid-guides tools and adds a PNG picture.
+**Fallbacks.** If Edge cannot be used, the portal page, which already runs in Edge, could draw diagrams with the same `mermaid.min.js` into the job's picture folder. The converter would then stop on any diagram with no picture there. The last resort is today's: the engineer draws the diagram with a Mermaid tool, such as the mermaid-guides tools or the Mermaid Live Editor, and adds a PNG picture.
 
 **Smaller points**
 
@@ -729,7 +756,6 @@ A work PC can still differ, with its policies, its security software and a signe
 **Not decided**
 
 - Whether the converter runs the linter itself, or only the portal does. With the project's Python on every PC, the converter can run it, so command-line users are checked too.
-- The manifest's format and the copy step, once mermaid-guides has its version numbers.
 - Whether the linter's SHOULD findings appear as warnings or not at all.
 - Whether to keep the PNGs in a folder beside the Word file, for review.
 - Whether a template's own font is passed to Mermaid. Decide once a diagram has been compared with the template in Word.

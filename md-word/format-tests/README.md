@@ -64,6 +64,6 @@ The wording may differ, but the line and the meaning must match. No other proble
 | 94 | Begin without an end | There is no matching end. |
 | 98 | Landscape end without a begin | There is no matching begin. |
 | 102 | Landscape begin without an end | There is no matching end. |
-| 106 | Mermaid diagram | Diagrams are not drawn yet. Draw it with the mermaid-guides tools and add it as a picture. |
+| 106 | Mermaid diagram | Diagrams are not drawn yet. Draw it with a Mermaid tool and add it as a picture. |
 
 If a line is added to the file, update the numbers here.

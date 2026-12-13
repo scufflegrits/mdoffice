@@ -1295,8 +1295,8 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
         # Mermaid diagrams are planned, not built. Until then a diagram must not appear as its source code.
         $info = $lines[$start].Trim().Substring($mark.Length).Trim()
         if (($info -split '\s+')[0] -eq 'mermaid') {
-            Add-Problem ($start + 1) ('Mermaid diagrams are not drawn yet. Draw this one with the mermaid-guides tools, save it as a ' +
-                'PNG, and add it as a picture with its Figure: caption.')
+            Add-Problem ($start + 1) ('Mermaid diagrams are not drawn yet. Draw this one with a Mermaid tool, such as the mermaid-guides ' +
+                'tools or the Mermaid Live Editor, save it as a PNG, and add it as a picture with its Figure: caption.')
             # Its caption, and references to it, would only repeat the same problem.
             if ($i + 1 -lt $lines.Length -and -not $fileStarts.Contains($i + 1) -and $lines[$i + 1] -match '^\s*Figure:\s*(?<caption>\S.*)$') {
                 [void] $undrawnFigures.Add((ConvertTo-ReferenceName $Matches['caption']))
