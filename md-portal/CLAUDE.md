@@ -1,0 +1,125 @@
+# md-portal
+
+A small web page, running on the engineer's own PC, that converts a Markdown file into a Word document without the engineer touching PowerShell.
+
+## Read this first
+
+- **This is a proof of concept. Keep it small.** Build only what is under "Proof of concept". Everything else belongs in `md-portal-roadmap.md`.
+- **Do not build roadmap items** unless the user asks for one by name. If a new idea comes up, suggest a roadmap entry and carry on.
+- **The portal is a front end, not a converter.** It runs the existing md-word PowerShell script. Never copy or rewrite conversion logic in Python.
+- The md-word code in this repository is an older snapshot. Read the script you actually have for its real parameters and behavior.
+- **This repository is public and one-way.** Never push from the development copy to it, and never put real templates, documents, names or server paths in it.
+- The user's current instruction beats this file.
+
+**Decided** means the user stated or approved it. **Default** is a suggestion: use it unless the user says otherwise, and mention it when you build it.
+
+## Why it exists
+
+The converter saves time, but opening PowerShell and typing commands feels like extra work, especially to administrators and new engineers. The portal removes that hurdle: pick a template by its picture, pick a file, click Convert.
+
+## Proof of concept
+
+**Decided**
+
+1. Start the portal from a desktop shortcut or the command line. The page opens in the default browser.
+2. Choose a template by clicking an image of its cover page.
+3. Choose the Markdown file with a Browse button.
+4. Choose where to save with a Browse button. The default is the Markdown file's folder.
+5. Click Convert.
+6. See either the saved file, with **Open in Word** and **Open folder** buttons, or the problems to fix.
+
+Nothing is uploaded, zipped or downloaded. The Markdown file and its images stay where they are, and the result is saved straight to the chosen folder.
+
+The title, signers and revision history come from the frontmatter the engineer types in the Markdown file. The page does not edit them.
+
+### Done when
+
+- An engineer who has never used PowerShell can convert a document without help.
+- The result is identical to running the converter from the command line with the same inputs.
+- A document with images in nearby folders converts correctly.
+- A mistake in the Markdown shows the converter's message, including the file and line number.
+- An existing Word file is never replaced without asking.
+
+## How it works
+
+**Decided**
+
+- A Python web server runs on the engineer's PC. Python is already installed and approved there.
+- It runs the PowerShell converter in the background and shows the outcome.
+- Files never leave the PC.
+- Templates are a local folder for now.
+
+**Default**
+
+- Use only the Python standard library and plain HTML, CSS and JavaScript. There is then nothing else to install or get approved. No build step and no database.
+
+### Browse buttons
+
+Browsers do not tell a page the real location of a chosen or dropped file, so a normal web file picker cannot work here. Without the location, the converter cannot find the images. The Python side must open a native Windows file or folder window and return the path.
+
+`tkinter` can do this. It is unreliable outside a program's main thread, so open the window from a short separate Python process. Bring it to the front, because it can otherwise appear behind the browser.
+
+Do not add drag and drop. It has the same missing-location problem.
+
+### Templates
+
+**Default.** One folder per template:
+
+~~~text
+templates/
+  misc/
+    portal.json      display name, converter, and the names of the files below
+    template.docx
+    template.json    made by the md-word extractor
+    cover.png        picture of the cover page
+~~~
+
+- Adding a folder adds a template to the page. No code change is needed.
+- `portal.json` says which converter to use. Only `md-word` exists today, but PowerPoint is planned.
+- The template folder's location is a setting, because it is expected to move to a shared place later.
+- Skip a broken template folder with a clear message and keep the others working.
+- `cover.png` can be made by hand for now.
+
+### Running the converter
+
+- Check at startup that PowerShell 7 (`pwsh`) and the converter script can be found. If not, say what is missing on the page.
+- Pass arguments as a list, never as one command string. File names contain spaces and symbols.
+- Use the exit code to decide whether it worked. Show the converter's message, without PowerShell's formatting noise.
+- Run one conversion at a time, and show that it is working. Long documents take time.
+- If the output file exists, ask first, then pass `-Force`. If it is open in Word, say so and ask the engineer to close it.
+- Use `-Finish` if the converter has it. Otherwise, show the manual instructions: press Ctrl+A then F9 in Word, and save.
+
+### Starting and stopping
+
+**Default**
+
+- The shortcut starts the server and opens the page. If the portal is already running, it only opens the page.
+- A Quit button on the page stops the server.
+- Remember the last template and save folder in a small settings file in the user's profile, not in the program folder.
+
+### Safety
+
+The server can read and write files as the engineer, so other programs and web pages must not be able to use it.
+
+- Listen on `127.0.0.1` only, never on the network.
+- Create a random token at each start and require it on every request that does something.
+- Reject requests whose `Host` or `Origin` is not the portal's own address.
+- **Open in Word** and **Open folder** work only on the result of the latest conversion, not on any path sent by the page.
+- Do not write document content to logs.
+
+## Keep the future possible, without building it
+
+Keep three jobs in separate functions or files: choosing the input, running the converter, and saving the result. If the portal moves to a server, the first and last change, and the middle one stays.
+
+## Ask the user
+
+1. Where does the md-word converter live on the PC, relative to the portal?
+2. Which template should be the first tile?
+3. Who will be the first person to try it, other than the user?
+
+## Working on the code
+
+- Build the shortest path first: one template, one file, one Convert button. Then add saving choices and error display.
+- Test file names with spaces, a missing image, an output file that exists, and an output file open in Word.
+- Use made-up content in tests and samples.
+- Keep progress notes in a separate file. New versions of this file come from the public repository, and local edits would conflict.

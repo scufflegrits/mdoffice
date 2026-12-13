@@ -1,0 +1,1 @@
+Read CLAUDE.md in this folder and ../md-word/CLAUDE.md, then look at the md-word converter's current parameters. Show me a short plan for the proof of concept and ask me anything you need. Don't build anything yet, and leave everything in md-portal-roadmap.md alone.

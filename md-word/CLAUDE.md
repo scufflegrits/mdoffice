@@ -268,6 +268,19 @@ Example:
 
 In Word, give each procedure its own `w:num` that points to the template's list definition and includes a start override. Otherwise numbering runs on from the previous procedure.
 
+**Images**
+
+The user's rule: if an image shows up in the VS Code preview of the Markdown file, the converter should find it.
+
+- Accept relative paths, including `../`, and absolute paths on local drives, mapped drives and file shares.
+- Resolve relative paths from the folder of the Markdown file that contains the image, not from the current directory.
+- Handle spaces in paths, written as `%20` or inside `<...>`.
+- If an image cannot be read, stop and name both the image and the Markdown line. Never leave a gap in the document.
+- Images at web addresses, including SharePoint, are for later. Stop with a clear message for now. See `../md-portal/md-portal-roadmap.md`.
+- **Default:** support PNG, JPG and GIF. The older snapshot accepted only PNG files at relative paths.
+
+Check how file share paths must be written to show up in the VS Code preview. Markdown treats a backslash as an escape, so `\\server\share` may need to be written with forward slashes. Document the form that works in the README.
+
 **Notes, cautions and warnings** each map to a template style. If the template has no matching style, tell the user and let them choose a substitute for the JSON. Never invent formatting in the script.
 
 **Default**
@@ -412,6 +425,7 @@ Check whether the development copy still has these. Each one produced a wrong do
 - Import of existing Word documents. This may need to move up if the first real document is an existing long one, because otherwise someone has to convert it to Markdown by hand.
 - Affected sections suggested from git history
 - PDF export during the finishing step
+- Images at web addresses, including SharePoint
 
 ### Extractor design for later
 
