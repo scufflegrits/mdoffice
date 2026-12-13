@@ -176,7 +176,7 @@ The footer shows a total that counts only its own part:
 In a single file, a heading starts each appendix:
 
 ~~~markdown
-# Appendix: Port List {#port-list}
+# Appendix: Port List <!-- name: port-list -->
 ~~~
 
 In a split document, appendices have their own list in the frontmatter. See "Split documents".
@@ -185,18 +185,18 @@ In a split document, appendices have their own list in the frontmatter. See "Spl
 
 ### 5. Captions, names and cross-references
 
-**Decided.** Captions go directly below the table or image. A name in braces makes the item available for cross-references.
+**Decided.** Captions go directly below the table or image. A name in a comment at the end of the line makes the item available for cross-references.
 
 ~~~markdown
 | Port | Purpose |
 | --- | --- |
 | 443 | Web access |
-Table: Required ports {#required-ports}
+Table: Required ports <!-- name: required-ports -->
 
 ![Configuration screen](images/config.png)
-Figure: Configuration screen {#config-screen}
+Figure: Configuration screen <!-- name: config-screen -->
 
-## Install the server {#install-server}
+## Install the server <!-- name: install-server -->
 
 Open the ports listed in [@required-ports] before starting [@install-server].
 ~~~
@@ -213,7 +213,9 @@ The last line becomes "Open the ports listed in Table 12 before starting Section
 - References are live Word fields, so they follow later renumbering.
 - An unknown or duplicate name stops the conversion.
 - Names are optional. `Table:` and `Figure:` lines without one work as before.
-- The `{#name}` text never appears in the document.
+- The name is a comment so that it stays hidden in the VS Code preview. The user rejected the more common `{#name}` form because it shows there as text. Any new syntax must also leave the preview clean.
+- The name never appears in the Word document.
+- A comment that looks like a name but cannot be read, such as `<!-- nmae: ports -->`, stops the conversion.
 
 **Default:** a heading inside an appendix reads "Section A.1".
 
