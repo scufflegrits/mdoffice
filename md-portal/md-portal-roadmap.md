@@ -14,6 +14,7 @@ An idea is ready to move when the proof of concept works, someone other than the
 | Web and SharePoint images | Documents can use images stored online | Sign-in needs to be worked out |
 | Starter document for each template | New engineers do not begin with a blank page | Needs a settled set of frontmatter fields |
 | Draft checkbox | Easy review copies | Not part of the proof of concept. The converter in this repository has `-Draft`; check that the development copy does too. |
+| Mermaid diagrams | Diagrams written in Markdown appear in Word as numbered figures | Planned in md-word first. See "Mermaid diagrams" in `../md-word/CLAUDE.md`. The portal only shows the problems the check reports. |
 | PowerPoint | Slides from Markdown | Needs its own converter |
 | Run on a server | Nothing to install on each PC | Needs a host, and changes how files get in and out |
 

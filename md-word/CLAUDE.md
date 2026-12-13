@@ -572,6 +572,66 @@ A version number means PowerShell can start Word. It does not prove that updatin
 - How the posted template marks its fill-in values. See "Ask the user".
 - Whether the extractor or the portal makes the cover picture. Making one needs Word, for example by saving the first page as a PDF through COM and turning it into a picture.
 
+### 13. Mermaid diagrams
+
+**Planned. Build only when the user asks.** Engineers write diagrams as Mermaid blocks in the Markdown. The converter draws each one as a picture and puts it in the Word file as a numbered figure. Ideas come from the user's `mermaid-guides` repository (`scufflegrits/mermaid-guides` on GitHub), which has a diagram standard, templates, a linter and render tools.
+
+**Decided**
+
+- **Nothing new to install.** Do not assume Node or npm can be installed on every PC that needs this. Use only what is already there: PowerShell 7 and Microsoft Edge, which comes with Windows 11. So do not use `mmdc`, the Mermaid command-line tool. It needs Node and Puppeteer, and Puppeteer downloads its own browser.
+- **Mermaid comes with this project.** Copy `mermaid.min.js` from mermaid-guides into md-word, with its MIT licence and a note of its version. Use the version mermaid-guides pins, 12.3.0 when this was written. That is GitHub's version, so the drawing matches what engineers see on GitHub. It comes from `node_modules/mermaid-12.3.0/dist/` after `npm ci` in mermaid-guides. That needs Node on the machine doing the copying, not on engineers' PCs. It was not copied when this plan was written, because the mermaid-guides clone on the planning Mac had not run `npm ci`.
+- **Diagrams follow the mermaid-guides standard.** That means its templates, a light palette, and each diagram's settings in its own front matter. Its linter, `tools/lint_mermaid.py`, may run as part of the check. It needs only Python's standard library, which md-portal already requires.
+- **PNG first.** Put each diagram in Word as a PNG. Storing an SVG as well, with the PNG as a fallback for older readers, may come later.
+
+**Default**
+
+- **How it reads in Markdown.** A fenced block with the info string `mermaid`, followed by a `Figure:` caption line, exactly like a picture. The caption gives it a figure number, a place in the List of Figures, and a name for `[@name]`. Alt text comes from Mermaid's own `accDescr` line, otherwise from the caption.
+
+  ````markdown
+  ```mermaid
+  ---
+  config:
+    theme: base
+  ---
+  flowchart LR
+    accDescr: The request moves from intake to review
+    A[Intake] --> B[Review]
+  ```
+  Figure: Request handoff
+  ````
+
+- **How it draws.**
+  1. The converter collects every Mermaid block, with its file and line, across all parts of a split document.
+  2. It writes one temporary HTML page holding all of them and the local `mermaid.min.js`. The page loads it as a plain script, not a module, because Edge blocks modules loaded from local files.
+  3. It opens that page once in Edge with no window, using `--headless`.
+  4. On the page, Mermaid checks each block. It draws each one as SVG with plain SVG text labels (`htmlLabels: false`), because HTML labels come out blank once the SVG is turned into a picture.
+  5. The page turns each SVG into a PNG on a white background, at twice the size for sharp printing.
+  6. PowerShell reads the PNGs and any errors back. The safer way is Edge's DevTools connection, which PowerShell 7 can open with `System.Net.WebSockets.ClientWebSocket` and nothing else installed. The simpler way is `--dump-dom`, which may report the page before Mermaid finishes. Try both, and keep the one that is reliable.
+  7. From then on, each PNG follows the same path as a picture from a file: the same size limits, the landscape width inside a landscape part, and each identical picture stored once.
+- **Errors.** Each one gives the Markdown file and line:
+  - Mermaid cannot read the diagram. Show Mermaid's message and the line inside the block, counted as a Markdown line.
+  - A diagram has no `Figure:` caption, if captions are required for pictures.
+  - The linter finds a MUST rule broken.
+  - Edge cannot be found or will not start. Say where it was looked for. This is a setup problem, so the check stops at once.
+  - `-Check` draws the diagrams too, because only drawing proves they work. A document with no Mermaid blocks never starts Edge.
+- **Speed.** All the diagrams in a document are drawn in one Edge launch, expected to take 1 to 3 seconds. Saving each PNG under a hash of its source, so unchanged diagrams are not drawn again, is optional.
+- **Fonts.** Mermaid's default font will not match the template. A font name can be passed to Mermaid from the template's JSON. Decide this once a diagram has been compared with the template in Word.
+- **Fallback.** An engineer can still draw a diagram with the mermaid-guides tools and add it as an ordinary PNG picture. That works today.
+
+**Until it is built:** a Mermaid block becomes an ordinary code block that shows the diagram's source, with no error. Consider making the converter stop on it instead, so nobody misses a diagram that was never drawn.
+
+**Try first, before building the rest.** These could rule out the approach:
+
+- Company policy may block Edge running with no window. Test it on a work PC.
+- Edge must not report the page before Mermaid has finished drawing.
+- With plain SVG text labels, long labels wrap differently. Draw the mermaid-guides templates this way and look at them.
+- On the planning Mac, Brave or Chrome can stand in for Edge, because all three are Chromium. Then try it in Edge on Windows.
+
+**Not decided**
+
+- Whether the linter's SHOULD findings appear as warnings or not at all.
+- Whether to keep the PNGs in a folder beside the Word file, so they can be reviewed.
+
 ## Errors
 
 **Decided**
@@ -603,6 +663,7 @@ install-server.md, line 42: No table, figure or heading is named 'required-port'
 | `~~~` fences, double backticks and code indented by four spaces | Convert |
 | Symbols written as `&copy;` or `\*` | Show the symbol |
 | Headings 4 to 6 | Convert as far as the template goes, then stop |
+| ```` ```mermaid ```` blocks | Planned: draw as a numbered figure. See "Mermaid diagrams". |
 | Horizontal lines, such as `---` | Stop for now. See "Ask the user". |
 | Footnotes, such as `[^1]` | Stop for now. See "Ask the user". |
 | Underlined headings, images inside a sentence, HTML tags | Stop |
@@ -689,6 +750,7 @@ Start by comparing the development copy with this file. Show the user a short li
 8. Draft watermark
 9. `-Finish`
 10. Templates as posted. **Not ready to build:** it needs more planning conversations first. It comes after items 1 to 4, because it has to find everything they fill in. Until it is built, test with hand-prepared templates.
+11. Mermaid diagrams. **Planned:** build only when the user asks. Start with the "Try first" list in "Mermaid diagrams", because it can rule the approach out.
 
 Build the check mode early, after item 1, and add each new feature's checks to it.
 

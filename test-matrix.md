@@ -54,6 +54,7 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | Pictures: relative paths, spaces, angle brackets, defined elsewhere | Pass | Pass |  |  |  |
 | Pictures: very tall, very wide, tiny | Pass | Pass |  |  | Scaled to the limits in the JSON |
 | Same picture stored once | Pass | Cannot |  |  |  |
+| Mermaid diagrams drawn as figures | Not built | Not built |  |  | Planned. See "Mermaid diagrams" in `md-word/CLAUDE.md`. Today a Mermaid block shows its source as code. |
 | Pictures: JPG, GIF, absolute or file share paths | Not built | Not built |  |  | PNG at relative paths only |
 | Captions, List of Tables, List of Figures | Pass | Partly |  |  | Pages leaves the two lists without page numbers |
 | Table of contents | Pass | Pass |  |  | Pages builds its own, and its entries link to their pages in the PDF. Word builds it with F9. |
