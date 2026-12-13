@@ -594,12 +594,20 @@ install-server.md, line 42: No table, figure or heading is named 'required-port'
 
 Check whether the development copy still has these. Each one produced a wrong document with no error, or could:
 
-- Links and `~~strikethrough~~` appeared as literal text.
+- Links, including links defined at the end of the file, appeared as literal text. The definitions also appeared as a stray last paragraph.
+- `~~strikethrough~~` appeared as literal text.
 - `---` appeared as literal text. Frontmatter handling must not hide a stray `---` later in the file. The converter in this repository now stops on it.
 - Nested bullets were flattened to one level. Fixed in this repository.
 - An indented continuation line under a bullet became a separate paragraph. Fixed in this repository.
 - `- [ ]` was treated as an ordinary bullet, with the brackets in its text. Fixed in this repository.
-- Escapes such as `\*` and italics written as `_text_` were not recognized.
+- Escapes such as `\*` were not recognized. The backslashes stayed, and the escaped asterisks still made italics.
+- Bold and italics written with underscores, `__bold__` and `_italic_`, appeared as literal text.
+- Entities such as `&amp;`, `&copy;` and `&deg;` appeared as typed instead of as the symbol.
+- A line break made with `\` or two spaces at the end of a line was lost, and the backslash appeared.
+- Code written with double backticks, such as ``` ``a ` b`` ```, came out wrong, with backticks left over.
+- Lone asterisks were read as italics: in `2 * 3 * 4` the asterisks disappeared and the 3 became italic. In standard Markdown an asterisk with a space on both sides is plain text.
+
+These were found by opening the output of `format-tests/all-formatting.md` and `example/example.md` in Pages on a Mac, which draws the page much as Word does. Opening the output is worth doing after every change: the tests check the XML, and none of these produced an error.
 
 ## Out of scope
 
