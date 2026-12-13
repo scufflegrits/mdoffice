@@ -30,7 +30,6 @@ class PortalTest(unittest.TestCase):
         self.folder.mkdir()
         shutil.copytree(MD_WORD / 'assets', self.folder / 'assets')
         shutil.copy(MD_WORD / 'sample.md', self.folder / 'my sample (1).md')
-        shutil.copy(MD_WORD / 'sample.metadata.json', self.folder / 'my sample (1).metadata.json')
         self.markdown = self.folder / 'my sample (1).md'
         self.word = self.folder / 'my sample (1).docx'
 
@@ -94,15 +93,29 @@ class PortalTest(unittest.TestCase):
         self.assertTrue(zipfile.is_zipfile(self.word))
 
     def test_reports_the_line_of_a_problem(self):
-        self.markdown.write_text('# Title\n\nText.\n\n1. A numbered step\n', encoding='utf-8')
+        details = '---\ntitle: A\nrelease: 1\nmarking: B\n---\n'
+        self.markdown.write_text(details + '# Title\n\nText.\n\n1. A numbered step\n', encoding='utf-8')
         result = self.call('checkMarkdown', **self.choose())['result']
         self.assertFalse(result['ok'])
-        self.assertEqual([(p['file'], p['line']) for p in result['problems']], [(self.markdown.name, 5)])
+        self.assertEqual([(p['file'], p['line']) for p in result['problems']], [(self.markdown.name, 10)])
         self.assertNotIn('\x1b', result['problems'][0]['message'])
 
     def test_explains_a_failure_that_has_no_line(self):
-        (self.folder / 'my sample (1).metadata.json').unlink()
-        self.assertIn('metadata.json', self.call('checkMarkdown', **self.choose())['error'])
+        # An unclosed frontmatter block is reported on line 1, so remove the line number to test this.
+        self.markdown.write_text('# Title\n\nNo frontmatter and no metadata file.\n', encoding='utf-8')
+        self.assertIn('no frontmatter', self.call('checkMarkdown', **self.choose())['error'])
+
+    def test_reports_a_frontmatter_problem_on_its_line(self):
+        self.markdown.write_text(self.markdown.read_text(encoding='utf-8').replace('marking:', 'author: Someone\nmarking:'), encoding='utf-8')
+        result = self.call('checkMarkdown', **self.choose())['result']
+        self.assertEqual([p['line'] for p in result['problems']], [4])
+        self.assertIn("unknown field 'author'", result['problems'][0]['message'])
+
+    def test_setup_says_when_the_yaml_module_is_missing(self):
+        original = portal_server.run_powershell
+        portal_server.run_powershell = lambda *a, **k: {'ok': True, 'parameters': [], 'modules': []}
+        self.addCleanup(setattr, portal_server, 'run_powershell', original)
+        self.assertIn('Install-Module -Name powershell-yaml', self.call('checkSetup')['error'])
 
     def test_reads_the_list_from_a_converter_with_a_check_mode(self):
         script = self.folder / 'newer converter.ps1'

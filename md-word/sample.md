@@ -1,3 +1,9 @@
+---
+title: Service Request Intake
+release: 1.0
+marking: Internal Use Only
+---
+
 # Request intake
 
 The operations desk logs incoming service requests, checks that each request contains enough information for review, and assigns accepted requests to a named owner.

@@ -42,15 +42,25 @@ pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ./sample.md -Templa
 
 Use a different output name for each conversion, or use `-Force` to replace an existing output. Omit `-Output` to write a `.docx` with the Markdown file’s base name. The `examples/` folder contains three finished examples.
 
-For your own Markdown, provide a matching metadata file such as `procedure.metadata.json` alongside `procedure.md`. Use `-Metadata` to select a different file. Store the release as a string so Word displays the supplied form, such as `1.0`.
+## Document details
 
-~~~json
-{
-  "title": "Service Request Intake",
-  "release": "1.0",
-  "marking": "Internal Use Only"
-}
+Put the document's title, release and marking at the top of the Markdown file, between two `---` lines. This is called frontmatter:
+
+~~~markdown
+---
+title: Service Request Intake
+release: 1.0
+marking: Internal Use Only
+---
+
+# Request intake
 ~~~
+
+- Values are kept exactly as typed, so `release: 1.0` shows as 1.0. Quotes are optional.
+- The conversion stops, with the line number, if a field is missing, empty, unknown, repeated or on more than one line, or if the closing `---` is missing.
+- Reading frontmatter needs the `powershell-yaml` module. See "Requirements".
+
+Documents without frontmatter can still use a separate metadata file, such as `procedure.metadata.json` beside `procedure.md`, or one chosen with `-Metadata`. A document with both stops, because the two could disagree. The ZIP bundles above are older and support only the separate file.
 
 ## Write Markdown for the pilot
 
@@ -76,7 +86,7 @@ This creates `templates/Operations-Report.config.json` beside the template. The 
 | JSON field | What the setup script captures or supplies | How the converter uses it |
 | --- | --- | --- |
 | `template` | Path to the source `.docx` | Copies the template to carry over the cover, headers, footers, layout, and theme |
-| `metadataTags` | Verified text-control tags in the body, headers, and footers | Inserts the document title, release, and marking from the Markdown file’s companion metadata JSON |
+| `metadataTags` | Verified text-control tags in the body, headers, and footers | Inserts the document title, release, and marking from the Markdown file’s frontmatter |
 | `bookmarks` | Verified bookmarks in dedicated paragraphs for the three lists and body | Replaces those paragraphs with the Table of Contents, List of Tables, List of Figures, and converted Markdown |
 | `styles` | Style IDs for headings, body, bullets, tables, captions, images, and index entries | Applies the template’s formatting to generated Word content |
 | `pageWidthInches` | Width of the page containing `BodyStart`, minus its left and right margins | Sizes the generated tables |
@@ -103,7 +113,7 @@ Save that file as `report-overrides.json` and pass `-Overrides ./report-override
 
 ### Use the generated config
 
-`Convert-MarkdownToWord.ps1` reads the generated JSON through `-TemplateConfig`. It also reads the individual document’s title, release, and marking from `sample.metadata.json` or the file supplied through `-Metadata`.
+`Convert-MarkdownToWord.ps1` reads the generated JSON through `-TemplateConfig`. It reads the individual document’s title, release, and marking from the frontmatter, as described in "Document details".
 
 ~~~powershell
 pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ./sample.md -TemplateConfig ./templates/Operations-Report.config.json -Output ./generated-report.docx

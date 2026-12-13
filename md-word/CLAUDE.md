@@ -110,6 +110,8 @@ The single-value fields are examples. Take the real set from the current templat
 - Frontmatter replaces the older companion `.metadata.json` file. Keep reading that file when a document has no frontmatter, so existing documents still convert. Stop if both are present.
 - Treat `revision` and `document_number` as text. An unquoted `1.0` must not become `1`.
 
+**Built in this repository, for comparison.** The converter here reads frontmatter with these rules: values are taken exactly as typed through the YamlDotNet library inside `powershell-yaml`, so `release: 1.0` needs no quotes; the frontmatter lines are blanked, not removed, so every later line number stays the same; and missing, empty, unknown, repeated or multi-line fields stop the conversion with the line number. See `Read-Frontmatter` in `Convert-MarkdownToWord.ps1` and `tests/Frontmatter.Tests.ps1`. The user wants it compared with the development copy's approach, and the better ideas kept from each.
+
 PowerShell has no built-in YAML reader. The user confirmed that extra modules can be installed, so use one, such as `powershell-yaml`, instead of writing a reader. If the module is missing, stop and print the install command. Names such as `"@install-the-server"` must be quoted, because `@` cannot start a plain YAML value.
 
 ### 2. Document structure and page numbers

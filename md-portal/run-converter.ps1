@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 
-$result = [ordered] @{ ok = $true; exitCode = 0; message = ''; output = ''; parameters = @() }
+$result = [ordered] @{ ok = $true; exitCode = 0; message = ''; output = ''; parameters = @(); modules = @() }
 try {
     $json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Request))
     $job = $json | ConvertFrom-Json -AsHashtable
@@ -23,6 +23,7 @@ try {
         $result.ok = $result.exitCode -eq 0
     } else {
         $result.parameters = @((Get-Command -Name $job.script).Parameters.Keys)
+        $result.modules = @(Get-Module -ListAvailable -Name powershell-yaml | Select-Object -ExpandProperty Name -Unique)
     }
 } catch {
     $result.ok = $false

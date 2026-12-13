@@ -307,6 +307,59 @@ function Get-TocInstruction($Config, $StyleNames) {
     'TOC \t "{0}" \h \z' -f ($styleLevels -join $separator)
 }
 
+# Reads the YAML frontmatter at the top of the file, if there is one. Returns the values as text,
+# exactly as typed, so a release such as 1.0 is never read as a number, and the index of the closing line.
+function Read-Frontmatter([string[]] $Lines, [string[]] $Fields) {
+    if ($Lines.Length -eq 0 -or $Lines[0].TrimEnd() -cne '---') { return $null }
+    $end = -1
+    for ($n = 1; $n -lt $Lines.Length; $n++) {
+        if ($Lines[$n].TrimEnd() -ceq '---') { $end = $n; break }
+    }
+    if ($end -lt 0) { throw 'Frontmatter on line 1 has no closing --- line. Add one after the last field.' }
+    try {
+        Import-Module powershell-yaml -ErrorAction Stop
+    } catch {
+        throw 'Reading frontmatter needs the powershell-yaml module. Install it in PowerShell 7 with: Install-Module -Name powershell-yaml -Scope CurrentUser'
+    }
+    $yaml = [YamlDotNet.RepresentationModel.YamlStream]::new()
+    try {
+        $yaml.Load([IO.StringReader]::new(($Lines[1..($end - 1)] -join "`n")))
+    } catch {
+        $problem = $_.Exception
+        while ($problem.InnerException) { $problem = $problem.InnerException }
+        $line = 2
+        if ($problem.PSObject.Properties['Start'] -and $problem.Start) { $line = [int] $problem.Start.Line + 1 }
+        $reason = $problem.Message -replace '^\(Line: [^)]*\): ', ''
+        throw "Frontmatter on line ${line} is not valid YAML: $reason"
+    }
+    $values = [ordered] @{}
+    if ($end -eq 1 -or $yaml.Documents.Count -eq 0) { return @{ Values = $values; End = $end } }
+    $root = $yaml.Documents[0].RootNode
+    if ($root -isnot [YamlDotNet.RepresentationModel.YamlMappingNode]) {
+        throw "Frontmatter on line 2 must be a list of fields, such as 'title: Server Installation'."
+    }
+    foreach ($entry in $root.Children.GetEnumerator()) {
+        $line = [int] $entry.Key.Start.Line + 1
+        $name = [string] $entry.Key
+        if ($Fields -cnotcontains $name) {
+            throw "Frontmatter on line ${line} has an unknown field '$name'. The fields are $($Fields -join ', ')."
+        }
+        $value = $entry.Value
+        $text = ''
+        if ($value -is [YamlDotNet.RepresentationModel.YamlScalarNode]) {
+            $text = [string] $value.Value
+            # Plain ~ and null mean "no value" in YAML.
+            if ($value.Style -eq 'Plain' -and $text -in '~', 'null', 'Null', 'NULL') { $text = '' }
+        }
+        if ($value -isnot [YamlDotNet.RepresentationModel.YamlScalarNode] -or
+            [string]::IsNullOrWhiteSpace($text) -or $text -match '[\r\n]') {
+            throw "Frontmatter on line ${line}: '$name' must be a single line of text."
+        }
+        $values[$name] = $text
+    }
+    @{ Values = $values; End = $end }
+}
+
 $mdPath = (Resolve-Path -LiteralPath $Markdown).ProviderPath
 $configPath = (Resolve-Path -LiteralPath $TemplateConfig).ProviderPath
 $configDir = [IO.Path]::GetDirectoryName($configPath)
@@ -315,10 +368,29 @@ $templateInput = $config.template
 if (-not [IO.Path]::IsPathRooted($templateInput)) { $templateInput = Join-Path $configDir $templateInput }
 $template = (Resolve-Path -LiteralPath $templateInput).ProviderPath
 $mdDir = [IO.Path]::GetDirectoryName($mdPath)
-if (-not $Metadata) { $Metadata = [IO.Path]::ChangeExtension($mdPath, '.metadata.json') }
 if (-not $Output) { $Output = [IO.Path]::ChangeExtension($mdPath, '.docx') }
-$metadataPath = (Resolve-Path -LiteralPath $Metadata).ProviderPath
-$values = Get-Content -Raw -LiteralPath $metadataPath | ConvertFrom-Json
+$lines = [IO.File]::ReadAllLines($mdPath, $utf8)
+$metadataFields = 'title', 'release', 'marking'
+$frontmatter = Read-Frontmatter $lines $metadataFields
+$metadataPath = $null
+if ($frontmatter) {
+    # Two sources could disagree, so a document must use only one.
+    $companion = $Metadata
+    if (-not $companion) { $companion = [IO.Path]::ChangeExtension($mdPath, '.metadata.json') }
+    if ($Metadata -or (Test-Path -LiteralPath $companion)) {
+        throw "The document has frontmatter and also a metadata file: $companion. Use one or the other. Delete the metadata file to use the frontmatter."
+    }
+    $values = [pscustomobject] $frontmatter.Values
+    # The frontmatter is not part of the document. Blank lines keep every later line number the same.
+    for ($n = 0; $n -le $frontmatter.End; $n++) { $lines[$n] = '' }
+} else {
+    if (-not $Metadata) { $Metadata = [IO.Path]::ChangeExtension($mdPath, '.metadata.json') }
+    if (-not (Test-Path -LiteralPath $Metadata)) {
+        throw "The document has no frontmatter, and no metadata file was found at $Metadata. Add frontmatter with $($metadataFields -join ', ') at the top of the Markdown file."
+    }
+    $metadataPath = (Resolve-Path -LiteralPath $Metadata).ProviderPath
+    $values = Get-Content -Raw -LiteralPath $metadataPath | ConvertFrom-Json
+}
 $destination = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
 foreach ($inputPath in @($mdPath, $configPath, $metadataPath, $template)) {
     if ($destination -ieq $inputPath) { throw 'The output path must differ from every input path.' }
@@ -327,9 +399,10 @@ if ([IO.Path]::GetExtension($destination) -ine '.docx') { throw 'Specify a .docx
 if ((Test-Path -LiteralPath $destination) -and -not $Force) {
     throw "Output exists. Specify -Force to replace it: $destination"
 }
-foreach ($key in 'title', 'release', 'marking') {
+foreach ($key in $metadataFields) {
     if ($values.PSObject.Properties.Name -notcontains $key -or $values.$key -isnot [string] -or
         [string]::IsNullOrWhiteSpace($values.$key) -or $values.$key -match '[\r\n]') {
+        if ($frontmatter) { throw "The frontmatter has no '$key'. Add a line such as '${key}: ...' between the --- lines." }
         throw "Metadata '$key' must contain a single line of text."
     }
 }
@@ -345,7 +418,6 @@ foreach ($kind in 'table', 'figure') {
 }
 if ($config.captions.table.label -ieq $config.captions.figure.label) { throw 'Table and figure labels must differ.' }
 
-$lines = [IO.File]::ReadAllLines($mdPath, $utf8)
 $headingPattern = '^(#{1,3})[ \t]+(.+)$'
 $imagePattern = '^!\[(?<alt>[^\]]*)\]\((?:<(?<source>[^>]+)>|(?<source>[^)\s]+))(?:[ \t]+(?:"[^"]*"|''[^'']*''))?\)$'
 $imageStartPattern = '(?<!\\)!\[[^\]]*\]\('

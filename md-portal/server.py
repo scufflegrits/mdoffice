@@ -275,6 +275,9 @@ class Portal:
         found = run_powershell(self.converter)
         if not found['ok']:
             raise Problem('The converter could not be read. ' + found['message'])
+        if 'powershell-yaml' not in found.get('modules', []):
+            raise Problem('The powershell-yaml module is not installed. In PowerShell 7, run: '
+                          'Install-Module -Name powershell-yaml -Scope CurrentUser')
         self.parameters = found['parameters']
         return {'ok': True}
 
