@@ -6,7 +6,9 @@ param(
     [Parameter(Mandatory)] [string] $TemplateConfig,
     [string] $Metadata,
     [string] $Output,
-    [switch] $Force
+    [switch] $Force,
+    # Reports every problem as JSON and creates nothing. Exit code 0: no problems, 2: problems, 1: the check failed.
+    [switch] $Check
 )
 
 Set-StrictMode -Version Latest
@@ -314,6 +316,13 @@ function Get-TocInstruction($Config, $StyleNames) {
     'TOC \t "{0}" \h \z' -f ($styleLevels -join $separator)
 }
 
+# Problems in the document are collected, not thrown, so they can all be reported at once.
+# Problems with the setup, such as a broken template, still stop at once.
+$problems = [Collections.Generic.List[object]]::new()
+function Add-Problem([object] $Line, [string] $Message, [string] $File = $script:mdName) {
+    $script:problems.Add([pscustomobject] [ordered] @{ file = $File; line = $Line; message = $Message })
+}
+
 # Reads the YAML frontmatter at the top of the file, if there is one. Returns the values as text,
 # exactly as typed, so a release such as 1.0 is never read as a number, and the index of the closing line.
 function Read-Frontmatter([string[]] $Lines, [string[]] $Fields) {
@@ -322,7 +331,12 @@ function Read-Frontmatter([string[]] $Lines, [string[]] $Fields) {
     for ($n = 1; $n -lt $Lines.Length; $n++) {
         if ($Lines[$n].TrimEnd() -ceq '---') { $end = $n; break }
     }
-    if ($end -lt 0) { throw 'Frontmatter on line 1 has no closing --- line. Add one after the last field.' }
+    $values = [ordered] @{}
+    if ($end -lt 0) {
+        # Without the closing line, nothing after it can be checked sensibly.
+        Add-Problem 1 'The frontmatter has no closing --- line. Add one after the last field.'
+        return @{ Values = $values; End = $Lines.Length - 1 }
+    }
     try {
         Import-Module powershell-yaml -ErrorAction Stop
     } catch {
@@ -337,37 +351,48 @@ function Read-Frontmatter([string[]] $Lines, [string[]] $Fields) {
         $line = 2
         if ($problem.PSObject.Properties['Start'] -and $problem.Start) { $line = [int] $problem.Start.Line + 1 }
         $reason = $problem.Message -replace '^\(Line: [^)]*\): ', ''
-        throw "Frontmatter on line ${line} is not valid YAML: $reason"
+        Add-Problem $line "The frontmatter is not valid YAML: $reason"
+        return @{ Values = $values; End = $end }
     }
-    $values = [ordered] @{}
-    if ($end -eq 1 -or $yaml.Documents.Count -eq 0) { return @{ Values = $values; End = $end } }
-    $root = $yaml.Documents[0].RootNode
-    if ($root -isnot [YamlDotNet.RepresentationModel.YamlMappingNode]) {
-        throw "Frontmatter on line 2 must be a list of fields, such as 'title: Server Installation'."
+    if ($end -gt 1 -and $yaml.Documents.Count -gt 0) {
+        $root = $yaml.Documents[0].RootNode
+        if ($root -isnot [YamlDotNet.RepresentationModel.YamlMappingNode]) {
+            Add-Problem 2 "The frontmatter must be a list of fields, such as 'title: Server Installation'."
+            return @{ Values = $values; End = $end }
+        }
+        foreach ($entry in $root.Children.GetEnumerator()) {
+            $line = [int] $entry.Key.Start.Line + 1
+            $name = [string] $entry.Key
+            if ($Fields -cnotcontains $name) {
+                Add-Problem $line "Unknown field '$name'. The fields are $($Fields -join ', ')."
+                continue
+            }
+            $value = $entry.Value
+            $text = ''
+            if ($value -is [YamlDotNet.RepresentationModel.YamlScalarNode]) {
+                $text = [string] $value.Value
+                # Plain ~ and null mean "no value" in YAML.
+                if ($value.Style -eq 'Plain' -and $text -in '~', 'null', 'Null', 'NULL') { $text = '' }
+            }
+            if ($value -isnot [YamlDotNet.RepresentationModel.YamlScalarNode] -or
+                [string]::IsNullOrWhiteSpace($text) -or $text -match '[\r\n]') {
+                Add-Problem $line "'$name' must be a single line of text."
+                $values[$name] = $null
+                continue
+            }
+            $values[$name] = $text
+        }
     }
-    foreach ($entry in $root.Children.GetEnumerator()) {
-        $line = [int] $entry.Key.Start.Line + 1
-        $name = [string] $entry.Key
-        if ($Fields -cnotcontains $name) {
-            throw "Frontmatter on line ${line} has an unknown field '$name'. The fields are $($Fields -join ', ')."
+    foreach ($field in $Fields) {
+        if (-not $values.Contains($field)) {
+            Add-Problem 1 "The frontmatter has no '$field'. Add a line such as '${field}: ...' between the --- lines."
         }
-        $value = $entry.Value
-        $text = ''
-        if ($value -is [YamlDotNet.RepresentationModel.YamlScalarNode]) {
-            $text = [string] $value.Value
-            # Plain ~ and null mean "no value" in YAML.
-            if ($value.Style -eq 'Plain' -and $text -in '~', 'null', 'Null', 'NULL') { $text = '' }
-        }
-        if ($value -isnot [YamlDotNet.RepresentationModel.YamlScalarNode] -or
-            [string]::IsNullOrWhiteSpace($text) -or $text -match '[\r\n]') {
-            throw "Frontmatter on line ${line}: '$name' must be a single line of text."
-        }
-        $values[$name] = $text
     }
     @{ Values = $values; End = $end }
 }
 
 $mdPath = (Resolve-Path -LiteralPath $Markdown).ProviderPath
+$mdName = [IO.Path]::GetFileName($mdPath)
 $configPath = (Resolve-Path -LiteralPath $TemplateConfig).ProviderPath
 $configDir = [IO.Path]::GetDirectoryName($configPath)
 $config = Get-Content -Raw -LiteralPath $configPath | ConvertFrom-Json
@@ -380,12 +405,13 @@ $lines = [IO.File]::ReadAllLines($mdPath, $utf8)
 $metadataFields = 'title', 'release', 'marking'
 $frontmatter = Read-Frontmatter $lines $metadataFields
 $metadataPath = $null
+$values = $null
 if ($frontmatter) {
     # Two sources could disagree, so a document must use only one.
     $companion = $Metadata
     if (-not $companion) { $companion = [IO.Path]::ChangeExtension($mdPath, '.metadata.json') }
     if ($Metadata -or (Test-Path -LiteralPath $companion)) {
-        throw "The document has frontmatter and also a metadata file: $companion. Use one or the other. Delete the metadata file to use the frontmatter."
+        Add-Problem $null "The document has frontmatter and also a metadata file, $([IO.Path]::GetFileName($companion)). Use one or the other. Delete the metadata file to use the frontmatter."
     }
     $values = [pscustomobject] $frontmatter.Values
     # The frontmatter is not part of the document. Blank lines keep every later line number the same.
@@ -393,24 +419,33 @@ if ($frontmatter) {
 } else {
     if (-not $Metadata) { $Metadata = [IO.Path]::ChangeExtension($mdPath, '.metadata.json') }
     if (-not (Test-Path -LiteralPath $Metadata)) {
-        throw "The document has no frontmatter, and no metadata file was found at $Metadata. Add frontmatter with $($metadataFields -join ', ') at the top of the Markdown file."
+        Add-Problem $null "The document has no frontmatter, and there is no metadata file beside it. Add frontmatter with $($metadataFields -join ', ') at the top of the file."
+    } else {
+        $metadataPath = (Resolve-Path -LiteralPath $Metadata).ProviderPath
+        $metadataName = [IO.Path]::GetFileName($metadataPath)
+        try {
+            $values = Get-Content -Raw -LiteralPath $metadataPath | ConvertFrom-Json
+        } catch {
+            Add-Problem $null "The metadata file is not valid JSON. $($_.Exception.Message)" -File $metadataName
+        }
+        if ($values) {
+            foreach ($key in $metadataFields) {
+                if ($values.PSObject.Properties.Name -notcontains $key -or $values.$key -isnot [string] -or
+                    [string]::IsNullOrWhiteSpace($values.$key) -or $values.$key -match '[\r\n]') {
+                    Add-Problem $null "'$key' must contain a single line of text." -File $metadataName
+                }
+            }
+        }
     }
-    $metadataPath = (Resolve-Path -LiteralPath $Metadata).ProviderPath
-    $values = Get-Content -Raw -LiteralPath $metadataPath | ConvertFrom-Json
 }
 $destination = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
-foreach ($inputPath in @($mdPath, $configPath, $metadataPath, $template)) {
-    if ($destination -ieq $inputPath) { throw 'The output path must differ from every input path.' }
-}
-if ([IO.Path]::GetExtension($destination) -ine '.docx') { throw 'Specify a .docx output path.' }
-if ((Test-Path -LiteralPath $destination) -and -not $Force) {
-    throw "Output exists. Specify -Force to replace it: $destination"
-}
-foreach ($key in $metadataFields) {
-    if ($values.PSObject.Properties.Name -notcontains $key -or $values.$key -isnot [string] -or
-        [string]::IsNullOrWhiteSpace($values.$key) -or $values.$key -match '[\r\n]') {
-        if ($frontmatter) { throw "The frontmatter has no '$key'. Add a line such as '${key}: ...' between the --- lines." }
-        throw "Metadata '$key' must contain a single line of text."
+if (-not $Check) {
+    foreach ($inputPath in @($mdPath, $configPath, $metadataPath, $template)) {
+        if ($destination -ieq $inputPath) { throw 'The output path must differ from every input path.' }
+    }
+    if ([IO.Path]::GetExtension($destination) -ine '.docx') { throw 'Specify a .docx output path.' }
+    if ((Test-Path -LiteralPath $destination) -and -not $Force) {
+        throw "Output exists. Specify -Force to replace it: $destination"
     }
 }
 if ($config.tocDepth -lt 1 -or $config.tocDepth -gt $config.styles.headings.Count -or
@@ -447,7 +482,8 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
     }
     if ($line -eq '') { continue }
     if (-not $isImage -and ($line -replace '\x60[^\x60]+\x60', '') -match $imageStartPattern) {
-        throw "Put the image on its own line (line $($i + 1))."
+        Add-Problem ($i + 1) 'Put the image on its own line.'
+        continue
     }
     if ($line -eq '<!-- pagebreak -->') {
         $blocks.Add(@{ Kind = 'break' })
@@ -466,7 +502,8 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
             $i++
         }
         if ([string]::IsNullOrWhiteSpace($caption)) {
-            throw "Image on line $lineNumber needs alt text or a Figure: caption immediately below it."
+            Add-Problem $lineNumber 'The image needs alt text or a Figure: caption immediately below it.'
+            continue
         }
         if ([string]::IsNullOrWhiteSpace($alt)) { $alt = $caption }
         try {
@@ -477,16 +514,23 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
                 if ($imagePath -match '^[a-z][a-z0-9+.-]*:' -or [IO.Path]::IsPathRooted($imagePath)) {
                     throw 'Use a path relative to the Markdown file or an inline PNG data URI.'
                 }
-                $bytes = [IO.File]::ReadAllBytes((Join-Path $mdDir $imagePath))
+                $imageFile = Join-Path $mdDir $imagePath
+                if (-not (Test-Path -LiteralPath $imageFile -PathType Leaf)) { throw "'$source' was not found." }
+                $bytes = [IO.File]::ReadAllBytes($imageFile)
             }
             $size = Get-PngSize $bytes
-        } catch { throw "Image on line $lineNumber could not be embedded. $($_.Exception.Message)" }
+        } catch {
+            Add-Problem $lineNumber "The image could not be embedded. $($_.Exception.Message)"
+            continue
+        }
         $blocks.Add(@{ Kind = 'figure'; Alt = $alt; Text = $caption; Bytes = $bytes; Size = $size })
     } elseif ($isTable) {
         $lineNumber = $i + 1
         $row = @(Split-TableRow $line)
-        if ($delimiter.Count -ne $row.Count) {
-            throw "Table on line $lineNumber has different column counts in its header and separator row."
+        # When the header itself is wrong, every row would look wrong too, so only the header is reported.
+        $tableOk = $delimiter.Count -eq $row.Count
+        if (-not $tableOk) {
+            Add-Problem $lineNumber 'The table has different column counts in its header and separator row.'
         }
         $alignments = foreach ($cell in $delimiter) {
             if ($cell -match '^:.*:$') { 'center' }
@@ -499,26 +543,50 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
         $i += 2
         while ($i -lt $lines.Length -and $lines[$i].Contains('|') -and $lines[$i] -notmatch '^Table:') {
             if (($lines[$i] -replace '\x60[^\x60]+\x60', '') -match $imageStartPattern) {
-                throw "Image on line $($i + 1) is inside a table row. Put the image on its own line."
+                Add-Problem ($i + 1) 'An image is inside a table row. Put the image on its own line.'
+                $tableOk = $false
             }
             $cells = @(Split-TableRow $lines[$i])
-            if ($cells.Count -ne $row.Count) { throw "Table row on line $($i + 1) has the wrong number of cells." }
+            if ($tableOk -and $cells.Count -ne $row.Count) {
+                $unit = if ($cells.Count -eq 1) { 'cell' } else { 'cells' }
+                Add-Problem ($i + 1) "This table row has $($cells.Count) $unit, but the header has $($row.Count)."
+            }
             $rows.Add($cells)
             $i++
         }
         if ($i -ge $lines.Length -or $lines[$i] -notmatch '^Table:\s*(\S.*)$') {
-            throw "Table on line $lineNumber needs a Table: caption immediately below it."
+            Add-Problem $lineNumber 'The table needs a Table: caption immediately below it.'
+            # Read the line after the table again, because it is not a caption.
+            $i--
+            continue
         }
-        $blocks.Add(@{ Kind = 'table'; Text = $Matches[1].Trim(); Rows = $rows.ToArray(); Alignments = @($alignments) })
+        if ($tableOk) {
+            $blocks.Add(@{ Kind = 'table'; Text = $Matches[1].Trim(); Rows = $rows.ToArray(); Alignments = @($alignments) })
+        }
     } elseif ($line -match '^(!\[|#{4,}\s|~~~|\x60{3,}|>|(?:Figure|Table):|[0-9]+[.)]\s|<)') {
-        throw "Unsupported Markdown or misplaced caption on line $($i + 1): $line"
+        Add-Problem ($i + 1) "Unsupported Markdown or misplaced caption: $line"
     } else {
         $paragraph.Add($line)
     }
 }
 if ($paragraph.Count -gt 0) { $blocks.Add(@{ Kind = 'body'; Text = $paragraph -join ' ' }) }
-if (-not ($blocks | Where-Object { $_.Kind -ne 'break' } | Select-Object -First 1)) {
-    throw 'The Markdown file has no document content.'
+if ($problems.Count -eq 0 -and -not ($blocks | Where-Object { $_.Kind -ne 'break' } | Select-Object -First 1)) {
+    Add-Problem $null 'The Markdown file has no document content.'
+}
+
+if ($Check) {
+    [pscustomobject] @{ problems = @($problems) } | ConvertTo-Json -Depth 3 -Compress
+    if ($problems.Count -gt 0) { exit 2 }
+    exit 0
+}
+if ($problems.Count -gt 0) {
+    $list = foreach ($problem in $problems) {
+        $where = $problem.file
+        if ($problem.line) { $where += ", line $($problem.line)" }
+        "${where}: $($problem.message)"
+    }
+    $heading = if ($problems.Count -eq 1) { 'No Word file was created.' } else { "No Word file was created. Fix these $($problems.Count) problems:" }
+    throw ((@($heading) + $list) -join [Environment]::NewLine)
 }
 
 $outputDir = [IO.Path]::GetDirectoryName($destination)

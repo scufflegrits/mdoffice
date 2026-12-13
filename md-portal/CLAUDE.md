@@ -59,7 +59,7 @@ The page, the server and the sample templates are built and work on a Mac with t
 
 - **Windows.** Nothing has been run there. Check `start-portal.cmd`, the tkinter file windows, **Open in Word**, **Open folder**, **Open in VS Code** and a Word file that is already open.
 - **Page numbers.** `updatePages` in `server.py` always shows the manual steps. Connect it when the converter can finish an existing Word file.
-- **Full check.** The portal uses the converter's `-Check` parameter if it has one, and expects JSON: `{"problems": [{"file": "...", "line": 1, "message": "..."}]}`. Otherwise it does a trial conversion in a temporary folder, which finds only the first problem.
+- **Full check.** The portal uses the converter's `-Check` parameter if it has one, and expects JSON: `{"problems": [{"file": "...", "line": 1, "message": "..."}]}`. The converter in this repository has it. If the development copy does not, the portal does a trial conversion in a temporary folder, which finds only the first problem.
 - **Real templates.** The covers and templates here are samples. Keep real ones outside the repository and point `config.json` at them.
 
 **To connect the development converter:** set its path in `config.json`, then run `python -m unittest discover tests`. The tests use the converter in `../md-word/`, so expect to update them as it changes.

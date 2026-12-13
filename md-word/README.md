@@ -62,6 +62,16 @@ marking: Internal Use Only
 
 Documents without frontmatter can still use a separate metadata file, such as `procedure.metadata.json` beside `procedure.md`, or one chosen with `-Metadata`. A document with both stops, because the two could disagree. The ZIP bundles above are older and support only the separate file.
 
+## Check a document
+
+Add `-Check` to list every problem in a document without creating anything:
+
+~~~powershell
+pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ./sample.md -TemplateConfig ../md-portal/templates/operations-report/template.json -Check
+~~~
+
+It prints JSON, with the file, line and message of each problem, and exits with 0 when there are no problems, 2 when there are problems, and 1 when the check itself could not run, for example because the template is broken. A conversion runs the same check first. If there are problems, it lists them all and creates no Word file.
+
 ## Write Markdown for the pilot
 
 - Use `#` through `###` for headings. The pilot also handles paragraphs, simple bullets, bold, italic, and inline code.
@@ -123,7 +133,7 @@ Open the result in desktop Word and use **Update Field** on the three lists to r
 
 ## Run the checks
 
-In the With Checks bundle, run the quality checks from the extracted folder.
+In this folder, run `Invoke-Pester ./tests` to test the converter. In the With Checks bundle, run the quality checks from the extracted folder.
 
 ~~~powershell
 pwsh -NoProfile -File ./Invoke-Checks.ps1

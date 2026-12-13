@@ -100,16 +100,31 @@ class PortalTest(unittest.TestCase):
         self.assertEqual([(p['file'], p['line']) for p in result['problems']], [(self.markdown.name, 10)])
         self.assertNotIn('\x1b', result['problems'][0]['message'])
 
-    def test_explains_a_failure_that_has_no_line(self):
-        # An unclosed frontmatter block is reported on line 1, so remove the line number to test this.
+    def test_lists_a_problem_with_the_whole_file(self):
         self.markdown.write_text('# Title\n\nNo frontmatter and no metadata file.\n', encoding='utf-8')
-        self.assertIn('no frontmatter', self.call('checkMarkdown', **self.choose())['error'])
+        result = self.call('checkMarkdown', **self.choose())['result']
+        self.assertEqual(len(result['problems']), 1)
+        self.assertIsNone(result['problems'][0]['line'])
+        self.assertIn('no frontmatter', result['problems'][0]['message'])
+
+    def test_lists_every_problem_at_once(self):
+        details = '---\ntitle: A\nrelease: 1\nmarking: B\nauthor: C\n---\n'
+        self.markdown.write_text(details + '# Title\n\n1. Step\n\n![Missing](assets/none.png)\n\n#### Deep\n', encoding='utf-8')
+        result = self.call('checkMarkdown', **self.choose())['result']
+        self.assertEqual([p['line'] for p in result['problems']], [5, 9, 11, 13])
+
+    def test_explains_when_the_check_cannot_run(self):
+        templates = self.folder / 'templates'
+        shutil.copytree(HERE / 'templates', templates)
+        (templates / 'operations-report' / 'template.json').write_text('{ "template": "missing.docx" }', encoding='utf-8')
+        self.portal.templates_folder = templates
+        self.assertIn('missing.docx', self.call('checkMarkdown', **self.choose())['error'])
 
     def test_reports_a_frontmatter_problem_on_its_line(self):
         self.markdown.write_text(self.markdown.read_text(encoding='utf-8').replace('marking:', 'author: Someone\nmarking:'), encoding='utf-8')
         result = self.call('checkMarkdown', **self.choose())['result']
         self.assertEqual([p['line'] for p in result['problems']], [4])
-        self.assertIn("unknown field 'author'", result['problems'][0]['message'])
+        self.assertIn("Unknown field 'author'", result['problems'][0]['message'])
 
     def test_setup_says_when_the_yaml_module_is_missing(self):
         original = portal_server.run_powershell

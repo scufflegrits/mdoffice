@@ -60,14 +60,14 @@ Describe 'Frontmatter' {
     }
 
     It 'stops when <Case>' -ForEach @(
-        @{ Case = 'the closing line is missing'; Text = "---`ntitle: A`n# Heading`n"; Expected = 'line 1 has no closing ---' }
-        @{ Case = 'a field is unknown'; Text = "---`ntitle: A`nrelease: B`nmarking: C`nauthor: D`n---`n"; Expected = "line 5 has an unknown field 'author'" }
+        @{ Case = 'the closing line is missing'; Text = "---`ntitle: A`n# Heading`n"; Expected = 'line 1: The frontmatter has no closing ---' }
+        @{ Case = 'a field is unknown'; Text = "---`ntitle: A`nrelease: B`nmarking: C`nauthor: D`n---`n"; Expected = "line 5: Unknown field 'author'" }
         @{ Case = 'a field is missing'; Text = "---`ntitle: A`nrelease: B`n---`n"; Expected = "no 'marking'" }
         @{ Case = 'a field is empty'; Text = "---`ntitle: A`nrelease: ~`nmarking: C`n---`n"; Expected = "line 3: 'release' must be a single line" }
         @{ Case = 'a field is a list'; Text = "---`ntitle: [A, B]`nrelease: B`nmarking: C`n---`n"; Expected = "line 2: 'title' must be a single line" }
         @{ Case = 'a field is on several lines'; Text = "---`ntitle: |`n  A`n  B`nrelease: B`nmarking: C`n---`n"; Expected = "'title' must be a single line" }
         @{ Case = 'a field appears twice'; Text = "---`ntitle: A`ntitle: B`nrelease: B`nmarking: C`n---`n"; Expected = 'not valid YAML.*Duplicate key' }
-        @{ Case = 'the YAML is broken'; Text = "---`ntitle: A`nrelease: [B`nmarking: C`n---`n"; Expected = 'line \d+ is not valid YAML' }
+        @{ Case = 'the YAML is broken'; Text = "---`ntitle: A`nrelease: [B`nmarking: C`n---`n"; Expected = 'line \d+: The frontmatter is not valid YAML' }
         @{ Case = 'it is not a list of fields'; Text = "---`njust some text`n---`n"; Expected = 'must be a list of fields' }
     ) {
         $result = Convert-Test ($Text + $Body)
