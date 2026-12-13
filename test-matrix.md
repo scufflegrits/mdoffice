@@ -94,3 +94,10 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | Existing Word file: ask before replacing | Pass | Pass |  |  | A file open in Word not tried |
 | Page numbers step | Not built | Not built |  |  | Shows the manual steps |
 | Add or replace a template | Not built | Not built |  |  | On the roadmap |
+
+## Project Python
+
+| Feature | Automated | Pages (Mac) | Word | Windows | Notes |
+| --- | --- | --- | --- | --- | --- |
+| `runtime/Get-Python.ps1` fetches, checks and unpacks Python 3.12.16 | Cannot | Pass (Mac) |  | Pass (lab VM) | From Astral's release only; a wrong SHA-256 is refused. About 2 seconds on the Mac and 6 on the VM. A work PC, behind its proxy, is not tried yet. |
+| Tools run on the project Python | Not built | Not built |  |  | md-portal still uses the PC's Python. The mermaid-guides linter ran on it on the Mac. |

@@ -8,3 +8,5 @@ md-word/example/example.docx
 md-word/research/modules/
 md-word/research/*.docx
 .DS_Store
+# The project Python, unpacked by runtime/Get-Python.ps1
+runtime/python/

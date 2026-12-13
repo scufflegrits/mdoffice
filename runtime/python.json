@@ -1,0 +1,19 @@
+{
+  "python": "3.12.16",
+  "build": "20261211",
+  "source": "https://github.com/astral-sh/python-build-standalone/releases/download/20261211/",
+  "platforms": {
+    "windows-x64": {
+      "file": "cpython-3.12.16+20261211-x86_64-pc-windows-msvc-install_only_stripped.tar.gz",
+      "bytes": 22405108,
+      "sha256": "7e10570ab4d0c7b21560f86ddf8b2214f4192a9ec4428c57b8250adab68755cd",
+      "executable": "python.exe"
+    },
+    "macos-arm64": {
+      "file": "cpython-3.12.16+20261211-aarch64-apple-darwin-install_only_stripped.tar.gz",
+      "bytes": 22738866,
+      "sha256": "3bd0bed8be496ce15ab7cd4e6d0426a43d72c238c3e101a618f078b8204ce937",
+      "executable": "bin/python3"
+    }
+  }
+}
