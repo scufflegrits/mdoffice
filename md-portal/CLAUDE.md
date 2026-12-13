@@ -22,19 +22,21 @@ The converter saves time, but opening PowerShell and typing commands feels like 
 **Decided**
 
 1. Start the portal from a desktop shortcut or the command line. The page opens in the default browser.
-2. Choose a template by clicking an image of its cover page.
-3. Choose the Markdown file with a Browse button, or click **Try the example document** to start from a copy of `../md-word/example/`.
+2. Choose the Markdown file with a Browse button, or click **Try the example document** to select the one included with the portal. This comes first, because nothing else is useful without a document.
+3. Choose a template by clicking an image of its cover page. The last one used is already selected. The document is checked as soon as both are chosen, and again if either changes.
 4. Choose where to save with a Browse button. The default is the Markdown file's folder.
 5. Click Convert. Four steps along the bottom of the page light up in order, with arrows between them:
 
    PowerShell → Markdown → Word file → Page numbers
 
-   Each step turns green when it passes. If one fails, it turns red, the rest do not run, and the details appear underneath.
+   Each step turns green when it passes. If one fails, it turns red, the rest do not run, and the details appear underneath. These steps have no numbers, because the engineer's own steps are numbered 1 to 3. PowerShell is checked when the page opens.
 6. See either the saved file, with **Open in Word** and **Open folder** buttons, or the problems to fix.
 
 The Markdown file is **always checked before it is converted**, and every problem is listed, so the engineer can fix them all in one go.
 
-- **Check only** runs the first two steps and creates nothing. It is for engineers who are still writing.
+- Convert always checks again, because the file may have changed since the last check. It stays clickable when there are problems.
+- **Check again** checks the document and creates nothing. It is for engineers who are still writing.
+- A running step shows a spinner, and the time so far after 5 seconds. The older converter took 2 seconds for 80,000 words and 57 seconds for 800,000 on a Mac. Measure the development copy on a work PC.
 - Each problem has an **Open in VS Code** button that opens the file at that line.
 
 Nothing is uploaded, zipped or downloaded. The Markdown file and its images stay where they are, and the result is saved straight to the chosen folder.
@@ -118,7 +120,9 @@ templates/
 
 - Open a problem with VS Code's `--goto file:line` option. Run `Code.exe` itself. The `code` command on Windows is a batch file, which is harder to call safely.
 - The page sends only the number of the problem. The server looks up the file from its latest check, so the page cannot ask for any other file.
-- Copy the whole example folder except its `README.md`, because the document needs its images. Put it in a new `Example document` folder, and add a number if that exists. Never overwrite anything.
+- **Decided.** **Try the example document** selects the included example straight away, without opening a window. Every release must include the example and its images.
+- The example must always convert with the converter it ships with, because it is the first thing a new engineer tries. That is `../md-word/sample.md` for now. Once the converter handles `../md-word/example/example.md`, change the default in `server.py` to that file.
+- Saving to the example's own folder needs permission to write there. If the portal is installed somewhere engineers cannot write to, ask the user where its Word file should go.
 
 ### Starting and stopping
 

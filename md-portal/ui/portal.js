@@ -39,7 +39,7 @@ if (location.protocol === 'file:') {
       return setup;
     },
     chooseFile: () => call('chooseFile'),
-    copyExample: () => call('copyExample'),
+    useExample: () => call('useExample'),
     chooseFolder: () => call('chooseFolder'),
     checkSetup: () => step('checkSetup'),
     checkMarkdown: (job) => step('checkMarkdown', job),

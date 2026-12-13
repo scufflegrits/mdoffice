@@ -3,7 +3,7 @@
 Runs only on this PC. It opens file windows, runs the md-word converter and
 reports what happened. It has no conversion rules of its own.
 
-Usage: python server.py [--no-browser] [--converter FILE] [--templates FOLDER]
+Usage: python server.py [--no-browser] [--converter FILE] [--templates FOLDER] [--example FILE]
 """
 import argparse
 import base64
@@ -76,7 +76,7 @@ def ask(kind, title, start=''):
     done = subprocess.run([sys.executable, str(HERE / 'dialogs.py'), kind, title, start],
                           capture_output=True, text=True, creationflags=NO_WINDOW)
     if done.returncode != 0:
-        raise Problem('The file window could not be opened. ' + done.stderr.strip()[-300:])
+        raise Problem('The file window could not be opened. ' + (done.stderr.strip().splitlines() or [''])[-1])
     path = json.loads(done.stdout)['path']
     return Path(path) if path else None
 
@@ -188,7 +188,7 @@ def show_in_folder(path):
 class Portal:
     """One method for each function the page calls. See ui/README.md."""
 
-    ACTIONS = ('start', 'chooseFile', 'copyExample', 'chooseFolder', 'checkSetup', 'checkMarkdown',
+    ACTIONS = ('start', 'chooseFile', 'useExample', 'chooseFolder', 'checkSetup', 'checkMarkdown',
                'createWord', 'updatePages', 'openInWord', 'openFolder', 'openProblem')
 
     def __init__(self, converter, templates_folder, example, settings):
@@ -235,32 +235,22 @@ class Portal:
         finally:
             self.window_open.release()
 
-    def use_file(self, path):
+    def use_file(self, path, remember=True):
         path = Path(os.path.abspath(path))  # Not resolve(), which turns mapped drives into server paths.
         self.files.add(str(path))
         self.folders.add(str(path.parent))
-        self.remember(lastFileFolder=str(path.parent))
+        if remember:
+            self.remember(lastFileFolder=str(path.parent))
         return {'name': path.name, 'folder': str(path.parent), 'path': str(path)}
 
     def chooseFile(self):
         path = self.ask_once('file', 'Choose a Markdown file', self.settings.get('lastFileFolder', ''))
         return self.use_file(path) if path else None
 
-    def copyExample(self):
-        if not (self.example / 'example.md').is_file():
+    def useExample(self):
+        if not self.example.is_file():
             raise Problem(f'The example document was not found: {self.example}')
-        parent = self.ask_once('folder', 'Choose where to put a copy of the example', self.settings.get('lastFileFolder', ''))
-        if not parent:
-            return None
-        number, target = 1, parent / 'Example document'
-        while target.exists():
-            number += 1
-            target = parent / f'Example document {number}'
-        try:
-            shutil.copytree(self.example, target, ignore=shutil.ignore_patterns('README.md', '.*'))
-        except (OSError, shutil.Error) as error:
-            raise Problem(f'The example could not be copied. {error}')
-        return self.use_file(target / 'example.md')
+        return self.use_file(self.example, remember=False)
 
     def chooseFolder(self):
         path = self.ask_once('folder', 'Choose where to save the Word file', self.settings.get('lastSaveFolder', ''))
@@ -475,7 +465,7 @@ def main():
     parser = argparse.ArgumentParser(description='Convert Markdown to Word from a web page on this PC.')
     parser.add_argument('--converter', default=config.get('converter', '../md-word/Convert-MarkdownToWord.ps1'))
     parser.add_argument('--templates', default=config.get('templates', 'templates'))
-    parser.add_argument('--example', default=config.get('example', '../md-word/example'))
+    parser.add_argument('--example', default=config.get('example', '../md-word/sample.md'))
     parser.add_argument('--no-browser', action='store_true', help='print the address instead of opening it')
     options = parser.parse_args()
 

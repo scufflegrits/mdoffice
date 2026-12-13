@@ -11,11 +11,11 @@ import sys
 
 MAC_SCRIPT = '''
 on run argv
-    set kind to item 1 of argv
+    set pickType to item 1 of argv
     set windowTitle to item 2 of argv
     set startFolder to item 3 of argv
     tell current application to activate
-    if kind is "file" then
+    if pickType is "file" then
         if startFolder is "" then
             set picked to choose file with prompt windowTitle of type {"md", "markdown"}
         else

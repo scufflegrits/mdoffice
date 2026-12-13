@@ -23,10 +23,10 @@ md-portal removes that step.
 ## How it works
 
 1. Start the portal from a desktop shortcut or the command line. It opens in your browser.
-2. Click the cover of the template you want.
-3. Browse to your Markdown file, or start from a copy of the [example document](../md-word/example/README.md). Images are found where they already are.
+2. Browse to your Markdown file, or click **Try the example document** to select the one that comes with the portal. Images are found where they already are.
+3. Click the cover of the template you want. The document is checked as soon as both are chosen.
 4. Choose where to save, or keep the same folder as the Markdown file.
-5. Click Convert. The page shows each step as it happens: PowerShell, Markdown, Word file, page numbers. The Markdown is always checked first, and every problem is listed with a button to open it in VS Code. **Check only** stops there, for when you are still writing.
+5. Click Convert. The page shows each step as it happens: PowerShell, Markdown, Word file, page numbers. The Markdown is always checked first, and every problem is listed with a button to open it in VS Code. **Check again** checks your fixes without converting.
 6. Open the result in Word.
 
 Behind the page, a Python server running only on your PC opens the file windows and runs the converter. It needs Python 3.9 or later, PowerShell 7 and md-word, and nothing else to install. Word is needed to open the result and update its page numbers.
@@ -40,19 +40,19 @@ The server accepts connections only from your own PC, and only from the page it 
 
 Click **Quit** on the page to stop it. Starting it twice only opens the page again.
 
-To try it with the converter in this repository, choose [`../md-word/sample.md`](../md-word/sample.md). The example document uses features that this older converter does not have, so it stops at the Markdown step.
+To try it with the converter in this repository, click **Try the example document**. It selects [`../md-word/sample.md`](../md-word/sample.md).
 
 To see every outcome without converting anything, open [`ui/index.html`](ui/index.html) straight from disk. The dark bar at the top chooses which outcome to pretend happened.
 
 ## Settings
 
-The portal looks for `../md-word/Convert-MarkdownToWord.ps1`, `templates/` and `../md-word/example/`. To use others, create `config.json` beside `server.py`. Git ignores it.
+The portal looks for `../md-word/Convert-MarkdownToWord.ps1`, `templates/` and `../md-word/sample.md`, the example document. To use others, create `config.json` beside `server.py`. Git ignores it.
 
 ~~~json
 {
   "converter": "C:/Tools/md-word/Convert-MarkdownToWord.ps1",
   "templates": "C:/Tools/templates",
-  "example": "C:/Tools/md-word/example"
+  "example": "C:/Tools/md-word/example/example.md"
 }
 ~~~
 

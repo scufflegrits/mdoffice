@@ -1,3 +1,6 @@
 private/
 md-portal/config.json
 __pycache__/
+# Word files made from the example documents
+md-word/sample.docx
+md-word/example/example.docx

@@ -16,13 +16,17 @@ Served by `../server.py`. Opened straight from disk, it runs without the server 
 | --- | --- |
 | `start()` | `{ templates: [{ id, name, cover }], lastTemplateId, editor, warnings }`. `cover` is an image address. `editor` is `'VS Code'`, or `null` if it is not installed, which hides the buttons that open it. `warnings` lists templates that were skipped and why. |
 | `chooseFile()` | `{ name, folder, path }`, or `null` if cancelled |
-| `copyExample()` | Asks for a folder, puts a copy of the example document in it, and returns the same as `chooseFile()` |
+| `useExample()` | Selects the example document without opening a window, and returns the same as `chooseFile()` |
 | `openProblem(index)` | Nothing. Opens the file at the line of that problem, counting from 0 in the latest list. |
 | `chooseFolder()` | The folder path, or `null` if cancelled |
 | `openInWord()`, `openFolder()` | Nothing. They act on the latest conversion only. |
 | `quit()` | Nothing. The server stops. |
 
-Convert runs four steps in order. `app.js` calls one function for each, and stops at the first that fails. **Check only** runs just the first two:
+## Steps
+
+`checkSetup` runs when the page opens. `checkMarkdown` runs as soon as a document and a template are chosen, when either changes, and when **Check again** is clicked. It runs in the background, one at a time. If a choice changes during a check, the old result is not shown.
+
+**Convert** always checks again, because the file may have changed, then runs the last two steps. It stays available when there are problems. It stops at the first step that fails:
 
 | Step on the page | Function | Success | Failure |
 | --- | --- | --- | --- |
@@ -36,5 +40,7 @@ Convert runs four steps in order. `app.js` calls one function for each, and stop
 - If the Word file exists and `replace` is false, `createWord` returns `{ ok: false, exists: true, name, folder }`. The page asks, then calls it again with `replace: true`.
 - If the Word file is open in Word, `createWord` fails with a message saying so.
 - `updatePages` works on the file just saved. If it fails, the page shows a warning with the manual steps, because the Word file is still usable.
+
+A running step shows a spinner, and after 5 seconds the time so far. There is no percentage, because the converter does not report one.
 
 All functions are asynchronous. Outside the four steps, a failure throws a `PortalError` whose message can be shown as it is. The page does not yet restore the last save folder; `start()` can supply it when that is added.

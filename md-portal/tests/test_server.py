@@ -40,7 +40,7 @@ class PortalTest(unittest.TestCase):
         self.addCleanup(setattr, portal_server, 'ask', original)
 
         self.portal = portal_server.Portal(MD_WORD / 'Convert-MarkdownToWord.ps1', HERE / 'templates',
-                                           MD_WORD / 'example', Path(temporary.name) / 'settings')
+                                           MD_WORD / 'sample.md', Path(temporary.name) / 'settings')
         self.server = portal_server.Server(self.portal)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
@@ -121,13 +121,19 @@ class PortalTest(unittest.TestCase):
         self.assertIn('Browse', self.call('checkMarkdown', **{**job, 'file': str(other)})['error'])
         self.assertIn('Browse', self.call('createWord', **{**job, 'folder': str(self.folder.parent)})['error'])
 
-    def test_copies_the_example_without_overwriting(self):
-        for name in ('Example document', 'Example document 2'):
-            self.picks.append(self.folder)
-            file = self.call('copyExample')['result']
-            self.assertEqual(file['path'], str(self.folder / name / 'example.md'))
-            self.assertTrue((self.folder / name / 'images' / 'exception route.png').is_file())
-            self.assertFalse((self.folder / name / 'README.md').exists())
+    def test_selects_an_example_that_converts(self):
+        self.portal.example = self.markdown
+        self.call('start')
+        file = self.call('useExample')['result']  # Opens no window, so nothing is in self.picks.
+        self.assertEqual(file['path'], str(self.markdown))
+        self.call('checkSetup')
+        job = {'templateId': 'operations-report', 'file': file['path'], 'folder': file['folder']}
+        self.assertEqual(self.call('checkMarkdown', **job)['result'], {'ok': True})
+        self.assertNotIn('lastFileFolder', self.portal.settings)
+
+    def test_says_when_the_example_is_missing(self):
+        self.portal.example = self.folder / 'missing.md'
+        self.assertIn('not found', self.call('useExample')['error'])
 
     def test_cancelling_a_window_returns_nothing(self):
         self.picks += [None, None]

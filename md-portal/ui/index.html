@@ -13,35 +13,35 @@
   </header>
 
   <main id="main">
+    <section class="panel source" aria-labelledby="file-title">
+      <div>
+        <h2 id="file-title">1. Choose your Markdown document</h2>
+        <div class="path" id="file-path"><span class="none">None chosen</span></div>
+        <button type="button" class="link" id="try-example">New to this? Try the example document</button>
+      </div>
+      <button type="button" id="choose-file" aria-describedby="file-title file-path">Browse…</button>
+    </section>
+
     <section class="gallery" aria-labelledby="gallery-title">
-      <h2 id="gallery-title">Choose a template</h2>
+      <h2 id="gallery-title">2. Choose a template</h2>
       <div class="covers" id="covers" role="radiogroup" aria-labelledby="gallery-title"></div>
       <p class="hint" id="warnings"></p>
     </section>
 
-    <section class="job" aria-label="Document">
-      <div class="field">
-        <h2 id="file-title">Markdown file</h2>
-        <div class="row">
-          <div class="path" id="file-path"><span class="none">None chosen</span></div>
-          <button type="button" id="choose-file" aria-describedby="file-title file-path">Browse…</button>
-        </div>
-        <button type="button" class="link" id="try-example">New to this? Try the example document</button>
-      </div>
-
-      <div class="field">
-        <h2 id="folder-title">Save Word file to</h2>
+    <section class="panel finish" aria-labelledby="convert-title">
+      <h2 id="convert-title">3. Convert to Word</h2>
+      <div>
+        <h3 id="folder-title">Save Word file to</h3>
         <div class="row">
           <div class="path" id="folder-path"><span class="none">Same folder as the Markdown file</span></div>
           <button type="button" id="choose-folder" aria-describedby="folder-title folder-path">Browse…</button>
         </div>
         <button type="button" class="link" id="reset-folder" hidden>Use the Markdown file’s folder</button>
       </div>
-
-      <div class="go">
+      <div>
         <div class="buttons">
           <button type="button" class="primary" id="convert" disabled>Convert</button>
-          <button type="button" id="check" disabled>Check only</button>
+          <button type="button" id="check" hidden>Check again</button>
         </div>
         <p class="hint" id="hint"></p>
       </div>

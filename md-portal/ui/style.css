@@ -44,9 +44,10 @@ body {
   font: 16px/1.5 "Segoe UI", system-ui, sans-serif;
 }
 
-h1, h2, p { margin: 0; }
+h1, h2, h3, p { margin: 0; }
 h1 { font-size: 1.125rem; font-weight: 600; }
 h2 { font-size: 1rem; font-weight: 600; }
+h3 { font-size: .875rem; font-weight: 600; }
 
 button {
   min-height: 2.5rem;
@@ -82,8 +83,9 @@ main {
   width: 100%;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 25rem;
-  gap: 2.5rem;
+  gap: 2rem 2.5rem;
   align-items: start;
+  align-content: start;
   max-width: 76rem;
   margin: 0 auto;
   padding: .5rem 2rem 2.5rem;
@@ -113,15 +115,16 @@ main {
 .cover input:checked ~ .name { color: var(--accent); font-weight: 600; }
 .cover input:checked ~ .name::before { content: "✓ "; }
 
-/* Document panel */
-.job {
+/* Steps 1 and 3 */
+.panel {
   display: grid;
-  gap: 1.5rem;
-  padding: 1.5rem;
+  gap: 1.25rem;
+  padding: 1.25rem 1.5rem;
   border-radius: 6px;
   background: var(--panel);
   box-shadow: var(--shadow);
 }
+.source { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .row { display: flex; gap: 1rem; align-items: center; justify-content: space-between; margin-top: .25rem; }
 .row button { flex: none; }
 .path { min-width: 0; overflow-wrap: anywhere; }
@@ -131,7 +134,7 @@ main {
 .buttons { display: flex; gap: .75rem; }
 .buttons button { min-height: 3rem; }
 .buttons .primary { flex: 1; }
-.field .link { margin-top: .5rem; text-align: left; white-space: normal; }
+.panel .link { margin-top: .5rem; text-align: left; white-space: normal; }
 .hint { margin-top: .5rem; font-size: .875rem; }
 .gallery .hint { margin-top: 1.5rem; white-space: pre-line; }
 .hint:empty, .outcome:empty { display: none; }
@@ -220,6 +223,7 @@ dialog .actions { justify-content: flex-end; }
 @media (max-width: 56rem) {
   .bar { padding: 1rem; }
   main { grid-template-columns: minmax(0, 1fr); gap: 2rem; padding: .5rem 1rem 2rem; }
+  .panel { padding: 1rem; }
   .covers { grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); }
   .flow { position: static; max-height: none; padding: 1rem; }
   .steps { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }

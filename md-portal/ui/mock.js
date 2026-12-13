@@ -26,12 +26,13 @@ window.portal = (() => {
     </style>
     <div id="mock">
       <strong>Prototype: nothing is converted or saved.</strong>
-      <label>When I click Convert, pretend that
+      <label>Pretend that
         <select id="mock-scenario">
           <option value="done">it works</option>
           <option value="unfinished">it works, but page numbers need updating</option>
           <option value="exists">the Word file already exists</option>
           <option value="problem">the Markdown has problems</option>
+          <option value="long">the document is very long</option>
           <option value="locked">the Word file is open in Word</option>
           <option value="missing">PowerShell is not installed</option>
         </select>
@@ -46,6 +47,18 @@ window.portal = (() => {
   document.body.prepend(bar);
 
   const scenario = document.getElementById('mock-scenario');
+  // PowerShell is checked when the page opens, so that choice has to start the page again.
+  const atStart = location.hash === '#missing' ? 'missing' : 'done';
+  scenario.value = atStart;
+  scenario.addEventListener('change', () => {
+    if ((scenario.value === 'missing') === (atStart === 'missing')) {
+      say('Click Convert or Check again to see it.');
+      return;
+    }
+    location.hash = scenario.value === 'missing' ? 'missing' : '';
+    location.reload();
+  });
+
   function pick(title, choices) {
     const dialog = document.getElementById('mock-picker');
     let chosen = null;
@@ -74,19 +87,16 @@ window.portal = (() => {
       };
     },
     chooseFile: () => pick('Choose a Markdown file', files.map(([name, folder]) => [`${folder}\\${name}`, { name, folder, path: `${folder}\\${name}` }])),
-    copyExample: () => pick('Choose where to put a copy of the example', folders.map((folder) => {
-      const copy = `${folder}\\Example document`;
-      return [folder, { name: 'example.md', folder: copy, path: `${copy}\\example.md` }];
-    })),
+    useExample: async () => ({ name: 'sample.md', folder: 'C:\\Tools\\md-word', path: 'C:\\Tools\\md-word\\sample.md' }),
     chooseFolder: () => pick('Choose a folder', folders.map((folder) => [folder, folder])),
     async checkSetup() {
       await wait(700);
       return scenario.value === 'missing'
-        ? { ok: false, message: 'PowerShell 7 was not found on this PC. Install it, then convert again.' }
+        ? { ok: false, message: 'PowerShell 7 was not found on this PC. Install it, then try again.' }
         : { ok: true };
     },
     async checkMarkdown() {
-      await wait(1200);
+      await wait(scenario.value === 'long' ? 9000 : 1200);
       if (scenario.value !== 'problem') return { ok: true };
       return {
         ok: false,
