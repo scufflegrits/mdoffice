@@ -516,6 +516,43 @@ function Test-FenceEnd([string] $Line, [string] $Mark) {
     $Line.Trim() -match ('^' + [regex]::Escape($Mark.Substring(0, 1)) + '{' + $Mark.Length + ',}$')
 }
 
+# Removes text that is kept out of Word, such as a contents list for people reading the Markdown file.
+# The lines are blanked, not removed, so every later line number stays the same. Markers inside a code
+# block are ordinary text. A marker without its partner is reported, and nothing is left out for it,
+# because a missing end would otherwise drop the rest of the file without a word.
+function Skip-ExcludedText([string[]] $Lines, [int] $First, [int] $Last) {
+    $markerPattern = '^<!--\s*word-exclude-(?<end>begin|end)\s*-->$'
+    $fenceMark = $null
+    $begin = -1
+    for ($n = $First; $n -le $Last; $n++) {
+        $text = $Lines[$n].Trim()
+        if ($fenceMark) {
+            if (Test-FenceEnd $text $fenceMark) { $fenceMark = $null }
+        } elseif ($text -match '^(?<mark>\x60{3,}|~{3,})') {
+            $fenceMark = $Matches['mark']
+        } elseif ($text -match $markerPattern) {
+            if ($Matches['end'] -eq 'begin') {
+                if ($begin -ge 0) {
+                    Add-Problem ($begin + 1) 'This <!-- word-exclude-begin --> line has no <!-- word-exclude-end --> line before the next begin line. Add one where the left-out text ends.'
+                    $Lines[$begin] = ''
+                }
+                $begin = $n
+            } elseif ($begin -lt 0) {
+                Add-Problem ($n + 1) 'This <!-- word-exclude-end --> line has no <!-- word-exclude-begin --> line above it.'
+                $Lines[$n] = ''
+            } else {
+                for ($k = $begin; $k -le $n; $k++) { $Lines[$k] = '' }
+                $begin = -1
+            }
+        }
+    }
+    if ($begin -ge 0) {
+        Add-Problem ($begin + 1) 'This <!-- word-exclude-begin --> line has no <!-- word-exclude-end --> line after it, so the rest of the file would be left out of Word. Add one where the left-out text ends.'
+        $Lines[$begin] = ''
+    }
+}
+Skip-ExcludedText -Lines $lines -First 0 -Last ($lines.Length - 1)
+
 # Works out which lines belong to a list item, before anything else is read. Text indented under a step or
 # bullet belongs to it, as in the VS Code preview. Each line is stored without that indent, so the rest of the
 # reading works as it does outside a list. A step records whether it starts a new list, so Word restarts at 1.
@@ -813,6 +850,8 @@ if ($problems.Count -eq 0 -and -not ($blocks | Where-Object { $_.Kind -ne 'break
     Add-Problem $null 'The Markdown file has no document content.'
 }
 
+# Problems are found in several passes, so put them back in the order of the file. Whole-file problems come first.
+$problems = @($problems | Sort-Object -Stable -Property @{ Expression = { if ($null -eq $_.line) { 0 } else { [int] $_.line } } })
 if ($Check) {
     [pscustomobject] @{ problems = @($problems) } | ConvertTo-Json -Depth 3 -Compress
     if ($problems.Count -gt 0) { exit 2 }

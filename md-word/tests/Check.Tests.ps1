@@ -84,9 +84,9 @@ Describe 'Check mode' {
         $run = Invoke-Check ("---`ntitle: A`nauthor: C`nrelease: ~`n---`n`n# Heading`n`n#### Deep`n")
         $run.Code | Should -Be 2
         @($run.Problems | ForEach-Object { "$($_.line) $($_.message)" }) | Should -Be @(
+            "1 The frontmatter has no 'marking'. Add a line such as 'marking: ...' between the --- lines."
             "3 Unknown field 'author'. The fields are title, release, marking."
             "4 'release' must be a single line of text."
-            "1 The frontmatter has no 'marking'. Add a line such as 'marking: ...' between the --- lines."
             '9 Unsupported Markdown or misplaced caption: #### Deep'
         )
     }

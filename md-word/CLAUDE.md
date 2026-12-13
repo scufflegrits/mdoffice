@@ -348,6 +348,15 @@ Check how file share paths must be written to show up in the VS Code preview. Ma
 - Markers inside a fenced code block are ordinary text.
 - Line numbers in messages still match the original file.
 
+**Built in this repository, for comparison.** `Skip-ExcludedText` runs before anything else reads the body:
+- **Line numbers.** It blanks the left-out lines instead of removing them, so line numbers stay the same.
+- **Code blocks.** Markers inside a code block are ordinary text.
+- **Marker spacing.** It accepts the markers with or without spaces inside the comment.
+- **Unpaired markers.** A begin with no end, an end with no begin, and a second begin before the end are each reported. Nothing is left out for an unpaired begin, so the rest of the file is still checked.
+- **Problem order.** Problems from every pass are sorted by line before they are shown.
+
+See `tests/Exclude.Tests.ps1`.
+
 **Page breaks**
 
 `<!-- pagebreak -->` on its own line starts a new page. The older snapshot already supports this. Keep it.

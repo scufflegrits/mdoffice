@@ -78,6 +78,7 @@ It prints JSON, with the file, line and message of each problem, and exits with 
 - Add a `Table: Caption text` line immediately after each pipe table. The delimiter row controls column alignment.
 - Put each PNG image on its own line, such as `![Alt text](assets/request-handoff.png)`. Add an optional `Figure: Caption text` line immediately after it. The converter uses the alt text if you omit the caption. For an image with empty alt text, supply a caption. PNG paths are relative to the Markdown file. Inline PNG data URIs also work.
 - Put `<!-- pagebreak -->` on its own line to start a new page.
+- Put `<!-- word-exclude-begin -->` and `<!-- word-exclude-end -->` on their own lines around text that belongs only in the Markdown file, such as a contents list for people reading it in VS Code. Everything between them is left out of Word and not checked. A file can have several of these blocks.
 - Number steps with `1.` or `1)`. Word supplies the numbers, so steps typed `1.` `1.` `1.` show as 1, 2, 3. Each list starts at its first number, usually 1.
 - Start bullets with `-`, `*` or `+`. Steps and bullets can go inside each other, up to three levels deep in the sample templates.
 - Indent anything that belongs to a step or bullet, such as sub-steps, bullets, commands, notes, code and extra paragraphs, so it lines up with the item's text. This is three spaces under `1.` and two under `-`, as in the VS Code preview. Text that is not indented ends the list.
