@@ -383,6 +383,17 @@ See `tests/Exclude.Tests.ps1`.
 
 - Checklist items use a plain box symbol, not a clickable control. `- [x]` shows a checked box.
 - Links become Word hyperlinks.
+
+**Built in this repository, for comparison.** Text inside a paragraph, list item, note, heading or table cell is read by `ConvertFrom-InlineMarkdown`, which follows the CommonMark rules the VS Code preview uses:
+- **Emphasis.** Bold, italics and both, with stars or underscores, and `~~strikethrough~~`. A mark with a space on both sides, or an underscore inside a word, stays as typed, so `2 * 3 * 4` and `snake_case_name` are plain text. A mark with no partner stays as typed.
+- **Code, escapes and symbols.** Code between any number of backticks. Backslash escapes, and entities such as `&copy;`. Nothing inside code is read as Markdown.
+- **Line breaks.** Two spaces or a backslash at the end of a line break it there.
+- **Links.** `[text](address)`, `<address>`, bare web addresses, and `[text][label]`, `[text][]` and `[label]` with a `[label]: address` line anywhere in the file. Definition lines are left out of Word. In a split document a label works in every file, and a label defined twice with different addresses is reported. `![alt][label]` works for images too.
+- **What links can point to.** Only web and email addresses. A link to another file or a `#heading` is reported, because it would be broken in Word, with `[@name]` suggested for a heading. An undefined `[text][label]` is reported. A plain `[word]` with no definition stays as typed, as in the preview.
+- **Link style.** Links use the template's character style named by `link` in the JSON, usually Word's `Hyperlink`. The sample templates have Word's standard one, blue and underlined.
+- **Plain text.** Captions, the table of contents and reference names use the text without its formatting.
+
+See `tests/Inline.Tests.ps1`. A conversion of 80,000 words went from 2.6 to 3.2 seconds.
 - Nested bullets keep their levels, and an indented continuation line stays with its bullet.
 
 ### 7. Signature page
@@ -594,18 +605,18 @@ install-server.md, line 42: No table, figure or heading is named 'required-port'
 
 Check whether the development copy still has these. Each one produced a wrong document with no error, or could:
 
-- Links, including links defined at the end of the file, appeared as literal text. The definitions also appeared as a stray last paragraph.
-- `~~strikethrough~~` appeared as literal text.
+- Links, including links defined at the end of the file, appeared as literal text. The definitions also appeared as a stray last paragraph. Fixed in this repository.
+- `~~strikethrough~~` appeared as literal text. Fixed in this repository.
 - `---` appeared as literal text. Frontmatter handling must not hide a stray `---` later in the file. The converter in this repository now stops on it.
 - Nested bullets were flattened to one level. Fixed in this repository.
 - An indented continuation line under a bullet became a separate paragraph. Fixed in this repository.
 - `- [ ]` was treated as an ordinary bullet, with the brackets in its text. Fixed in this repository.
-- Escapes such as `\*` were not recognized. The backslashes stayed, and the escaped asterisks still made italics.
-- Bold and italics written with underscores, `__bold__` and `_italic_`, appeared as literal text.
-- Entities such as `&amp;`, `&copy;` and `&deg;` appeared as typed instead of as the symbol.
-- A line break made with `\` or two spaces at the end of a line was lost, and the backslash appeared.
-- Code written with double backticks, such as ``` ``a ` b`` ```, came out wrong, with backticks left over.
-- Lone asterisks were read as italics: in `2 * 3 * 4` the asterisks disappeared and the 3 became italic. In standard Markdown an asterisk with a space on both sides is plain text.
+- Escapes such as `\*` were not recognized. The backslashes stayed, and the escaped asterisks still made italics. Fixed in this repository.
+- Bold and italics written with underscores, `__bold__` and `_italic_`, appeared as literal text. Fixed in this repository.
+- Entities such as `&amp;`, `&copy;` and `&deg;` appeared as typed instead of as the symbol. Fixed in this repository.
+- A line break made with `\` or two spaces at the end of a line was lost, and the backslash appeared. Fixed in this repository.
+- Code written with double backticks, such as ``` ``a ` b`` ```, came out wrong, with backticks left over. Fixed in this repository.
+- Lone asterisks were read as italics: in `2 * 3 * 4` the asterisks disappeared and the 3 became italic. In standard Markdown an asterisk with a space on both sides is plain text. Fixed in this repository.
 
 These were found by opening the output of `format-tests/all-formatting.md` and `example/example.md` in Pages on a Mac, which draws the page much as Word does. Opening the output is worth doing after every change: the tests check the XML, and none of these produced an error.
 

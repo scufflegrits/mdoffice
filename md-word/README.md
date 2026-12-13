@@ -99,7 +99,11 @@ sections:
 
 ## Write Markdown for the pilot
 
-- Use `#` through `###` for headings. The converter also handles paragraphs, bold, italic and inline code.
+- Use `#` through `###` for headings.
+- Write `**bold**`, `*italic*`, `***both***` and `~~struck out~~`, with stars or underscores. Put code in backticks, such as `` `tracker.conf` ``. A star with a space on each side, as in `2 * 3`, stays as typed.
+- Put a backslash before a character to show it as typed, such as `\*not italic\*`. Symbols can be written as entities, such as `&copy;`.
+- End a line with a backslash or two spaces to start a new line in the same paragraph.
+- Link with `[text](https://example.com)`, `<https://example.com>`, a bare `https://` address or `<name@example.com>`. A link can also use a name defined anywhere in the file, as `[text][site]` with a line `[site]: https://example.com`. Only web and email links work in Word. To point to a heading, table or figure, use a reference instead (below).
 - Add a `Table: Caption text` line immediately after each pipe table. The delimiter row controls column alignment.
 - Put each PNG image on its own line, such as `![Alt text](assets/request-handoff.png)`. Add an optional `Figure: Caption text` line immediately after it. The converter uses the alt text if you omit the caption. For an image with empty alt text, supply a caption. PNG paths are relative to the Markdown file. Inline PNG data URIs also work.
 - Put `<!-- pagebreak -->` on its own line to start a new page.
@@ -152,7 +156,7 @@ This creates `templates/Operations-Report.config.json` beside the template. The 
 | `template` | Path to the source `.docx` | Copies the template to carry over the cover, headers, footers, layout, and theme |
 | `metadataTags` | Verified text-control tags in the body, headers, and footers | Inserts the document title, release, and marking from the Markdown file’s frontmatter |
 | `bookmarks` | Verified bookmarks in dedicated paragraphs for the three lists and body | Replaces those paragraphs with the Table of Contents, List of Tables, List of Figures, and converted Markdown |
-| `styles` | Style IDs for headings, body, bullets, tables, captions, images and index entries, and, when the template has them, bullet levels, steps, text under list items, commands, code, notes, cautions, warnings and checklists | Applies the template’s formatting to generated Word content |
+| `styles` | Style IDs for headings, body, bullets, tables, captions, images and index entries, and, when the template has them, bullet levels, steps, text under list items, commands, code, notes, cautions, warnings, checklists and links | Applies the template’s formatting to generated Word content |
 | `pageWidthInches` | Width of the page containing `BodyStart`, minus its left and right margins | Sizes the generated tables |
 | `tocDepth`, `captions`, `repeatTableHeader`, and image limits | Pilot defaults that you can override | Controls TOC levels, caption labels and placement, repeated table headers, and image sizing |
 

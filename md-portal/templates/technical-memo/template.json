@@ -39,6 +39,7 @@
     "caution": "Caution",
     "warning": "Warning",
     "checklist": "Checklist",
+    "link": "Hyperlink",
     "table": "TechnicalMemoTable",
     "cell": "ExhibitCell",
     "image": "ExhibitImage",

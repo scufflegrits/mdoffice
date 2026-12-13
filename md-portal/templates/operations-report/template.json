@@ -39,6 +39,7 @@
     "caution": "Caution",
     "warning": "Warning",
     "checklist": "Checklist",
+    "link": "Hyperlink",
     "table": "OperationsReportTable",
     "cell": "ExhibitCell",
     "image": "ExhibitImage",

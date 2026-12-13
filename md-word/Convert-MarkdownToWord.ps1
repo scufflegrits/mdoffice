@@ -21,9 +21,275 @@ $relationNs = 'http://schemas.openxmlformats.org/package/2006/relationships'
 $contentTypeNs = 'http://schemas.openxmlformats.org/package/2006/content-types'
 $officeRelationNs = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 $utf8 = [Text.UTF8Encoding]::new($false, $true)
-$inlinePattern = '\*\*(?<bold>[^*]+)\*\*|\*(?<italic>[^*]+)\*|\x60(?<code>[^\x60]+)\x60|\[@(?<ref>[^\]\s]+)\]'
 # Filled in just before the body is written: what each [@name] shows, and the bookmark its field points at.
 $referenceFields = @{}
+
+# Inline Markdown: emphasis, code, escapes, entities, links, references and line breaks. Lines that end in a hard
+# line break carry a private-use character instead of the break, U+E000 for two spaces and U+E001 for a backslash.
+$inlineTokenRegex = [regex]::new(
+    '\\(?<esc>[!-/:-@\[-\x60{-~])|(?<ticks>\x60+)|(?<brk>[\uE000\uE001])' +
+    '|(?<ent>&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,31});)' +
+    '|<(?<auto>[A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*|[A-Za-z0-9.!#$%&''*+/=?^_\x60{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)*)>' +
+    '|\[@(?<ref>[^\]\s]+)\]|(?<open>\[)' +
+    '|(?<=^|[\s*_~(\uE000\uE001])(?<bare>(?:https?://|www\.)[^\s<\uE000\uE001]*[^\s<?!.,:;*_~''")\]\uE000\uE001])' +
+    '|(?<delim>\*+|_+|~+)')
+$linkTailRegex = [regex]::new('\G\([ \t]*(?:<(?<url>[^<>]*)>|(?<url>[^\s()<>]*(?:\([^\s()<>]*\)[^\s()<>]*)*))(?:[ \t]+(?:"[^"]*"|''[^'']*''|\([^)]*\)))?[ \t]*\)')
+$linkLabelRegex = [regex]::new('\G\[(?<label>[^\[\]]*)\]')
+$inlineSpecials = [char[]] '\`*_~&<['
+$webAddressPattern = '^(?:https?://|mailto:|www\.)'
+# Links defined elsewhere, as [label]: address lines, by their label in lower case.
+$linkDefinitions = @{}
+# Filled in just before the body is written: the document's relationships, and the one made for each link address.
+$linkRelations = $null
+$linkIds = @{}
+
+function ConvertTo-LinkLabel([string] $Label) {
+    ($Label.Trim() -replace '\s+', ' ').ToLowerInvariant()
+}
+
+# Reads a link that starts with [ at $Start: [text](address), [text][label], [text][] or [label]. Returns its text,
+# address and end, or nothing when it is not a link, so the [ is ordinary text.
+function Find-InlineLink([string] $Text, [int] $Start) {
+    $depth = 0
+    $k = $Start
+    for (; $k -lt $Text.Length; $k++) {
+        $c = $Text[$k]
+        if ($c -eq '\') { $k++ }
+        elseif ($c -eq '[') { $depth++ }
+        elseif ($c -eq ']') { $depth--; if ($depth -eq 0) { break } }
+    }
+    if ($k -ge $Text.Length) { return $null }
+    $label = $Text.Substring($Start + 1, $k - $Start - 1)
+    $after = $k + 1
+    $tail = $script:linkTailRegex.Match($Text, $after)
+    if ($tail.Success) { return @{ Label = $label; Url = $tail.Groups['url'].Value; End = $after + $tail.Length } }
+    $named = $script:linkLabelRegex.Match($Text, $after)
+    $key = ConvertTo-LinkLabel $label
+    $end = $after
+    if ($named.Success) {
+        if ($named.Groups['label'].Value.Trim()) { $key = ConvertTo-LinkLabel $named.Groups['label'].Value }
+        $end = $after + $named.Length
+    }
+    if ($key -and $script:linkDefinitions.ContainsKey($key)) { return @{ Label = $label; Url = $script:linkDefinitions[$key]; End = $end } }
+    $null
+}
+
+# Marks which * _ and ~ runs open and close bold, italics and strikethrough, following the CommonMark rules,
+# so 2 * 3 * 4 and snake_case_name stay as typed.
+function Resolve-Emphasis($Tokens) {
+    for ($c = 0; $c -lt $Tokens.Count; $c++) {
+        $closer = $Tokens[$c]
+        if ($closer.T -ne 'delim' -or -not $closer.Close) { continue }
+        while ($closer.N -gt 0) {
+            $found = -1
+            for ($o = $c - 1; $o -ge 0; $o--) {
+                $opener = $Tokens[$o]
+                if ($opener.T -ne 'delim' -or -not $opener.Open -or $opener.N -eq 0 -or $opener.C -ne $closer.C) { continue }
+                if ($closer.C -eq '~') {
+                    if ($opener.Orig -ne 2 -or $closer.Orig -ne 2) { continue }
+                } elseif (($opener.Close -or $closer.Open) -and ($opener.Orig + $closer.Orig) % 3 -eq 0 -and
+                    -not ($opener.Orig % 3 -eq 0 -and $closer.Orig % 3 -eq 0)) {
+                    continue
+                }
+                $found = $o
+                break
+            }
+            if ($found -lt 0) { break }
+            $opener = $Tokens[$found]
+            $use = if ($closer.C -ne '~' -and ($opener.N -lt 2 -or $closer.N -lt 2)) { 1 } else { 2 }
+            $kind = if ($closer.C -eq '~') { 'Strike' } elseif ($use -eq 2) { 'Bold' } else { 'Italic' }
+            $opener.N -= $use
+            $closer.N -= $use
+            $opener.Opens.Add($kind)
+            $closer.Closes.Add($kind)
+            for ($k = $found + 1; $k -lt $c; $k++) {
+                if ($Tokens[$k].T -eq 'delim') { $Tokens[$k].Open = $false; $Tokens[$k].Close = $false }
+            }
+        }
+    }
+}
+
+function ConvertTo-InlineSegment([string] $Text, $State) {
+    @{ Text = $Text; Bold = $State.Bold -gt 0; Italic = $State.Italic -gt 0; Strike = $State.Strike -gt 0; Code = $false; Link = $null; Ref = $null; Break = $false }
+}
+
+# Splits a paragraph's text into pieces that each have one format: text, code, a link, a [@name] reference or a line break.
+function ConvertFrom-InlineMarkdown([string] $Text) {
+    $segments = [Collections.Generic.List[hashtable]]::new()
+    $state = @{ Bold = 0; Italic = 0; Strike = 0 }
+    if ($Text.IndexOfAny($script:inlineSpecials) -lt 0 -and $Text -notmatch '[\uE000\uE001]|https?://|www\.') {
+        if ($Text) { $segments.Add((ConvertTo-InlineSegment $Text $state)) }
+        return , $segments
+    }
+    $tokens = [Collections.Generic.List[hashtable]]::new()
+    $pos = 0
+    while ($pos -lt $Text.Length) {
+        $m = $script:inlineTokenRegex.Match($Text, $pos)
+        if (-not $m.Success) { $tokens.Add(@{ T = 'text'; S = $Text.Substring($pos) }); break }
+        if ($m.Index -gt $pos) { $tokens.Add(@{ T = 'text'; S = $Text.Substring($pos, $m.Index - $pos) }) }
+        $pos = $m.Index + $m.Length
+        $g = $m.Groups
+        if ($g['esc'].Success) {
+            $tokens.Add(@{ T = 'text'; S = $g['esc'].Value })
+        } elseif ($g['ticks'].Success) {
+            $n = $g['ticks'].Length
+            $close = [regex]::Match($Text.Substring($pos), '(?<!\x60)\x60{' + $n + '}(?!\x60)')
+            if ($close.Success) {
+                $code = $Text.Substring($pos, $close.Index) -replace '[\uE000\uE001]', ' '
+                if ($code.Length -ge 2 -and $code.StartsWith(' ') -and $code.EndsWith(' ') -and $code.Trim()) { $code = $code.Substring(1, $code.Length - 2) }
+                $tokens.Add(@{ T = 'code'; S = $code })
+                $pos += $close.Index + $n
+            } else {
+                $tokens.Add(@{ T = 'text'; S = $g['ticks'].Value })
+            }
+        } elseif ($g['brk'].Success) {
+            $tokens.Add(@{ T = 'break' })
+        } elseif ($g['ent'].Success) {
+            $decoded = [Net.WebUtility]::HtmlDecode($g['ent'].Value) -replace '[\x00-\x08\x0B\x0C\x0E-\x1F]', ([string] [char] 0xFFFD)
+            $tokens.Add(@{ T = 'text'; S = $decoded })
+        } elseif ($g['auto'].Success) {
+            $target = $g['auto'].Value
+            $url = if ($target -match '^[A-Za-z][A-Za-z0-9+.-]*:') { $target } else { "mailto:$target" }
+            $tokens.Add(@{ T = 'link'; Url = $url; Segments = @(ConvertTo-InlineSegment $target @{ Bold = 0; Italic = 0; Strike = 0 }) })
+        } elseif ($g['ref'].Success) {
+            $tokens.Add(@{ T = 'ref'; S = $g['ref'].Value; Raw = $m.Value })
+        } elseif ($g['bare'].Success) {
+            $target = $g['bare'].Value
+            $url = if ($target.StartsWith('www.')) { "http://$target" } else { $target }
+            $tokens.Add(@{ T = 'link'; Url = $url; Segments = @(ConvertTo-InlineSegment $target @{ Bold = 0; Italic = 0; Strike = 0 }) })
+        } elseif ($g['open'].Success) {
+            $link = Find-InlineLink $Text $m.Index
+            if ($link) {
+                $tokens.Add(@{ T = 'link'; Url = $link.Url; Segments = (ConvertFrom-InlineMarkdown $link.Label) })
+                $pos = $link.End
+            } else {
+                $tokens.Add(@{ T = 'text'; S = '[' })
+            }
+        } else {
+            $run = $g['delim'].Value
+            $before = if ($m.Index -gt 0) { $Text[$m.Index - 1] } else { ' ' }
+            $after = if ($pos -lt $Text.Length) { $Text[$pos] } else { ' ' }
+            $spaceBefore = [char]::IsWhiteSpace($before) -or $before -in [char] 0xE000, [char] 0xE001
+            $spaceAfter = [char]::IsWhiteSpace($after) -or $after -in [char] 0xE000, [char] 0xE001
+            $markBefore = [char]::IsPunctuation($before) -or [char]::IsSymbol($before)
+            $markAfter = [char]::IsPunctuation($after) -or [char]::IsSymbol($after)
+            $left = -not $spaceAfter -and (-not $markAfter -or $spaceBefore -or $markBefore)
+            $right = -not $spaceBefore -and (-not $markBefore -or $spaceAfter -or $markAfter)
+            if ($run[0] -eq '_') {
+                $canOpen = $left -and (-not $right -or $markBefore)
+                $canClose = $right -and (-not $left -or $markAfter)
+            } else {
+                $canOpen = $left
+                $canClose = $right
+            }
+            $tokens.Add(@{ T = 'delim'; C = [string] $run[0]; N = $run.Length; Orig = $run.Length; Open = $canOpen; Close = $canClose
+                Opens = [Collections.Generic.List[string]]::new(); Closes = [Collections.Generic.List[string]]::new() })
+        }
+    }
+    Resolve-Emphasis $tokens
+    foreach ($token in $tokens) {
+        switch ($token.T) {
+            'text' { $segments.Add((ConvertTo-InlineSegment $token.S $state)) }
+            'code' { $segment = ConvertTo-InlineSegment $token.S $state; $segment.Code = $true; $segments.Add($segment) }
+            'break' { $segment = ConvertTo-InlineSegment '' $state; $segment.Break = $true; $segments.Add($segment) }
+            'ref' { $segment = ConvertTo-InlineSegment $token.Raw $state; $segment.Ref = $token.S; $segments.Add($segment) }
+            'link' {
+                foreach ($inner in $token.Segments) {
+                    $segment = $inner.Clone()
+                    $segment.Link = $token.Url
+                    $segment.Bold = $segment.Bold -or $state.Bold -gt 0
+                    $segment.Italic = $segment.Italic -or $state.Italic -gt 0
+                    $segment.Strike = $segment.Strike -or $state.Strike -gt 0
+                    $segments.Add($segment)
+                }
+            }
+            'delim' {
+                foreach ($kind in $token.Closes) { $state[$kind]-- }
+                if ($token.N -gt 0) { $segments.Add((ConvertTo-InlineSegment ($token.C * $token.N) $state)) }
+                foreach ($kind in $token.Opens) { $state[$kind]++ }
+            }
+        }
+    }
+    , $segments
+}
+
+# The text a reader sees, without formatting. Used for names, captions and the table of contents.
+function Get-InlinePlainText([string] $Text) {
+    $plain = [Text.StringBuilder]::new()
+    foreach ($segment in (ConvertFrom-InlineMarkdown $Text)) {
+        if ($segment.Break) { [void] $plain.Append(' ') }
+        elseif (-not $segment.Ref) { [void] $plain.Append($segment.Text) }
+    }
+    $plain.ToString()
+}
+
+function Get-LinkRelation([string] $Url) {
+    if ($Url.StartsWith('www.')) { $Url = "http://$Url" }
+    if (-not $script:linkIds.ContainsKey($Url)) {
+        $id = "rIdMarkdownLink$($script:linkIds.Count + 1)"
+        $relation = $script:linkRelations.CreateElement('Relationship', $script:relationNs)
+        $relation.SetAttribute('Id', $id)
+        $relation.SetAttribute('Type', "$script:officeRelationNs/hyperlink")
+        $relation.SetAttribute('Target', $Url)
+        $relation.SetAttribute('TargetMode', 'External')
+        [void] $script:linkRelations.DocumentElement.AppendChild($relation)
+        $script:linkIds[$Url] = $id
+    }
+    $script:linkIds[$Url]
+}
+
+function ConvertTo-InlineRun([string] $Text, [switch] $Bold) {
+    $runs = [Text.StringBuilder]::new()
+    foreach ($segment in (ConvertFrom-InlineMarkdown $Text)) {
+        if ($segment.Break) { [void] $runs.Append('<w:r><w:br/></w:r>'); continue }
+        $properties = ''
+        if ($segment.Code) { $properties += '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/>' }
+        if ($Bold -or $segment.Bold) { $properties += '<w:b/>' }
+        if ($segment.Italic) { $properties += '<w:i/>' }
+        if ($segment.Strike) { $properties += '<w:strike/>' }
+        if ($segment.Ref) {
+            $target = $script:referenceFields[$segment.Ref.ToLowerInvariant()]
+            if ($target) { [void] $runs.Append((Format-ReferenceField $target $properties)) }
+            else { [void] $runs.Append((Format-WordTextRun $segment.Text $properties)) }
+        } elseif ($segment.Link -and $script:linkRelations) {
+            $style = '<w:rStyle w:val="{0}"/>' -f (ConvertTo-XmlText $script:config.styles.link)
+            [void] $runs.Append(('<w:hyperlink xmlns:r="{0}" r:id="{1}" w:history="1">{2}</w:hyperlink>' -f
+                $script:officeRelationNs, (Get-LinkRelation $segment.Link), (Format-WordTextRun $segment.Text ($style + $properties))))
+        } elseif ($segment.Text) {
+            [void] $runs.Append((Format-WordTextRun $segment.Text $properties))
+        }
+    }
+    $runs.ToString()
+}
+
+# Returns the message for a link that cannot work in Word, or nothing. Only web and email links can: a link to
+# another file or a heading would be broken once the document leaves this folder.
+function Get-LinkProblem([string] $Text) {
+    $pattern = '(?<![!\\])\[(?<text>(?:[^\[\]]|\[[^\[\]]*\])*)\](?:\((?:<(?<url>[^<>]*)>|(?<url>[^\s()]*))|\[(?<label>[^\[\]]*)\])?'
+    foreach ($m in [regex]::Matches($Text, $pattern)) {
+        if ($m.Groups['text'].Value.StartsWith('@') -or $m.Groups['text'].Value.StartsWith('^')) { continue }
+        if ($m.Groups['url'].Success) {
+            $url = $m.Groups['url'].Value
+        } else {
+            $named = $m.Groups['label'].Success -and $m.Groups['label'].Value.Trim()
+            $label = if ($named) { $m.Groups['label'].Value } else { $m.Groups['text'].Value }
+            $key = ConvertTo-LinkLabel $label
+            if (-not $script:linkDefinitions.ContainsKey($key)) {
+                if ($m.Groups['label'].Success) {
+                    return "No link is defined as [$label]. Add a line such as '[$label]: https://example.com' to the file."
+                }
+                continue
+            }
+            $url = $script:linkDefinitions[$key]
+        }
+        if ($url -notmatch $script:webAddressPattern) {
+            if ($url.StartsWith('#')) {
+                return "The link to '$url' would not work in Word. To refer to a heading, table or figure, use [@name] instead."
+            }
+            return "The link to '$url' would not work in Word. Only links to web and email addresses are supported."
+        }
+    }
+}
 
 function ConvertTo-XmlText([string] $Text) {
     [Security.SecurityElement]::Escape($Text)
@@ -32,35 +298,6 @@ function ConvertTo-XmlText([string] $Text) {
 function Format-WordTextRun([string] $Text, [string] $Properties = '') {
     if ($Properties) { $Properties = "<w:rPr>$Properties</w:rPr>" }
     '<w:r>{0}<w:t xml:space="preserve">{1}</w:t></w:r>' -f $Properties, (ConvertTo-XmlText $Text)
-}
-
-function ConvertTo-InlineRun([string] $Text, [switch] $Bold) {
-    $plainProperties = ''
-    if ($Bold) { $plainProperties = '<w:b/>' }
-    $runs = [Text.StringBuilder]::new()
-    $offset = 0
-    foreach ($match in [regex]::Matches($Text, $inlinePattern)) {
-        if ($match.Index -gt $offset) {
-            [void] $runs.Append((Format-WordTextRun $Text.Substring($offset, $match.Index - $offset) $plainProperties))
-        }
-        if ($match.Groups['ref'].Success) {
-            $target = $script:referenceFields[$match.Groups['ref'].Value.ToLowerInvariant()]
-            if ($target) { [void] $runs.Append((Format-ReferenceField $target $plainProperties)) }
-            else { [void] $runs.Append((Format-WordTextRun $match.Value $plainProperties)) }
-        } elseif ($match.Groups['bold'].Success) {
-            [void] $runs.Append((Format-WordTextRun $match.Groups['bold'].Value '<w:b/>'))
-        } elseif ($match.Groups['italic'].Success) {
-            [void] $runs.Append((Format-WordTextRun $match.Groups['italic'].Value ($plainProperties + '<w:i/>')))
-        } else {
-            $codeProperties = '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/>' + $plainProperties
-            [void] $runs.Append((Format-WordTextRun $match.Groups['code'].Value $codeProperties))
-        }
-        $offset = $match.Index + $match.Length
-    }
-    if ($offset -lt $Text.Length) {
-        [void] $runs.Append((Format-WordTextRun $Text.Substring($offset) $plainProperties))
-    }
-    $runs.ToString()
 }
 
 function Format-WordParagraph([string] $Style, [string] $Runs, [switch] $NewPage, [string] $Alignment, [string] $Numbering, [int] $Indent) {
@@ -113,7 +350,7 @@ function Format-ReferenceField($Target, [string] $Properties) {
 # Turns a heading or caption into the name used to refer to it: lower case, punctuation removed,
 # spaces changed to hyphens. "Required ports" becomes required-ports.
 function ConvertTo-ReferenceName([string] $Text) {
-    $plain = [regex]::Replace($Text, $script:inlinePattern, '${bold}${italic}${code}')
+    $plain = Get-InlinePlainText $Text
     ($plain.ToLowerInvariant() -replace '[^\p{L}\p{Nd}\s-]', '' -replace '\s+', '-' -replace '-{2,}', '-').Trim('-')
 }
 
@@ -665,7 +902,7 @@ if ($config.captions.table.label -ieq $config.captions.figure.label) { throw 'Ta
 
 $headingPattern = '^(#{1,3})[ \t]+(.+)$'
 $imagePattern = '^!\[(?<alt>[^\]]*)\]\((?:<(?<source>[^>]+)>|(?<source>[^)\s]+))(?:[ \t]+(?:"[^"]*"|''[^'']*''))?\)$'
-$imageStartPattern = '(?<!\\)!\[[^\]]*\]\('
+$imageStartPattern = '(?<!\\)!\[[^\]]*\][\[(]'
 # Markdown that this converter cannot show in Word. Each one stops the conversion, so it never appears as stray text.
 $horizontalLinePattern = '^([-*_])(?:[ \t]*\1){2,}[ \t]*$'
 $underlinePattern = '^(?:=+|-+)[ \t]*$'
@@ -681,6 +918,7 @@ function Get-UnsupportedText([string] $Text) {
         return "The converter does not know the comment $($Matches[0].Trim()). The only comment it knows is <!-- pagebreak -->."
     }
     if ($plain -match $htmlPattern) { return "HTML is not supported: $($Matches[0]). Use Markdown instead." }
+    Get-LinkProblem $plain
 }
 $paragraph = [Collections.Generic.List[string]]::new()
 $itemPattern = '^(?<indent> *)(?:(?<number>[0-9]{1,9})[.)]|(?<bullet>[-*+]))(?:(?<space>[ ]{1,4})(?<text>.*))?$'
@@ -785,6 +1023,55 @@ for ($k = 0; $k -lt $sources.Count; $k++) {
     if ($k -gt 0) { [void] $fileStarts.Add($sources[$k].First) }
     Skip-ExcludedText -Lines $lines -First $sources[$k].First -Last $last
 }
+# Links can be defined anywhere in a file, as [label]: address lines, and used as [text][label] or [label].
+# The definitions are read first, then blanked, so they do not appear in Word and line numbers stay the same.
+$definitionPattern = '^ {0,3}\[(?<label>[^\]\[^@][^\]\[]*)\]:[ \t]*(?:<(?<url>[^<>]*)>|(?<url>\S+))(?:[ \t]+(?:"[^"]*"|''[^'']*''|\([^)]*\)))?[ \t]*$'
+for ($k = 0; $k -lt $sources.Count; $k++) {
+    $last = if ($k + 1 -lt $sources.Count) { $sources[$k + 1].First - 1 } else { $lines.Length - 1 }
+    $fenceMark = $null
+    $afterBreak = $true
+    for ($n = $sources[$k].First; $n -le $last; $n++) {
+        $text = $lines[$n].Trim()
+        if ($fenceMark) {
+            if (Test-FenceEnd $text $fenceMark) { $fenceMark = $null }
+            continue
+        }
+        if ($text -match '^(?<mark>\x60{3,}|~{3,})') { $fenceMark = $Matches['mark']; continue }
+        # A definition cannot interrupt a paragraph, as in the VS Code preview.
+        if ($afterBreak -and $lines[$n] -match $definitionPattern) {
+            $key = ConvertTo-LinkLabel $Matches['label']
+            $url = $Matches['url']
+            if ($linkDefinitions.ContainsKey($key) -and $linkDefinitions[$key] -ne $url) {
+                Add-Problem ($n + 1) "The link [$($Matches['label'])] is already defined with a different address. Give one of them another name."
+            } elseif (-not $linkDefinitions.ContainsKey($key)) {
+                $linkDefinitions[$key] = $url
+            }
+            $lines[$n] = ''
+            continue
+        }
+        $afterBreak = $text -eq ''
+    }
+}
+# An image can use a defined address too, as ![alt][label] on its own line.
+$fenceMark = $null
+for ($n = 0; $n -lt $lines.Length; $n++) {
+    $text = $lines[$n].Trim()
+    if ($fenceMark) {
+        if ((Test-FenceEnd $text $fenceMark) -or $fileStarts.Contains($n + 1)) { $fenceMark = $null }
+        continue
+    }
+    if ($text -match '^(?<mark>\x60{3,}|~{3,})') { $fenceMark = $Matches['mark']; continue }
+    if ($lines[$n] -notmatch '^(?<indent>[ \t]*)!\[(?<alt>[^\]]*)\]\[(?<label>[^\]]*)\][ \t]*$') { continue }
+    $label = if ($Matches['label'].Trim()) { $Matches['label'] } else { $Matches['alt'] }
+    $key = ConvertTo-LinkLabel $label
+    if ($linkDefinitions.ContainsKey($key)) {
+        $lines[$n] = '{0}![{1}](<{2}>)' -f $Matches['indent'], $Matches['alt'], $linkDefinitions[$key]
+    } else {
+        Add-Problem ($n + 1) "No image is defined as [$label]. Add a line such as '[$label]: images/picture.png' to the file."
+        $lines[$n] = ''
+        if ($n + 1 -lt $lines.Length -and $lines[$n + 1] -match '^Figure:') { $lines[$n + 1] = '' }
+    }
+}
 if ($hasParts) {
     $mainEnd = if ($sources.Count -gt 1) { $sources[1].First } else { $lines.Length }
     for ($n = 0; $n -lt $mainEnd; $n++) {
@@ -871,12 +1158,23 @@ for ($n = 0; $n -lt $lines.Length; $n++) {
     }
 }
 
+# Adds a line to the paragraph. Two spaces or a backslash at the end of a line break the line there.
+function Add-ParagraphLine([int] $Index, [string] $Line) {
+    if ($script:lines[$Index] -match '\S {2,}$') { $Line += [char] 0xE000 }
+    elseif ($Line -match '(?<!\\)(?:\\\\)*\\$') { $Line = $Line.Substring(0, $Line.Length - 1) + [char] 0xE001 }
+    $script:paragraph.Add($Line)
+}
+
 # Text that runs over several lines is joined into one paragraph. A paragraph can be body text, a step or a note.
 $paragraphInfo = @{ Kind = 'body'; Depth = 0 }
 function Close-Paragraph {
     if ($script:paragraph.Count -gt 0) {
         $block = $script:paragraphInfo.Clone()
-        $block.Text = $script:paragraph -join ' '
+        # A line that ends in a line break joins the next without a space. A break at the very end does nothing.
+        $text = ($script:paragraph -join ' ') -replace '([\uE000\uE001]) ', '$1'
+        if ($text.EndsWith([char] 0xE000)) { $text = $text.Substring(0, $text.Length - 1) }
+        elseif ($text.EndsWith([char] 0xE001)) { $text = $text.Substring(0, $text.Length - 1) + '\' }
+        $block.Text = $text
         $script:blocks.Add($block)
         $script:paragraph.Clear()
     }
@@ -1048,7 +1346,7 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
             Add-Problem $lineNumber "The image could not be embedded. $($_.Exception.Message)"
             continue
         }
-        $blocks.Add(@{ Kind = 'figure'; Alt = $alt; Text = $caption; Bytes = $bytes; Size = $size; Name = ConvertTo-ReferenceName $caption; Index = $lineNumber - 1 })
+        $blocks.Add(@{ Kind = 'figure'; Alt = (Get-InlinePlainText $alt); Text = (Get-InlinePlainText $caption); Bytes = $bytes; Size = $size; Name = ConvertTo-ReferenceName $caption; Index = $lineNumber - 1 })
     } elseif ($isTable) {
         $lineNumber = $i + 1
         $row = @(Split-TableRow $line)
@@ -1097,22 +1395,22 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
             continue
         }
         if ($tableOk) {
-            $blocks.Add(@{ Kind = 'table'; Text = $caption; Rows = $rows.ToArray(); Alignments = @($alignments); Name = ConvertTo-ReferenceName $caption; Index = $lineNumber - 1 })
+            $blocks.Add(@{ Kind = 'table'; Text = (Get-InlinePlainText $caption); Rows = $rows.ToArray(); Alignments = @($alignments); Name = ConvertTo-ReferenceName $caption; Index = $lineNumber - 1 })
         }
     } elseif ($line -match $notePattern) {
         $kind = $Matches['kind'].ToLowerInvariant()
         if (Test-TemplateStyle -Key $kind -What "$($kind)s" -Line ($i + 1)) {
             $paragraphInfo = @{ Kind = $kind; Depth = $listDepth[$i] }
-            $paragraph.Add($line)
+            Add-ParagraphLine $i $line
         }
-    } elseif ($line -match '^(!\[|#{4,}\s|~~~|\x60{3,}|>|(?:Figure|Table):|[0-9]+[.)]\s|<)') {
+    } elseif ($line -match '^(!\[|#{4,}\s|~~~|\x60{3,}|>|(?:Figure|Table):|[0-9]+[.)]\s|<(?![A-Za-z][A-Za-z0-9+.-]*:|[^\s<>@]+@))') {
         Add-Problem ($i + 1) "Unsupported Markdown or misplaced caption: $line"
     } else {
         if ($paragraph.Count -eq 0 -and $paragraphInfo.Kind -eq 'body') {
             $paragraphInfo.Depth = $listDepth[$i]
             if ($listDepth[$i] -gt 0 -and -not (Test-TemplateStyle -Key 'listText' -What 'text inside lists' -Line ($i + 1))) { continue }
         }
-        $paragraph.Add($line)
+        Add-ParagraphLine $i $line
     }
 }
 Close-Paragraph
@@ -1177,6 +1475,7 @@ try {
         $doc = Read-Part $zip 'word/document.xml'
         $ns = Get-WordNamespace $doc
         $rels = Read-Part $zip 'word/_rels/document.xml.rels'
+        $script:linkRelations = $rels
         $contentTypes = Read-Part $zip '[Content_Types].xml'
         $styleDoc = Read-Part $zip 'word/styles.xml'
         $styleNs = Get-WordNamespace $styleDoc
@@ -1283,7 +1582,7 @@ try {
             } elseif ($block.Parts.Kind -eq 'appendix') {
                 $field.Result = $block.Parts.Prefix
             } else {
-                $field.Result = [regex]::Replace($block.Text, $inlinePattern, '${bold}${italic}${code}')
+                $field.Result = Get-InlinePlainText $block.Text
             }
             $script:referenceFields[$block.Name] = $field
         }
@@ -1296,7 +1595,7 @@ try {
                 'heading' {
                     # A template that numbers its headings shows Word's number, so a typed one would appear twice.
                     $shown = if ($headingsNumbered -and $block.Parts.Kind -eq 'number') { $block.Parts.Rest } else { $block.Text }
-                    $entryText = [regex]::Replace($shown, $inlinePattern, '${bold}${italic}${code}')
+                    $entryText = Get-InlinePlainText $shown
                     $entry = ConvertTo-IndexEntry -Id ($nextId++) -Text $entryText -Style $config.styles.tocEntries[$block.Level - 1]
                     if ($block.Level -le $config.tocDepth) { $allIndexes.contents.Add($entry) }
                     $inner = ConvertTo-InlineRun $shown

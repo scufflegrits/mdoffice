@@ -237,7 +237,7 @@ foreach ($role in $preferredCaptions.Keys) {
         $config.styles[$role] = if ($styleById.ContainsKey($preferred)) { $preferred } else { 'Caption' }
     }
 }
-# Bullet levels, steps, commands, code, notes and checklists are added only when the template has the usual styles. Otherwise the converter
+# Bullet levels, steps, commands, code, notes, checklists and links are added only when the template has the usual styles. Otherwise the converter
 # reports that the template has no style for them, and an override can name a stand-in.
 $optionalStyles = [ordered] @{
     steps = @('ListNumber', 'ListNumber2', 'ListNumber3')
@@ -248,6 +248,7 @@ $optionalStyles = [ordered] @{
     note = 'Note'
     caution = 'Caution'
     warning = 'Warning'
+    link = 'Hyperlink'
 }
 # Nested bullets need one style for each level. Without them, only the top level can be used.
 if ($config.styles.bullet -ceq 'ListBullet' -and $styleById.ContainsKey('ListBullet2') -and $styleById.ContainsKey('ListBullet3')) {
@@ -268,7 +269,7 @@ if ($config.styles.headings -isnot [array] -or $config.styles.headings.Count -ne
     throw 'Provide three heading IDs, three TOC entry IDs, and a tocDepth of 1, 2, or 3.'
 }
 foreach ($role in $config.styles.Keys) {
-    $type = if ($role -eq 'table') { 'table' } else { 'paragraph' }
+    $type = switch ($role) { 'table' { 'table' } 'link' { 'character' } default { 'paragraph' } }
     if ($role -in 'headings', 'tocEntries', 'steps', 'listText', 'bullet') {
         foreach ($id in $config.styles[$role]) {
             Confirm-TemplateStyle -StyleById $styleById -Id $id -Type $type -Role $role
