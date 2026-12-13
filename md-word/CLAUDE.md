@@ -306,6 +306,7 @@ The user's rule: if an image shows up in the VS Code preview of the Markdown fil
 - If an image cannot be read, stop and name both the image and the Markdown line. Never leave a gap in the document.
 - Images at web addresses, including SharePoint, are for later. Stop with a clear message for now. See `../md-portal/md-portal-roadmap.md`.
 - **Default:** support PNG, JPG and GIF. The older snapshot accepted only PNG files at relative paths.
+- **Decided.** Store each different picture once. When the same picture appears several times, even through different paths, every use points at the one stored copy. The older snapshot stored a copy for every use, so a test document using two pictures 295 times each was 7.2 MB instead of 163 KB. The converter in this repository now compares a SHA-256 hash of each picture's bytes. See `Add-Image` and `tests/Images.Tests.ps1`. Each use still needs its own `wp:docPr` ID.
 
 Check how file share paths must be written to show up in the VS Code preview. Markdown treats a backslash as an escape, so `\\server\share` may need to be written with forward slashes. Document the form that works in the README.
 

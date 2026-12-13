@@ -171,26 +171,33 @@ function Get-PngSize([byte[]] $Bytes) {
     throw 'The PNG is incomplete or has no image data.'
 }
 
-function Add-Image($Image, $Relations, $Zip, $Config) {
+# Stores each different picture once. $Stored maps a picture's SHA-256 hash to its relationship ID,
+# so every later use of the same picture points at the copy already in the file.
+function Add-Image($Image, $Relations, $Zip, $Config, [hashtable] $Stored) {
     $size = $Image.Size
     $widthLimit = [double] $Config.maxImageWidthInches * 914400
     $heightLimit = [double] $Config.maxImageHeightInches * 914400
     $scale = [Math]::Min(9525, [Math]::Min($widthLimit / $size.Width, $heightLimit / $size.Height))
     $width = [long] ($size.Width * $scale)
     $height = [long] ($size.Height * $scale)
-    $id = "rIdPilotImage$($Image.Id)"
-    if ($Relations.DocumentElement.SelectSingleNode("*[@Id='$id']")) {
-        throw "Image relationship '$id' is in use."
+    $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([byte[]] $Image.Bytes))
+    $id = $Stored[$hash]
+    if (-not $id) {
+        $id = "rIdPilotImage$($Image.Id)"
+        if ($Relations.DocumentElement.SelectSingleNode("*[@Id='$id']")) {
+            throw "Image relationship '$id' is in use."
+        }
+        $file = "media/pilot-image-$($Image.Id).png"
+        if ($Zip.GetEntry("word/$file")) { throw "Image part '$file' is in use." }
+        $relation = $Relations.CreateElement('Relationship', $relationNs)
+        $relation.SetAttribute('Id', $id)
+        $relation.SetAttribute('Type', "$officeRelationNs/image")
+        $relation.SetAttribute('Target', $file)
+        [void] $Relations.DocumentElement.AppendChild($relation)
+        $stream = $Zip.CreateEntry("word/$file").Open()
+        try { $stream.Write($Image.Bytes, 0, $Image.Bytes.Length) } finally { $stream.Dispose() }
+        $Stored[$hash] = $id
     }
-    $file = "media/pilot-image-$($Image.Id).png"
-    if ($Zip.GetEntry("word/$file")) { throw "Image part '$file' is in use." }
-    $relation = $Relations.CreateElement('Relationship', $relationNs)
-    $relation.SetAttribute('Id', $id)
-    $relation.SetAttribute('Type', "$officeRelationNs/image")
-    $relation.SetAttribute('Target', $file)
-    [void] $Relations.DocumentElement.AppendChild($relation)
-    $stream = $Zip.CreateEntry("word/$file").Open()
-    try { $stream.Write($Image.Bytes, 0, $Image.Bytes.Length) } finally { $stream.Dispose() }
 
     $alt = ConvertTo-XmlText $Image.Alt
     @"
@@ -564,6 +571,7 @@ try {
             if ($found[$key] -eq 0) { throw "No template control found for '$key'." }
         }
         $nextId = 1000
+        $storedImages = @{}
         foreach ($occupied in $doc.SelectNodes('//w:bookmarkStart | //wp:docPr', $ns)) {
             $rawId = $occupied.GetAttribute('id', $wordNs)
             if (-not $rawId) { $rawId = $occupied.GetAttribute('id') }
@@ -611,7 +619,7 @@ try {
                         [void] $body.Append((Format-WordTable -Rows $block.Rows -Alignments $block.Alignments -Config $config))
                     } else {
                         $image = @{ Id = $nextId++; Bytes = $block.Bytes; Alt = $block.Alt; Size = $block.Size }
-                        $drawing = Add-Image -Image $image -Relations $rels -Zip $zip -Config $config
+                        $drawing = Add-Image -Image $image -Relations $rels -Zip $zip -Config $config -Stored $storedImages
                         [void] $body.Append((Format-WordParagraph $config.styles.image $drawing -NewPage:($newPage -and -not $above)))
                     }
                     if (-not $above) { [void] $body.Append($captionXml) }
