@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Markdown to Word</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="bar">
+    <h1>Markdown to Word</h1>
+    <button type="button" class="quiet" id="quit">Quit</button>
+  </header>
+
+  <p class="startup" id="startup" role="alert" hidden></p>
+
+  <main id="main">
+    <section class="gallery" aria-labelledby="gallery-title">
+      <h2 id="gallery-title">Choose a template</h2>
+      <div class="covers" id="covers" role="radiogroup" aria-labelledby="gallery-title"></div>
+    </section>
+
+    <section class="job" aria-label="Document">
+      <div class="field">
+        <h2 id="file-title">Markdown file</h2>
+        <div class="row">
+          <div class="path" id="file-path"><span class="none">None chosen</span></div>
+          <button type="button" id="choose-file" aria-describedby="file-title file-path">Browse…</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <h2 id="folder-title">Save Word file to</h2>
+        <div class="row">
+          <div class="path" id="folder-path"><span class="none">Same folder as the Markdown file</span></div>
+          <button type="button" id="choose-folder" aria-describedby="folder-title folder-path">Browse…</button>
+        </div>
+        <button type="button" class="link" id="reset-folder" hidden>Use the Markdown file’s folder</button>
+      </div>
+
+      <div class="go">
+        <button type="button" class="primary" id="convert" disabled>Convert</button>
+        <p class="hint" id="hint"></p>
+      </div>
+
+      <div class="outcome" id="outcome" role="status" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <dialog id="replace" aria-labelledby="replace-title">
+    <h2 id="replace-title">Replace the existing Word file?</h2>
+    <p id="replace-text"></p>
+    <form method="dialog" class="actions">
+      <button value="cancel" autofocus>Keep it</button>
+      <button value="replace" class="primary">Replace</button>
+    </form>
+  </dialog>
+
+  <!-- Prototype only. Replace mock.js with a script that defines the same `portal` functions. -->
+  <script src="mock.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

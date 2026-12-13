@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 612 792" font-family="'Times New Roman', Times, serif">
+<rect width="612" height="792" fill="#fff"/>
+<text x="62" y="172" font-size="15" font-weight="700" fill="#86395a">[Marking]</text>
+<text x="62" y="202" font-size="17" font-weight="700" fill="#86395a">TECHNICAL MEMO</text>
+<line x1="62" x2="550" y1="212" y2="212" stroke="#86395a" stroke-width="1.5"/>
+<text x="60" y="282" font-size="50" font-weight="700" fill="#3f2039">[Document title]</text>
+<text x="62" y="330" font-size="20" fill="#55606c">Release [release]</text>
+</svg>

@@ -40,6 +40,10 @@ The title, signers and revision history come from the frontmatter the engineer t
 - A mistake in the Markdown shows the converter's message, including the file and line number.
 - An existing Word file is never replaced without asking.
 
+## The page already exists
+
+`ui/` holds a working visual prototype of the page. Keep its layout and wording, and connect it instead of building a new one. `ui/README.md` lists the functions the Python server has to provide. The covers in `ui/sample-covers/` are made-up examples.
+
 ## How it works
 
 **Decided**
