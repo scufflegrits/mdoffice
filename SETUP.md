@@ -8,14 +8,25 @@ You need about 15 minutes and an internet connection. No administrator rights ar
 
 PowerShell 7 runs the converter and the setup scripts. It is not the "Windows PowerShell" that comes with Windows. Both are on the approved software list, along with VS Code.
 
+Many PCs already have it. Check first:
+
 - [ ] Open **Windows PowerShell** from the Start menu, and run:
+
+  ~~~powershell
+  pwsh -Version
+  ~~~
+
+  If it says `pwsh` is not recognised, PowerShell 7 is not installed. If it prints `PowerShell 7.4` or later, it is ready: skip to "Open PowerShell 7" below. If PowerShell 7 is managed by IT on your PC, leave its version to them.
+- [ ] Otherwise, install or update it:
 
   ~~~powershell
   winget install --id Microsoft.PowerShell --source winget --accept-package-agreements --accept-source-agreements
   ~~~
 
+  The same command installs PowerShell 7 if it is missing, and updates it if it is older. Use `install`, not `upgrade`: `upgrade` fails when nothing is installed yet. If the newest version is already there, winget says "No available upgrade found", which is fine.
+
   If Windows asks for permission to make changes, allow it. If you are not allowed to, ask IT to install PowerShell 7 for you.
-- [ ] Close that window. Open **PowerShell 7** from the Start menu (its icon is black). Use it for every step from here on.
+- [ ] Close that window, and open **PowerShell 7** from the Start menu (its icon is black). Use it for every step from here on.
 - [ ] **Check:** this prints 7.4 or later.
 
   ~~~powershell
@@ -31,6 +42,8 @@ VS Code is where you write Markdown and see its preview. The portal's **Open in 
   ~~~powershell
   winget install --id Microsoft.VisualStudioCode --source winget --scope user --accept-package-agreements --accept-source-agreements
   ~~~
+
+  If VS Code is already installed, this updates it, or says "No available upgrade found". Either is fine.
 
 - [ ] Close PowerShell 7 and open it again, so it finds the `code` command.
 - [ ] **Check:** this prints a version number on its first line.
