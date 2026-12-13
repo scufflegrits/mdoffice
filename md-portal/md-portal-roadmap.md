@@ -4,6 +4,13 @@ Good ideas that are **not** part of the proof of concept. `CLAUDE.md` describes 
 
 An idea is ready to move when the proof of concept works, someone other than the user has tried it, and the idea fixes a problem that person really had.
 
+See the [project roadmap](../ROADMAP.md) for priorities across the portal and converter.
+
+## Delivered in the proof of concept
+
+- **Mermaid figures.** The converter renders diagrams locally. The portal reports check results and reuses the pictures during the same conversion job.
+- **Template supplements.** The portal identifies available supplements, lets the user leave one out and shows the changes reported by the converter. Current support covers paragraph and character styles.
+
 ## Ideas
 
 | Idea | Why it helps | Why it waits |
@@ -14,8 +21,6 @@ An idea is ready to move when the proof of concept works, someone other than the
 | Web and SharePoint images | Documents can use images stored online | Sign-in needs to be worked out |
 | Starter document for each template | New engineers do not begin with a blank page | Needs a settled set of frontmatter fields |
 | Draft checkbox | Easy review copies | Not part of the proof of concept. The converter in this repository has `-Draft`; check that the development copy does too. |
-| Mermaid diagrams | Diagrams written in Markdown appear in Word as numbered figures | Planned in md-word first. See "Mermaid diagrams" in `../md-word/CLAUDE.md`. The portal only shows the problems the check reports. |
-| Template supplements | A group's own styles beside the official template, overriding its styles or adding new ones, such as a horizontal line | Planned in md-word first. See "Template supplements" in `../md-word/CLAUDE.md`. The portal would show the supplement on the template's tile, and what it overrides in the check result. |
 | Stop when idle | The portal stops by itself after some hours with no page open, since the desktop shortcut gives it no window to close | It uses almost nothing while waiting, and Quit, signing out or restarting stops it |
 | PowerPoint | Slides from Markdown | Needs its own converter |
 | Run on a server | Nothing to install on each PC | Needs a host, and changes how files get in and out |

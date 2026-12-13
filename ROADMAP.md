@@ -1,0 +1,41 @@
+# mdoffice development roadmap
+
+Development priorities as of 13 December 2026. The goal is for an engineer to maintain a document in Markdown and produce a Word file ready for review without manual formatting.
+
+Use this page to choose the next milestone. The [converter specification](md-word/CLAUDE.md) and [portal specification](md-portal/CLAUDE.md) define how features should work. The [test matrix](test-matrix.md) records what has actually passed. The [portal roadmap](md-portal/md-portal-roadmap.md) holds detailed ideas for later.
+
+## Current milestone — verify the Windows workflow
+
+The converter and portal support split documents, cross-references, draft watermarks, template supplements and locally rendered Mermaid figures. Mac and Windows lab results are available. Managed Windows and desktop Word checks remain open.
+
+Use the [work-PC checklist](work-pc-checks.md) on 14 December. Keep machine-specific results in the work environment.
+
+- Verify setup, the project Python, portal startup and conversion under corporate policies.
+- With IT security aware, check headless Edge, temporary profile cleanup and existing browser tabs.
+- Open a representative DOCX in desktop Word. Check for repair prompts, refresh fields and verify captions, references, indexes, footer totals and enlargement of a diagram on a larger sheet.
+- Verify that a separate Word instance can open, update, save and close a test copy without affecting existing documents. Starting Word through COM proves only the first step.
+
+## Current development
+
+1. **Appendices — implemented, pending Word verification.** The converter assigns letters by order and restarts captions and chapter page numbers. Regression tests cover the former “Section 5” error and swapped appendix files. Check the [appendix example](md-word/format-tests/appendices.md) in Word after updating fields. Verify that the contents and footer both show the chapter prefix.
+2. **Table widths.** Compare a short identifier column with a long description column. Give the description more room while keeping the table within the margins.
+3. **Draft checkbox.** Expose the converter's `-Draft` option in the portal. A document marked `status: draft` must retain its watermark regardless of the checkbox.
+
+## Proposed delivery order
+
+The first priority is the finishing step once desktop Word is available. Appendix work can proceed independently while that validation is pending.
+
+| Priority | Work | Acceptance check |
+| --- | --- | --- |
+| 1 | Finish in Word with `-Finish` | Update fields in the body, headers and footers, refresh the contents and exhibit lists, and report broken references. Close only the Word instance started for this job. If automation is unavailable, preserve the DOCX and explain manual finishing. |
+| 2 | Appendix numbering and references | Single and split documents assign letters in order. Headings, references and captions follow renumbering. Table and figure counts restart in each appendix. Check chapter page numbers in the footer and contents early. |
+| 3 | Opening pages and body pagination | Roman numerals on opening pages give way to page 1 in the body. Landscape sections preserve numbering. |
+| 4 | Extended document metadata | Confirm the actual template fields and which ones are required. Populate document number, cover, headers and footers consistently. |
+| 5 | Signatures and revision history | Generate both from agreed metadata and verify references after sections move. |
+| 6 | Table layout | Improve column widths and check caption placement and repeated headers on multipage tables. |
+| 7 | Official templates as published | Agree on a mapping approach with a representative template before implementation. Verify that the original stays untouched. |
+| 8 | Portal template management | Add or replace validated templates without manual folder edits. |
+
+## Longer term
+
+After the Word workflow has been tried by another engineer, revisit shared template libraries, starter documents, PDF export, Word import and mapping review comments or tracked changes back to Markdown. Prioritize Word import earlier if the first production document requires it. Revisit Markdown-to-PowerPoint once the Word workflow is established.

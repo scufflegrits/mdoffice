@@ -109,6 +109,11 @@ Then try the sample template supplement. Copy `supplement.json` and `supplement.
 | Supplement: in the portal | After a restart, **Use supplement** under the cover, ticked, and a sentence saying what it changes after a check | | |
 | Supplement: box cleared | The check reports the `---` line again, and a converted file has the template's own Note style | | |
 
+### Appendix checks in desktop Word
+
+- [ ] Convert [appendices.md](md-word/format-tests/appendices.md). Confirm Word opens it without repair. Follow the [field and reordering checks](md-word/format-tests/README.md#appendicesmd).
+- [ ] Record chapter labels, page numbers and refreshed references in the contents, lists, body and footer. In particular, look for duplicated “Appendix” or missing chapter letters.
+
 ## 5. Edge settings
 
 These decide whether Edge can draw Mermaid diagrams in a separate headless profile on this PC, and confirm that the portal's page is never sent through the proxy.

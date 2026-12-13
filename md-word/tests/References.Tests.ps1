@@ -24,10 +24,12 @@ BeforeAll {
         try {
             $reader = [IO.StreamReader]::new($zip.GetEntry('word/document.xml').Open())
             try { $document = [xml] $reader.ReadToEnd() } finally { $reader.Dispose() }
+            $reader = [IO.StreamReader]::new($zip.GetEntry('word/numbering.xml').Open())
+            try { $numbering = [xml] $reader.ReadToEnd() } finally { $reader.Dispose() }
         } finally { $zip.Dispose() }
         $ns = [Xml.XmlNamespaceManager]::new($document.NameTable)
         $ns.AddNamespace('w', $WordNs)
-        @{ Document = $document; Ns = $ns }
+        @{ Document = $document; Ns = $ns; Numbering = $numbering }
     }
 
     # Shows a paragraph as text, with each field written as {instruction|result}.
@@ -157,12 +159,12 @@ Read [@install-the-server], [@configure-the-service], [@port-list] and [@2026-re
     }
 
     It 'shows the typed section number, or the appendix label, as a live field' {
-        Get-FieldText @(Find-Paragraph 'Read')[0] | Should -Match '^Read Section \{REF _Ref\d+ \\h\|2\}, Section \{REF _Ref\d+ \\h\|2\.1\}, \{REF _Ref\d+ \\h\|Appendix A\} and \{REF _Ref\d+ \\h\|2026 results\}\.$'
+        Get-FieldText @(Find-Paragraph 'Read')[0] | Should -Match '^Read Section \{REF _Ref\d+ \\h\|2\}, Section \{REF _Ref\d+ \\h\|2\.1\}, \{REF _Ref\d+ \\w \\h\|Appendix A\} and \{REF _Ref\d+ \\h\|2026 results\}\.$'
     }
 
-    It 'keeps the typed number in the heading, and bookmarks only the number' {
+    It 'bookmarks typed body numbers and the automatically numbered appendix paragraph' {
         @(Find-Paragraph 'Install the server')[-1].InnerText | Should -Be '2 Install the server'
-        @((Get-BookmarkText).Values) | Should -Be @('2', '2.1', '2026 results', 'Appendix A')
+        @((Get-BookmarkText).Values) | Should -Be @('2', '2.1', '2026 results', 'Port List')
     }
 }
 
@@ -201,5 +203,89 @@ Describe 'Names' {
 
     It 'ignores typed section numbers, punctuation and formatting' {
         @(Get-CheckProblem "See [@configure-the-service], [@whats-new], [@a-b-c] and [@a-1].`n`n# 1 Start`n`n## 1.2 Configure *the* service`n`n## What's new?`n`n## A **b** -- c`n`n## A.1`n").Count | Should -Be 1
+    }
+}
+
+Describe 'Appendix numbering in a numbered template' {
+    BeforeAll {
+        $script:Word = ConvertTo-WordXml (@'
+# One
+# Two
+# Three
+# Four
+
+Read [@ports], [@clients], [@ports-by-site], [@routing], [@codes] and [@errors].
+
+| Port |
+| --- |
+| 1 |
+Table: Body table
+
+# Appendix: Ports
+
+## B.3 Clients
+
+| Port |
+| --- |
+| 2 |
+Table: Ports by site
+
+![Route](assets/request-handoff.png)
+Figure: Routing
+
+# Appendix B: Codes
+
+| Code |
+| --- |
+| 3 |
+Table: Errors
+'@) (New-NumberedTemplate)
+    }
+
+    It 'uses a separate appendix sequence instead of Section 5' {
+        $read = Get-FieldText @(Find-Paragraph 'Read')[0]
+        $read | Should -Match '\|Appendix A\}'
+        $read | Should -Match 'Section \{REF [^|]+\|A\.1\}'
+        $read | Should -Match '\|Appendix B\}'
+        $read | Should -Not -Match '\|5\}'
+    }
+    It 'links the appendix headings to one multilevel Word list independent of the body' {
+        $names = $Word.Ns
+        $paragraphs = $Word.Document.SelectNodes('//w:body/w:p[w:pPr/w:numPr]', $names)
+        $levels = @($paragraphs | ForEach-Object { $_.SelectSingleNode('w:pPr/w:numPr/w:ilvl', $names).GetAttribute('val',$WordNs) })
+        $levels | Should -Be @('0','1','0')
+        $ids = @($paragraphs | ForEach-Object { $_.SelectSingleNode('w:pPr/w:numPr/w:numId', $names).GetAttribute('val',$WordNs) } | Select-Object -Unique)
+        $ids.Count | Should -Be 1
+        $ids[0] | Should -Not -Be '90'
+        $abstract = $Word.Numbering.SelectSingleNode("//w:num[@w:numId='$($ids[0])']/w:abstractNumId", $names).GetAttribute('val',$WordNs)
+        $definition = $Word.Numbering.SelectSingleNode("//w:abstractNum[@w:abstractNumId='$abstract']", $names)
+        $definition.SelectSingleNode('w:lvl/w:numFmt', $names).GetAttribute('val',$WordNs) | Should -Be upperLetter
+        @($definition.SelectNodes('w:lvl/w:lvlText', $names) | ForEach-Object { $_.GetAttribute('val',$WordNs) }) |
+            Should -Be @('Appendix %1','%1.%2','%1.%2.%3')
+    }
+
+    It 'restarts captions and puts appendix numbers in both lists and references' {
+        $read = Get-FieldText @(Find-Paragraph 'Read')[0]
+        foreach ($label in 'Table A-1','Figure A-1','Table B-1') {
+            $read | Should -Match ([regex]::Escape("|$label}"))
+            @(Find-Paragraph "$label. *").Count | Should -BeGreaterThan 0
+        }
+        (Get-FieldText @(Find-Paragraph 'Ports by site')[-1]) | Should -Match 'SEQ Table .+\\s 1'
+    }
+}
+
+Describe 'Appendix checks' {
+    It 'warns when typed letters and subsection numbers are stale' {
+        $path = New-Document "# Appendix C: Ports`n`n## C.4 Clients`n`n### C.4.2 Details"
+        $report = & $Converter -Markdown $path -TemplateConfig $Config -Check | ConvertFrom-Json
+        $report.problems.Count | Should -Be 0
+        $report.warnings.Count | Should -Be 3
+        $report.warnings[0] | Should -Match 'Appendix A'
+        $report.warnings[2] | Should -Match 'A\.1\.1'
+    }
+    It 'rejects missing titles, skipped levels and body headings after an appendix' {
+        $problems = @(Get-CheckProblem "# Appendix:`n`n# Appendix: Ports`n`n### Details`n`n# Body")
+        $problems.Count | Should -Be 3
+        $problems.line | Should -Be @(7,11,13)
     }
 }

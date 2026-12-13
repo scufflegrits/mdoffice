@@ -363,8 +363,7 @@ function ConvertTo-ReferenceName([string] $Text) {
 # as many parts as the heading has levels, so "## 2026 results" keeps its year.
 function Split-HeadingNumber([string] $Text, [int] $Level) {
     if ($Level -eq 1 -and $Text -match '^(?<prefix>Appendix(?:[ \t]+(?<letter>[A-Z]))?)(?<sep>[ \t]*:[ \t]*)(?<rest>\S.*)$') {
-        $kind = if ($Matches['letter']) { 'appendix' } else { '' }
-        return @{ Kind = $kind; Prefix = $Matches['prefix']; Separator = $Matches['sep']; Rest = $Matches['rest'] }
+        return @{ Kind = 'appendix'; Prefix = $Matches['prefix']; Separator = $Matches['sep']; Rest = $Matches['rest'] }
     }
     $first = if ($Level -eq 1) { '[0-9]+' } else { '(?:[0-9]+|[A-Z])' }
     if ($Text -match ('^(?<prefix>' + $first + '(?:\.[0-9]+){' + ($Level - 1) + '}\.?)(?<sep>[ \t]+)(?<rest>\S.*)$')) {
@@ -431,15 +430,47 @@ function Format-WordIndex([string] $Instruction, [object[]] $Entries, [string] $
     }
 }
 
-function Format-WordCaption($Entry, [string] $Label, [int] $Number, [string] $Text, [string] $Style, [switch] $NewPage, $Reference, [switch] $KeepNext) {
+function Format-WordCaption($Entry, [string] $Label, [string] $Number, [string] $ChapterStyle, [string] $Text, [string] $Style, [switch] $NewPage, $Reference, [switch] $KeepNext) {
     $runs = Format-BookmarkStart $Entry
     # A reference shows "Table 3", so its bookmark covers only the label and number, not the caption text.
     if ($Reference) { $runs += Format-BookmarkStart $Reference }
-    $runs += (Format-WordTextRun "$Label ") + (Format-FieldStart "SEQ $Label \* ARABIC") + (Format-WordTextRun "$Number")
+    $runs += Format-WordTextRun "$Label "
+    $sequence = "SEQ $Label \* ARABIC"
+    if ($ChapterStyle) {
+        $letter, $Number = $Number -split '-', 2
+        $runs += (Format-FieldStart "STYLEREF $ChapterStyle \s") + (Format-WordTextRun $letter)
+        $runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>' + (Format-WordTextRun '-')
+        $sequence += ' \s 1'
+    }
+    $runs += (Format-FieldStart $sequence) + (Format-WordTextRun $Number)
     $runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
     if ($Reference) { $runs += Format-BookmarkEnd $Reference }
     $runs += (Format-WordTextRun ". $Text") + (Format-BookmarkEnd $Entry)
     Format-WordParagraph $Style $runs -NewPage:$NewPage -KeepNext:$KeepNext
+}
+
+# Keep the template's heading styles and TOC levels. A separate multilevel list
+# supplies chapter letters without advancing the template's body numbering.
+function Add-AppendixList($Numbering, $Ns, [int] $Id) {
+    $abstractId = 0
+    foreach ($node in $Numbering.SelectNodes('/w:numbering/w:abstractNum', $Ns)) {
+        $abstractId = [Math]::Max($abstractId, 1 + [int] $node.GetAttribute('abstractNumId', $script:wordNs))
+    }
+    $root = $Numbering.DocumentElement
+    $definition = $Numbering.CreateElement('w', 'abstractNum', $script:wordNs)
+    [void] $definition.SetAttribute('abstractNumId', $script:wordNs, "$abstractId")
+    $levels = for ($level = 0; $level -lt 3; $level++) {
+        $format = if ($level -eq 0) { 'upperLetter' } else { 'decimal' }
+        $pattern = @('Appendix %1', '%1.%2', '%1.%2.%3')[$level]
+        '<w:lvl w:ilvl="{0}"><w:start w:val="1"/><w:numFmt w:val="{1}"/><w:suff w:val="space"/><w:lvlText w:val="{2}"/></w:lvl>' -f $level,$format,$pattern
+    }
+    $first = $root.SelectSingleNode('w:num | w:numIdMacAtCleanup', $Ns)
+    [void] $root.InsertBefore($definition, $first)
+    $definition.InnerXml = '<w:multiLevelType w:val="multilevel"/>' + ($levels -join '')
+    $list = $Numbering.CreateElement('w', 'num', $script:wordNs)
+    [void] $list.SetAttribute('numId', $script:wordNs, "$Id")
+    [void] $root.InsertBefore($list, $root.SelectSingleNode('w:numIdMacAtCleanup', $Ns))
+    $list.InnerXml = '<w:abstractNumId w:val="{0}"/>' -f $abstractId
 }
 
 function Split-TableRow([string] $Line) {
@@ -697,6 +728,20 @@ function ConvertTo-FollowingSection([Xml.XmlElement] $Section, $Ns) {
         $node = $Section.SelectSingleNode($name, $Ns)
         if ($node) { [void] $Section.RemoveChild($node) }
     }
+}
+
+# Chapter numbering belongs to the section, so Word can use it in page references too.
+function Format-AppendixPages($Section, $Ns, [bool] $Restart) {
+    $page = $Section.SelectSingleNode('w:pgNumType', $Ns)
+    if (!$page) {
+        $page = $Section.OwnerDocument.CreateElement('w', 'pgNumType', $script:wordNs)
+        $next = $Section.SelectSingleNode('w:cols | w:formProt | w:vAlign | w:noEndnote | w:titlePg | w:textDirection | w:bidi | w:rtlGutter | w:docGrid | w:printerSettings | w:sectPrChange', $Ns)
+        [void] $Section.InsertBefore($page, $next)
+    }
+    [void] $page.SetAttribute('fmt', $script:wordNs, 'decimal')
+    [void] $page.SetAttribute('chapStyle', $script:wordNs, '1')
+    [void] $page.SetAttribute('chapSep', $script:wordNs, 'hyphen')
+    if ($Restart) { [void] $page.SetAttribute('start', $script:wordNs, '1') }
 }
 
 # Turns section settings sideways. The margins stay as they are, so the header and footer keep their distance from the edge.
@@ -1168,15 +1213,13 @@ $sourceList = [Collections.Generic.List[int]]::new()
 $numberList = [Collections.Generic.List[int]]::new()
 for ($n = 0; $n -lt $lines.Length; $n++) { $sourceList.Add(0); $numberList.Add($n + 1) }
 $hasParts = $frontmatter -and $frontmatter.Values.Contains('sections')
-if ($frontmatter -and $frontmatter.Values.Contains('appendices')) {
-    Add-Problem $frontmatter.FieldLines['appendices'] 'Appendices are not supported yet. List the appendix files under sections for now.'
-}
-if ($hasParts) {
-    $listed = @{ $mdPath = $true }
-    $entries = @($frontmatter.Values['sections'])
+$listed = @{ $mdPath = $true }
+foreach ($group in 'sections', 'appendices') {
+    if (!$frontmatter -or !$frontmatter.Values.Contains($group)) { continue }
+    $entries = @($frontmatter.Values[$group])
     for ($k = 0; $k -lt $entries.Count; $k++) {
         $entry = $entries[$k]
-        $entryLine = $frontmatter.ItemLines['sections'][$k]
+        $entryLine = $frontmatter.ItemLines[$group][$k]
         $partPath = [IO.Path]::GetFullPath($entry, $mdDir)
         if ($partPath -ieq $mdPath) {
             Add-Problem $entryLine "'$entry' is the main file itself. List only the parts."
@@ -1200,7 +1243,7 @@ if ($hasParts) {
             for ($m = 1; $m -lt $partLines.Length; $m++) { if ($partLines[$m].TrimEnd() -ceq '---') { $close = $m; break } }
             for ($m = 0; $m -le $close; $m++) { $partLines[$m] = '' }
         }
-        $sources.Add(@{ File = $display; Dir = [IO.Path]::GetDirectoryName($partPath); First = $allLines.Count })
+        $sources.Add(@{ File = $display; Dir = [IO.Path]::GetDirectoryName($partPath); First = $allLines.Count; Appendix = $group -eq 'appendices' })
         for ($m = 0; $m -lt $partLines.Length; $m++) {
             $allLines.Add($partLines[$m])
             $sourceList.Add($sources.Count - 1)
@@ -1264,6 +1307,19 @@ for ($n = 0; $n -lt $lines.Length; $n++) {
         Add-Problem ($n + 1) "No image is defined as [$label]. Add a line such as '[$label]: images/picture.png' to the file."
         $lines[$n] = ''
         if ($n + 1 -lt $lines.Length -and $lines[$n + 1] -match '^Figure:') { $lines[$n + 1] = '' }
+    }
+}
+# The first visible heading in a listed appendix supplies its title.
+$appendixStarts = [Collections.Generic.HashSet[int]]::new()
+for ($k = 1; $k -lt $sources.Count; $k++) {
+    if (!$sources[$k].Appendix) { continue }
+    $first = $sources[$k].First
+    $end = if ($k + 1 -lt $sources.Count) { $sources[$k + 1].First } else { $lines.Length }
+    while ($first -lt $end -and !$lines[$first].Trim()) { $first++ }
+    if ($first -ge $end -or $lines[$first] -notmatch '^ {0,3}#[ \t]+\S') {
+        Add-Problem ($first - $sources[$k].First + 1) 'Start each appendix file with a # heading.' -File $sources[$k].File
+    } else {
+        [void] $appendixStarts.Add($first)
     }
 }
 if ($hasParts) {
@@ -1390,7 +1446,10 @@ function Test-TemplateStyle([string] $Key, [string] $What, [int] $Line) {
 $blocks = [Collections.Generic.List[object]]::new()
 $references = [Collections.Generic.List[object]]::new()
 $diagrams = [Collections.Generic.List[object]]::new()
-$diagramWarnings = @()
+$checkWarnings = [Collections.Generic.List[string]]::new()
+$appendixCount = 0
+$appendix = ''
+$headingCounts = [int[]]::new($config.styles.headings.Count + 1)
 # The line of an open <!-- landscape-begin -->, and how many blocks came before it.
 $landscapeBegin = -1
 $landscapeBlocks = 0
@@ -1572,7 +1631,34 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
         $headingText = $Matches[2].Trim() -replace '[ \t]+#+$', ''
         $level = $Matches[1].Length
         $parts = Split-HeadingNumber $headingText $level
-        $blocks.Add(@{ Kind = 'heading'; Level = $level; Text = $headingText; Parts = $parts; Name = ConvertTo-ReferenceName $parts.Rest; Index = $i })
+        if ($level -eq 1) {
+            $listedAppendix = $sourceOfLine[$i] -gt 0 -and $sources[$sourceOfLine[$i]].Appendix
+            if ($listedAppendix -and !$appendixStarts.Contains($i)) {
+                Add-Problem ($i + 1) 'Each appendix file has one # heading. Use ## for a subsection.'
+            } elseif ($headingText -match '^Appendix(?:\s+[A-Z])?\s*:\s*$') {
+                Add-Problem ($i + 1) 'Give the appendix a title after the colon.'
+            } elseif ($parts.Kind -eq 'appendix' -or $appendixStarts.Contains($i)) {
+                $appendixCount++
+                # Word upperLetter numbering continues AA, BB, ... after Z.
+                $appendix = ([string][char](65 + (($appendixCount - 1) % 26))) * [int][Math]::Ceiling($appendixCount / 26)
+            } elseif ($appendix) {
+                Add-Problem ($i + 1) 'Only appendices may follow the first appendix. Use # Appendix: Title or ## for a subsection.'
+            }
+        }
+        if ($appendix -and $level -gt 1 -and !$headingCounts[$level - 1]) {
+            Add-Problem ($i + 1) 'This appendix heading skips a level. Add its parent heading first.'
+        }
+        $headingCounts[$level]++
+        for ($k = $level + 1; $k -lt $headingCounts.Count; $k++) { $headingCounts[$k] = 0 }
+        $number = $headingCounts[1..$level] -join '.'
+        if ($appendix) {
+            $number = if ($level -eq 1) { "Appendix $appendix" } else { "$appendix." + ($headingCounts[2..$level] -join '.') }
+            if ($parts.Prefix -and $parts.Prefix -ne 'Appendix' -and $parts.Prefix.TrimEnd('.') -ne $number) {
+                $checkWarnings.Add("$($sources[$sourceOfLine[$i]].File), line $($fileLineOf[$i]). '$($parts.Prefix)' will be numbered '$number'.")
+            }
+        }
+        $blocks.Add(@{ Kind = 'heading'; Level = $level; Text = $headingText; Parts = $parts; Number = $number
+            Appendix = $appendix; Name = ConvertTo-ReferenceName $parts.Rest; Index = $i })
     } elseif ($line -match $imagePattern) {
         $alt = $Matches['alt']
         $source = $Matches['source']
@@ -1684,8 +1770,7 @@ if ($problems.Count -eq 0 -and -not ($blocks | Where-Object { $_.Kind -notin 'br
 
 if ($diagrams.Count) {
     . (Join-Path $PSScriptRoot MermaidFigures.ps1)
-    $diagramWarnings = @(Test-DiagramRules $diagrams)
-    if (!$Check) { foreach ($warning in $diagramWarnings) { Write-Warning $warning } }
+    foreach ($warning in @(Test-DiagramRules $diagrams)) { $checkWarnings.Add($warning) }
     Set-DiagramFigures $diagrams $DiagramFolder $BrowserPath $Check
 }
 
@@ -1719,12 +1804,13 @@ for ($k = 0; $k -lt $sources.Count; $k++) { $fileOrder[$sources[$k].File] = $k }
 $problems = @($problems | Sort-Object -Stable -Property @{ Expression = { $fileOrder[$_.file] } }, @{ Expression = { if ($null -eq $_.line) { 0 } else { [int] $_.line } } })
 if ($Check) {
     $result = [ordered] @{ problems = @($problems) }
-    if ($diagramWarnings.Count) { $result.warnings = $diagramWarnings }
+    if ($checkWarnings.Count) { $result.warnings = $checkWarnings.ToArray() }
     if ($supplement) { $result.supplement = $supplement.Summary }
     [pscustomobject] $result | ConvertTo-Json -Depth 3 -Compress
     if ($problems.Count -gt 0) { exit 2 }
     exit 0
 }
+foreach ($warning in $checkWarnings) { Write-Warning $warning }
 if ($problems.Count -gt 0) {
     $list = foreach ($problem in $problems) {
         $where = $problem.file
@@ -1812,14 +1898,22 @@ try {
         # Each list of steps gets its own Word numbering, pointing at the template's list, so it restarts at its first number.
         $stepLists = @{}
         $numbering = $null
-        if ($blocks | Where-Object { $_.Kind -eq 'step' } | Select-Object -First 1) {
-            if (-not $zip.GetEntry('word/numbering.xml')) { throw "The template has no numbering, so the step styles cannot be numbered." }
+        $hasSteps = $blocks.Kind -contains 'step'
+        if ($hasSteps -or $appendixCount) {
+            if (-not $zip.GetEntry('word/numbering.xml')) { throw "The template needs a numbering part for steps or appendices." }
             $numbering = Read-Part $zip 'word/numbering.xml'
             $numberingNs = Get-WordNamespace $numbering
             $nextNumId = 1
             foreach ($num in $numbering.SelectNodes('/w:numbering/w:num', $numberingNs)) {
                 $nextNumId = [Math]::Max($nextNumId, [int] $num.GetAttribute('numId', $wordNs) + 1)
             }
+        }
+        if ($appendixCount) {
+            $appendixList = $nextNumId++
+            Add-AppendixList $numbering $numberingNs $appendixList
+            $chapterStyle = if ($config.styles.headings[0] -eq 'Heading1') { '1' } else { '"' + $styleNames[$config.styles.headings[0]] + '"' }
+        }
+        if ($hasSteps) {
             $stepStyles = @(foreach ($styleId in @($config.styles.steps)) {
                 $numId = Get-StyleValue -StyleDoc $styleDoc -Ns $styleNs -StyleId $styleId -XPath 'w:pPr/w:numPr/w:numId' -Attribute 'val'
                 $num = if ($numId) { $numbering.SelectSingleNode("/w:numbering/w:num[@w:numId='$numId']/w:abstractNumId", $numberingNs) }
@@ -1836,15 +1930,18 @@ try {
         # before Word refreshes the fields. Word's own numbers win once the fields are updated.
         $headingNumId = Get-StyleValue -StyleDoc $styleDoc -Ns $styleNs -StyleId $config.styles.headings[0] -XPath 'w:pPr/w:numPr/w:numId' -Attribute 'val'
         $headingsNumbered = $headingNumId -and $headingNumId -ne '0'
-        $headingCounts = [int[]]::new($config.styles.headings.Count + 1)
+        $chapter = ''
         $exhibitCounts = @{ table = 0; figure = 0 }
         foreach ($block in $blocks) {
-            if ($block.Kind -eq 'heading') {
-                $headingCounts[$block.Level]++
-                for ($k = $block.Level + 1; $k -lt $headingCounts.Count; $k++) { $headingCounts[$k] = 0 }
-                $block.Number = ($headingCounts[1..$block.Level] -join '.')
+            if ($block.Kind -eq 'heading' -and $block.Level -eq 1 -and $block.Appendix) {
+                $chapter = $block.Appendix
+                $exhibitCounts = @{ table = 0; figure = 0 }
             } elseif ($block.Kind -in 'table', 'figure') {
                 $block.Number = ++$exhibitCounts[$block.Kind]
+                if ($chapter) {
+                    $block.Number = "$chapter-$($block.Number)"
+                    $block.ChapterStyle = $chapterStyle
+                }
             }
             if (-not ($block.ContainsKey('Referenced') -and $block.Referenced)) { continue }
             $block.Reference = ConvertTo-IndexEntry -Id ($nextId++) -Text '' -Style ''
@@ -1852,6 +1949,10 @@ try {
             $field = @{ Bookmark = $block.Reference.Bookmark; Prefix = ''; Switches = '\h' }
             if ($block.Kind -ne 'heading') {
                 $field.Result = "$($config.captions.($block.Kind).label) $($block.Number)"
+            } elseif ($block.Appendix) {
+                $field.Result = $block.Number
+                $field.Switches = '\w \h'
+                if ($block.Level -gt 1) { $field.Prefix = 'Section ' }
             } elseif ($headingsNumbered) {
                 # The template numbers its headings, so Word supplies the number of the heading's paragraph.
                 $field.Prefix = 'Section '
@@ -1863,8 +1964,6 @@ try {
                 $field.Result = $block.Parts.Prefix.TrimEnd('.')
                 $block.Parts.Prefix = $field.Result
                 $block.Parts.Separator = $block.Text.Substring($field.Result.Length, $block.Text.Length - $field.Result.Length - $block.Parts.Rest.Length)
-            } elseif ($block.Parts.Kind -eq 'appendix') {
-                $field.Result = $block.Parts.Prefix
             } else {
                 $field.Result = Get-InlinePlainText $block.Text
             }
@@ -1888,30 +1987,36 @@ try {
         $sectionBreaks = [Collections.Generic.List[bool]]::new()
         $sectionContent = $false
         $afterSectionBreak = $false
+        $inLandscape = $false
         $landscapeLast = $false
+        $chapterStarts = [Collections.Generic.HashSet[int]]::new()
         $blockIndex = -1
         $body = [Text.StringBuilder]::new()
         $bodyBreak = $markers.body.SelectSingleNode('w:pPr/w:pageBreakBefore', $ns)
         $newPage = $null -ne $bodyBreak -and $bodyBreak.GetAttribute('val', $wordNs) -notin 'false', '0', 'off'
         foreach ($block in $blocks) {
             $blockIndex++
+            $startsChapter = $block.Kind -eq 'heading' -and $block.Level -eq 1 -and $block.Appendix
+            # A section break describes the section that ends here. Reuse a break
+            # just emitted for an orientation change instead of adding a blank page.
+            if ($startsChapter -or $block.Kind -eq 'landscape') {
+                if ($block.Kind -eq 'landscape' -and !$block.Begin -and $blockIndex -gt $lastContent) {
+                    $landscapeLast = $true
+                } elseif ($sectionContent) {
+                    [void] $body.Append(('<w:p><w:pPr><w:pStyle w:val="{0}"/><w:sectPr w:rsidR="MarkdownSection{1}"/></w:pPr></w:p>' -f
+                        (ConvertTo-XmlText $config.styles.body), $sectionBreaks.Count))
+                    $sectionBreaks.Add($inLandscape)
+                    $afterSectionBreak = $true
+                    $sectionContent = $false
+                }
+                if ($startsChapter) { [void] $chapterStarts.Add($sectionBreaks.Count) }
+                if ($afterSectionBreak) { $newPage = $false }
+            }
             switch ($block.Kind) {
                 # A section break already starts a new page, so a page break straight after one would leave a blank page.
                 'break' { if (-not $afterSectionBreak) { $newPage = $true }; continue }
                 'landscape' {
-                    # A section break is needed only where there is something before it and something after it.
-                    $landscape = -not $block.Begin
-                    if ($block.Begin -and -not $sectionContent) {
-                        # Nothing comes before, so the landscape pages start the body.
-                    } elseif (-not $block.Begin -and $blockIndex -gt $lastContent) {
-                        # Nothing comes after, so the body's own section is the landscape one.
-                        $landscapeLast = $true
-                    } else {
-                        [void] $body.Append(('<w:p><w:pPr><w:pStyle w:val="{0}"/><w:sectPr w:rsidR="MarkdownSection{1}"/></w:pPr></w:p>' -f
-                            (ConvertTo-XmlText $config.styles.body), $sectionBreaks.Count))
-                        $sectionBreaks.Add($landscape)
-                        $afterSectionBreak = $true
-                    }
+                    $inLandscape = $block.Begin
                     $pageConfig = if ($block.Begin) { $landscapeConfig } else { $portraitConfig }
                     $sectionContent = $false
                     $newPage = $false
@@ -1919,14 +2024,20 @@ try {
                 }
                 'heading' {
                     # A template that numbers its headings shows Word's number, so a typed one would appear twice.
-                    $shown = if ($headingsNumbered -and $block.Parts.Kind -eq 'number') { $block.Parts.Rest } else { $block.Text }
+                    $headingList = ''
+                    if ($block.Appendix) {
+                        $headingList = '<w:numPr><w:ilvl w:val="{0}"/><w:numId w:val="{1}"/></w:numPr>' -f ($block.Level - 1), $appendixList
+                    }
+                    $automatic = $block.Appendix -or ($headingsNumbered -and $block.Parts.Kind -eq 'number')
+                    $shown = if ($automatic) { $block.Parts.Rest } else { $block.Text }
                     $entryText = Get-InlinePlainText $shown
+                    if ($block.Appendix) { $entryText = "$($block.Number) $entryText" }
                     $entry = ConvertTo-IndexEntry -Id ($nextId++) -Text $entryText -Style $config.styles.tocEntries[$block.Level - 1]
                     if ($block.Level -le $config.tocDepth) { $allIndexes.contents.Add($entry) }
                     $inner = ConvertTo-InlineRun $shown
                     if ($block.ContainsKey('Reference')) {
                         $field = $script:referenceFields[$block.Name]
-                        if (-not $headingsNumbered -and $block.Parts.Kind -in 'number', 'appendix') {
+                        if (!$block.Appendix -and !$headingsNumbered -and $block.Parts.Kind -eq 'number') {
                             # The bookmark covers only the typed number or appendix label, which is what references show.
                             $inner = (Format-BookmarkStart $block.Reference) + (Format-WordTextRun $field.Result) + (Format-BookmarkEnd $block.Reference) +
                                 (ConvertTo-InlineRun ($block.Parts.Separator + $block.Parts.Rest))
@@ -1935,7 +2046,7 @@ try {
                         }
                     }
                     $runs = (Format-BookmarkStart $entry) + $inner + (Format-BookmarkEnd $entry)
-                    [void] $body.Append((Format-WordParagraph $config.styles.headings[$block.Level - 1] $runs -NewPage:$newPage))
+                    [void] $body.Append((Format-WordParagraph $config.styles.headings[$block.Level - 1] $runs -Numbering $headingList -NewPage:$newPage))
                 }
                 { $_ -in 'table', 'figure' } {
                     $kind = $block.Kind
@@ -1950,6 +2061,7 @@ try {
                         Entry = $entry
                         Label = $caption.label
                         Number = $number
+                        ChapterStyle = $block['ChapterStyle']
                         Text = $block.Text
                         Style = $captionStyle
                         KeepNext = $above -and $kind -eq 'figure'
@@ -2025,15 +2137,20 @@ try {
             if ($block.Kind -notin 'break', 'landscape') { $sectionContent = $true; $afterSectionBreak = $false }
         }
         Set-BodyMarkerContent -Marker $markers.body -Markup $body.ToString()
-        for ($k = 0; $k -lt $sectionBreaks.Count; $k++) {
-            $placeholder = $doc.SelectSingleNode("//w:sectPr[@w:rsidR='MarkdownSection$k']", $ns)
-            $section = $bodySection.CloneNode($true)
+        $inAppendix = $false
+        for ($k = 0; $k -le $sectionBreaks.Count; $k++) {
+            $final = $k -eq $sectionBreaks.Count
+            $section = if ($final) { $bodySection } else { $bodySection.CloneNode($true) }
             if ($k -gt 0) { ConvertTo-FollowingSection $section $ns }
-            if ($sectionBreaks[$k]) { ConvertTo-LandscapeSection $section $ns }
-            [void] $placeholder.ParentNode.ReplaceChild($section, $placeholder)
+            $isLandscape = if ($final) { $landscapeLast } else { $sectionBreaks[$k] }
+            if ($isLandscape) { ConvertTo-LandscapeSection $section $ns }
+            if ($chapterStarts.Contains($k)) { $inAppendix = $true }
+            if ($inAppendix) { Format-AppendixPages $section $ns ($chapterStarts.Contains($k)) }
+            if (!$final) {
+                $placeholder = $doc.SelectSingleNode("//w:sectPr[@w:rsidR='MarkdownSection$k']", $ns)
+                [void] $placeholder.ParentNode.ReplaceChild($section, $placeholder)
+            }
         }
-        if ($sectionBreaks.Count -gt 0) { ConvertTo-FollowingSection $bodySection $ns }
-        if ($landscapeLast) { ConvertTo-LandscapeSection $bodySection $ns }
         $toc = Format-WordIndex -Instruction (Get-TocInstruction $config $styleNames) -Entries ($allIndexes.contents.ToArray()) -FallbackStyle $config.styles.tocEntries[0]
         $listTables = Format-WordIndex -Instruction ('TOC \h \z \c "{0}"' -f $config.captions.table.label) -Entries ($allIndexes.tables.ToArray()) -FallbackStyle $config.styles.exhibitEntries
         $listFigures = Format-WordIndex -Instruction ('TOC \h \z \c "{0}"' -f $config.captions.figure.label) -Entries ($allIndexes.figures.ToArray()) -FallbackStyle $config.styles.exhibitEntries

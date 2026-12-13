@@ -145,3 +145,30 @@ Describe 'Landscape pages' {
         $problems.Count | Should -Be 0
     }
 }
+
+Describe 'Appendix page numbering' {
+    It 'restarts once per appendix and carries the chapter across landscape sections' {
+        $sections = @(Get-Section @'
+# Body
+
+# Appendix: Routes
+
+<!-- landscape-begin -->
+
+Wide material.
+
+<!-- landscape-end -->
+
+More text.
+
+# Appendix: Codes
+
+Last.
+'@)
+        $tail = $sections[-5..-1]
+        @($tail.Landscape) | Should -Be @($false,$false,$true,$false,$false)
+        @($tail.Start) | Should -Be @($null,1,$null,$null,1)
+        $pages = $LastDocument.SelectNodes('//w:sectPr/w:pgNumType[@w:chapStyle="1" and @w:chapSep="hyphen"]', $LastNs)
+        $pages.Count | Should -Be 4
+    }
+}

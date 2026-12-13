@@ -105,8 +105,34 @@ Describe 'Split documents' {
         Get-CheckProblem $main | Should -Be @("main.md 5: 'sections' must be a list of file names, each on its own line starting with '- '.")
     }
 
-    It 'says that appendices are not supported yet' {
-        Get-CheckProblem (New-SplitDocument @('one.md') @{ 'one.md' = "# One`n" } '' "appendices:`n  - a.md`n") |
-            Should -Be @('main.md 7: Appendices are not supported yet. List the appendix files under sections for now.')
+    It 'reletters appendices and references when the file order changes' {
+        $parts = @{
+            'body.md' = "# First`n`nSee [@ports], [@codes], [@clients] and [@addresses]."
+            'ports.md' = "# Ports`n`n## Clients`n`n| Host |`n| --- |`n| A |`nTable: Addresses"
+            'codes.md' = "# Codes`n`nSee [@ports]."
+        }
+        $one = New-SplitDocument @('body.md') $parts '' "appendices:`n  - ports.md`n  - codes.md`n"
+        $two = New-SplitDocument @('body.md') $parts '' "appendices:`n  - codes.md`n  - ports.md`n"
+        (Get-WordText $one).Text | Should -Contain 'See Appendix A, Appendix B, Section A.1 and Table A-1.'
+        (Get-WordText $two).Text | Should -Contain 'See Appendix B, Appendix A, Section B.1 and Table B-1.'
+    }
+
+    It 'checks missing and duplicate paths across both lists' {
+        $main = New-SplitDocument @('one.md') @{ 'one.md' = "# One`n" } '' "appendices:`n  - one.md`n  - missing.md`n"
+        $errors = @(Get-CheckProblem $main)
+        $errors.Count | Should -Be 2
+        $errors[0] | Should -BeLike 'main.md 8: *more than once*'
+        $errors[1] | Should -BeLike 'main.md 9: *not found*'
+    }
+
+    It 'validates the first included line and rejects a second top-level heading in a part' {
+        $main = New-SplitDocument @('one.md') @{
+            'one.md' = "# One`n"
+            'a.md' = "<!-- word-exclude-begin -->`n# Hidden`n<!-- word-exclude-end -->`n`n## Missing title"
+            'b.md' = "# Title`n`n# Another"
+        } '' "appendices:`n  - a.md`n  - b.md`n"
+        $errors = @(Get-CheckProblem $main)
+        $errors[0] | Should -BeLike 'a.md 5: Start each appendix*'
+        $errors[1] | Should -BeLike 'b.md 3: Each appendix file*'
     }
 }

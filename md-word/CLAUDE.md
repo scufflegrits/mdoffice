@@ -199,6 +199,8 @@ In a split document, appendices have their own list in the frontmatter. See "Spl
 
 **Default:** nothing but appendices may follow the first appendix.
 
+**Built in this repository, pending desktop Word verification.** The converter uses a dedicated multilevel list on the configured heading styles. Level 1 supplies `Appendix %1` with uppercase letters, followed by `%1.%2` and `%1.%2.%3`. Heading references use the full paragraph number (`REF` with `\w`). The shared heading styles keep the same TOC levels. Caption fields use `STYLEREF` for the chapter and `SEQ` with `\s 1` for the number. Each appendix starts a section with chapter numbering, while landscape sections within it continue the count. Per-appendix footer totals remain part of the pagination milestone. See [the test example](format-tests/appendices.md).
+
 ### 5. Captions, names and cross-references
 
 **Decided.** Captions go directly below the table or image. Tables, figures and headings can all be referred to by name, with nothing extra to type.
@@ -247,11 +249,11 @@ The last line becomes "Open the ports listed in Table 12 before starting Section
 - **Tables and figures.** These show `REF _RefN \h` with "Table 3" as the initial text.
 - **Headings.** These depend on whether the template numbers its headings:
   - **Numbered headings:** "Section " plus `REF \r`, and the typed number is left out of the heading and the TOC.
-  - **Unnumbered headings,** as in the sample templates: the bookmark covers the typed number or appendix label, so references show "Section 3.2" or "Appendix A", and the typed number stays in the heading.
+  - **Unnumbered headings,** as in the sample templates: the bookmark covers the typed body number, so references show "Section 3.2". Appendix headings use their own list even in these templates.
   - **No typed number:** the reference shows the heading text.
 
   **Default**, to compare with the development copy.
-- **Not built yet.** Warning when a typed number differs from Word's number, and appendix numbers such as "Table A-1", which wait for appendices.
+- The converter warns about mismatched typed appendix numbers. Equivalent warnings for body numbering are still pending.
 
 See `tests/References.Tests.ps1`.
 
@@ -488,7 +490,7 @@ Keep the source file and line number with every line as files are joined. Errors
 - **What runs per file.** Exclude markers are matched within each file. Lists, code blocks, paragraphs and tables never run on into the next file.
 - **What gets reported.** A missing part, a part listed twice, the main file listed as a part, frontmatter in a part, text in the main file and `sections` that is not a list.
 - **Problem names.** A problem in a part names it by its path relative to the main file, such as `install/install-server.md`. md-portal opens that path with **Open in VS Code**.
-- **Appendices.** `appendices` is reported as not supported yet, because appendices are not built.
+- **Appendices.** The `appendices` list is joined after `sections`. Each file contributes one appendix, starting at its first included top-level heading.
 
 See `tests/Split.Tests.ps1`.
 
@@ -903,6 +905,8 @@ These were found by opening the output of `format-tests/all-formatting.md` and `
 - Images at web addresses, including SharePoint
 
 ## Build order
+
+See the [project roadmap](../ROADMAP.md) for current priorities across md-word and md-portal. The sequence below describes the original implementation dependencies.
 
 Start by comparing the development copy with this file. Show the user a short list of what is done, partly done, missing or different, and agree on the starting point. Then suggest this order:
 

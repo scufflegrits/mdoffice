@@ -2,6 +2,17 @@
 
 Convert a Markdown document to an editable `.docx` using PowerShell 7 and an existing Word template. The output uses the template’s cover, headers, footers, and styles. The Table of Contents, List of Tables, and List of Figures appear in that order before the body. Images are embedded where they appear in the Markdown.
 
+## User guides
+
+Each guide doubles as a working example. Select the guide's Markdown file in the portal to produce a Word copy. Keep the repository folders together so relative image paths resolve.
+
+| Guide | Try it |
+| --- | --- |
+| [Split documents](docs/split-documents.md) | Combine sections and appendices from multiple files. |
+| [Mermaid diagrams](docs/mermaid-diagrams.md) | Change a message in a diagram and regenerate a high-resolution figure. |
+| [Appendices](docs/appendices.md) | Swap two appendices and check their headings, captions and references. |
+| [Cross-references](docs/cross-references.md) | Insert a table and watch an existing reference follow its target. |
+
 ## Requirements
 
 To set up a new Windows PC step by step, follow the checklist in [`../SETUP.md`](../SETUP.md).
@@ -84,24 +95,28 @@ Add `status: draft` to the frontmatter, or `-Draft` to the command, to put a fai
 
 ## Split a long document
 
-A long document can be split into several Markdown files. The main file holds the frontmatter and lists the parts in order under `sections`:
+Maintain sections and appendices in separate Markdown files and convert them into one DOCX. Select the main file in the portal. Its YAML lists the files in reading order.
 
-~~~yaml
----
-title: Server Installation
-release: 1.0
-marking: Internal Use Only
-sections:
-  - introduction.md
-  - install/install-server.md
----
+- [Working with split documents](docs/split-documents.md) covers file paths, references, troubleshooting and a reordering exercise.
+- [Working example](example/split-document/) includes five sections, three appendices and two figures. Keep the folder together and select [architecture.md](example/split-document/architecture.md).
+
+## Appendices
+
+In one document, put appendices at the end. Begin each with `# Appendix: Title`. Use the title alone for references so they survive reordering.
+
+~~~markdown
+See [@port-list] and [@client-ports].
+
+# Appendix: Port List
+
+## Client ports
+
+# Appendix: Error Codes
 ~~~
 
-- Paths are relative to the main file. The main file has no text of its own, and only the main file has frontmatter.
-- The parts are converted as one document, so numbers and `[@name]` references work across all of them.
-- Image paths are relative to the file that contains the image.
-- Problems name the part and the line in that part.
-- Appendices are not supported yet.
+The references initially read “Appendix A” and “Section A.1”. In the second appendix, the first table and figure are “Table B-1” and “Figure B-1”. They appear in the same lists as body captions. Typed labels such as `# Appendix B: Port List` are accepted. The converter warns if the assigned number differs.
+
+See the [complete example](format-tests/appendices.md). The sample templates use Word multilevel numbering. Verify chapter page numbers and refreshed fields in desktop Word. Pages can shorten the headings and omit the chapter letter in footers.
 
 ## Write Markdown for the pilot
 

@@ -11,6 +11,15 @@ The rule they test: **every kind of Markdown either converts correctly or stops 
 
 They describe the finished converter, so expect failures until each feature exists. If the template has no level 4 heading or no style for something, that is a gap in the template, not in the converter.
 
+## appendices.md
+
+Convert [appendices.md](appendices.md) with a sample template. The body references should read Appendix A, Figure A-1, Appendix B, Section B.1 and Table B-1. In Word update the contents, both exhibit lists, references and footer fields. Check the following before and after moving the entire Codes appendix ahead of Routes in Markdown and converting again.
+
+- Body table numbering stays at 1. Each appendix starts its own table and figure counts.
+- The top-level appendix headings show Appendix A and Appendix B. The third-level Timing heading follows Retries, initially B.1.1.
+- Each appendix starts a new section. Check that the footer and contents agree on A-1 and B-1.
+- References still lead to the same named headings and captions after the swap.
+
 ## all-formatting.md
 
 The VS Code preview shows the expected result for most of it. These parts are different or easy to get wrong:
