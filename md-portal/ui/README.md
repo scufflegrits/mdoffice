@@ -1,6 +1,6 @@
 # md-portal page
 
-A visual prototype. Open `index.html` in a browser to try it. Nothing is converted or saved. The dark bar at the bottom picks which result Convert shows.
+A visual prototype. Open `index.html` in a browser to try it. Nothing is converted or saved. The dark bar at the bottom is not part of the real page. It chooses which outcome to pretend happened when you click Convert.
 
 | File | Purpose | Keep it? |
 | --- | --- | --- |

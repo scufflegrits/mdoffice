@@ -32,7 +32,7 @@ Behind the page, a Python server running only on your PC opens the file windows 
 
 ## Try the prototype
 
-Open [`ui/index.html`](ui/index.html) in a browser. The dark bar at the bottom chooses which result Convert shows.
+Open [`ui/index.html`](ui/index.html) in a browser. The dark bar at the bottom is not part of the real page. It chooses which outcome to pretend happened when you click Convert.
 
 ## What is not included
 

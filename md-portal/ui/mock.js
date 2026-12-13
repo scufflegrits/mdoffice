@@ -25,14 +25,14 @@ const portal = (() => {
     </style>
     <div id="mock">
       <strong>Prototype: nothing is converted or saved.</strong>
-      <label>Convert should show
+      <label>When I click Convert, pretend that
         <select id="mock-scenario">
-          <option value="done">Saved</option>
-          <option value="unfinished">Saved, page numbers not updated</option>
-          <option value="exists">Word file already exists</option>
-          <option value="problem">Problem in the Markdown</option>
-          <option value="locked">Word file is open</option>
-          <option value="missing">PowerShell not found</option>
+          <option value="done">it works</option>
+          <option value="unfinished">it works, but page numbers need updating</option>
+          <option value="exists">the Word file already exists</option>
+          <option value="problem">the Markdown has a mistake</option>
+          <option value="locked">the Word file is open in Word</option>
+          <option value="missing">PowerShell is not installed</option>
         </select>
       </label>
       <span id="mock-note" role="status"></span>
