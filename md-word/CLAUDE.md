@@ -590,7 +590,7 @@ A version number means PowerShell can start Word. It does not prove that updatin
   - d3: ISC. d3-sankey: BSD-3-Clause.
   - MIT: cytoscape and its two layouts, dagre-d3-es, KaTeX, roughjs, marked, dayjs, khroma, stylis, @iconify/utils, @upsetjs/venn.js, @braintree/sanitize-url, es-toolkit, ts-dedent, @mermaid-js/parser, and langium and lodash-es through other packages
 
-  Only DOMPurify's notice survives in the minified file. So the copy needs a `THIRD-PARTY-NOTICES.txt` listing each package, its version and licence text. For ELK under EPL-2.0, the notice must also say where its source code can be found. Ask whoever approves software at work whether EPL-2.0 is acceptable before the file is used there.
+  Only DOMPurify's notice survives in the minified file. So the copy needs a `THIRD-PARTY-NOTICES.txt` listing each package, its version and licence text. For ELK under EPL-2.0, the notice must also say where its source code can be found. The user approved this bundle, with these licences, on 2026-12-13.
 - **Diagrams follow the mermaid-guides standard.** That means its templates, its light palette, and each diagram's settings in its own front matter. Every sample diagram in this repository, in the README, `example/` and `format-tests/`, must pass its linter with no MUST findings. How the linter runs is not decided; see below.
 - **PNG first.** Put each diagram in Word as a PNG. Storing an SVG as well, with the PNG as a fallback for older readers, may come later.
 - **Diagrams live in the Markdown.** VS Code at work shows Mermaid blocks in the Markdown preview, but not separate `.mmd` files. So the converter reads only fenced blocks, not `.mmd` files.
