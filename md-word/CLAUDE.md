@@ -394,6 +394,20 @@ Messages should say what is wrong and how to fix it, for example:
 install-server.md, line 42: No table, figure or heading is named 'required-port'. Did you mean 'required-ports'?
 ~~~
 
+### Check mode
+
+**Decided.** The Markdown is always checked in full before anything is converted. The md-portal web page shows the results.
+
+- Conversion does the full check first. If there are problems, it lists them all and creates nothing.
+- A check on its own, such as `-Check`, does the same without converting.
+- Both use the same code, so a file that passes the check does not then fail for a Markdown problem.
+
+**Default**
+
+- Keep checking after the first problem where that is sensible. Avoid reporting knock-on problems caused by an earlier one.
+- Offer a machine-readable result for the portal, such as JSON with `file`, `line` and `message` for each problem. Use a different exit code for "problems found" than for "the check itself failed".
+- The finishing step should also be able to run by itself on an existing Word file, because the portal runs it as a separate step.
+
 ### Gaps seen in the older snapshot
 
 Check whether the development copy still has these. Each one produced a wrong document with no error, or could:
@@ -415,7 +429,6 @@ Check whether the development copy still has these. Each one produced a wrong do
 
 - Release command that freezes the revision history and refuses drafts
 - Starter Markdown file for each template
-- Check command that lists every problem without converting
 - Converting one section for preview, with numbers from the full document
 - Short template names, such as `-Template misc`, that resolve to a shared folder
 - Sections shared by several documents
@@ -454,6 +467,8 @@ Start by comparing the development copy with this file. Show the user a short li
 7. Split documents
 8. Draft watermark
 9. `-Finish`
+
+Build the check mode early, after item 1, and add each new feature's checks to it.
 
 Try the appendix page numbers early. They depend most on how the template is built.
 

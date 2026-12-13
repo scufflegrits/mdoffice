@@ -26,13 +26,14 @@ md-portal removes that step.
 2. Click the cover of the template you want.
 3. Browse to your Markdown file. Images are found where they already are.
 4. Choose where to save, or keep the same folder as the Markdown file.
-5. Click Convert, then open the result in Word.
+5. Click Convert. The page shows each step as it happens: PowerShell, Markdown, Word file, page numbers. The Markdown is always checked first, and every problem is listed.
+6. Open the result in Word.
 
 Behind the page, a Python server running only on your PC opens the file windows and runs the converter. It will need Windows, Python, PowerShell 7 and md-word. Word is needed to open the result and update its page numbers.
 
 ## Try the prototype
 
-Open [`ui/index.html`](ui/index.html) in a browser. The dark bar at the bottom is not part of the real page. It chooses which outcome to pretend happened when you click Convert.
+Open [`ui/index.html`](ui/index.html) in a browser. The dark bar at the top is not part of the real page. It chooses which outcome to pretend happened when you click Convert.
 
 ## What is not included
 

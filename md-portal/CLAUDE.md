@@ -25,8 +25,14 @@ The converter saves time, but opening PowerShell and typing commands feels like 
 2. Choose a template by clicking an image of its cover page.
 3. Choose the Markdown file with a Browse button.
 4. Choose where to save with a Browse button. The default is the Markdown file's folder.
-5. Click Convert.
+5. Click Convert. Four steps along the bottom of the page light up in order, with arrows between them:
+
+   PowerShell → Markdown → Word file → Page numbers
+
+   Each step turns green when it passes. If one fails, it turns red, the rest do not run, and the details appear underneath.
 6. See either the saved file, with **Open in Word** and **Open folder** buttons, or the problems to fix.
+
+The Markdown file is **always checked before it is converted**, and every problem is listed, so the engineer can fix them all in one go.
 
 Nothing is uploaded, zipped or downloaded. The Markdown file and its images stay where they are, and the result is saved straight to the chosen folder.
 
@@ -86,12 +92,13 @@ templates/
 
 ### Running the converter
 
-- Check at startup that PowerShell 7 (`pwsh`) and the converter script can be found. If not, say what is missing on the page.
+- The PowerShell step checks that PowerShell 7 (`pwsh`), the converter script and the template can be found. If not, say what is missing.
 - Pass arguments as a list, never as one command string. File names contain spaces and symbols.
+- The Markdown step needs a check mode in the converter that lists every problem without creating a file. `../md-word/CLAUDE.md` describes it. Never write those checks in Python, or the two will disagree. Until it exists, show the first problem the converter reports.
 - Use the exit code to decide whether it worked. Show the converter's message, without PowerShell's formatting noise.
 - Run one conversion at a time, and show that it is working. Long documents take time.
 - If the output file exists, ask first, then pass `-Force`. If it is open in Word, say so and ask the engineer to close it.
-- Use `-Finish` if the converter has it. Otherwise, show the manual instructions: press Ctrl+A then F9 in Word, and save.
+- The page numbers step runs the converter's `-Finish` work on the file just saved. If that is missing or fails, the step turns amber, not red, and shows the manual instructions: press Ctrl+A then F9 in Word, and save.
 
 ### Starting and stopping
 

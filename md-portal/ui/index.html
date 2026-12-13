@@ -12,8 +12,6 @@
     <button type="button" class="quiet" id="quit">Quit</button>
   </header>
 
-  <p class="startup" id="startup" role="alert" hidden></p>
-
   <main id="main">
     <section class="gallery" aria-labelledby="gallery-title">
       <h2 id="gallery-title">Choose a template</h2>
@@ -42,10 +40,13 @@
         <button type="button" class="primary" id="convert" disabled>Convert</button>
         <p class="hint" id="hint"></p>
       </div>
-
-      <div class="outcome" id="outcome" role="status" aria-live="polite"></div>
     </section>
   </main>
+
+  <section class="flow" aria-label="Progress">
+    <ol class="steps" id="steps"></ol>
+    <div class="outcome" id="outcome" role="status" aria-live="polite"></div>
+  </section>
 
   <dialog id="replace" aria-labelledby="replace-title">
     <h2 id="replace-title">Replace the existing Word file?</h2>

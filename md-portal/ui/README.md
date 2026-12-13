@@ -1,6 +1,6 @@
 # md-portal page
 
-A visual prototype. Open `index.html` in a browser to try it. Nothing is converted or saved. The dark bar at the bottom is not part of the real page. It chooses which outcome to pretend happened when you click Convert.
+A visual prototype. Open `index.html` in a browser to try it. Nothing is converted or saved. The dark bar at the top is not part of the real page. It chooses which outcome to pretend happened when you click Convert.
 
 | File | Purpose | Keep it? |
 | --- | --- | --- |
@@ -14,21 +14,25 @@ Write a script that defines the same `portal` functions by calling the Python se
 
 | Function | Returns |
 | --- | --- |
-| `start()` | `{ templates: [{ id, name, cover }], lastTemplateId, problem }`. `cover` is an image address. `problem` is a message that blocks converting, such as PowerShell missing, or `null`. |
+| `start()` | `{ templates: [{ id, name, cover }], lastTemplateId }`. `cover` is an image address. |
 | `chooseFile()` | `{ name, folder, path }`, or `null` if cancelled |
 | `chooseFolder()` | The folder path, or `null` if cancelled |
-| `convert({ templateId, file, folder, replace })` | One of the results below |
 | `openInWord()`, `openFolder()` | Nothing. They act on the latest conversion only. |
 | `quit()` | Nothing. The server stops. |
 
-Results from `convert`:
+Convert runs four steps in order. `app.js` calls one function for each, and stops at the first that fails:
 
-| `status` | Other values | When |
-| --- | --- | --- |
-| `done` | `name`, `folder`, `finished` | Saved. `finished` is false if page numbers still need updating in Word. |
-| `exists` | `name`, `folder` | The Word file exists and `replace` is false. The page asks, then calls again with `replace: true`. |
-| `locked` | `name` | The Word file is open in Word |
-| `problems` | `problems: [{ file, line, message }]` | Something in the Markdown needs fixing. `file` and `line` can be left out. |
-| `failed` | `message` | Anything else |
+| Step on the page | Function | Success | Failure |
+| --- | --- | --- | --- |
+| PowerShell | `checkSetup()` | `{ ok: true }` | `{ ok: false, message }` |
+| Markdown | `checkMarkdown({ templateId, file, folder })` | `{ ok: true }` | `{ ok: false, problems: [{ file, line, message }] }` |
+| Word file | `createWord({ templateId, file, folder, replace })` | `{ ok: true, name, folder }` | `{ ok: false, message }` |
+| Page numbers | `updatePages()` | `{ ok: true }` | `{ ok: false }` |
+
+- `checkSetup` covers everything the portal needs: PowerShell 7, the converter script and the template folder.
+- `checkMarkdown` lists every problem, not just the first. `file` and `line` can be left out of a problem.
+- If the Word file exists and `replace` is false, `createWord` returns `{ ok: false, exists: true, name, folder }`. The page asks, then calls it again with `replace: true`.
+- If the Word file is open in Word, `createWord` fails with a message saying so.
+- `updatePages` works on the file just saved. If it fails, the page shows a warning with the manual steps, because the Word file is still usable.
 
 All functions are asynchronous. The page does not yet restore the last save folder; `start()` can supply it when that is added.

@@ -17,7 +17,7 @@ const portal = (() => {
   const bar = document.createElement('div');
   bar.innerHTML = `
     <style>
-      #mock { position: fixed; inset: auto 0 0 0; display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: center;
+      #mock { display: flex; flex-wrap: wrap; gap: .25rem 1rem; align-items: center;
         padding: .625rem 2rem; background: #2b2418; color: #fbe9c0; font-size: .875rem; }
       #mock select { min-height: 2rem; font: inherit; }
       #mock-picker button { display: block; width: 100%; height: auto; margin-top: .5rem; text-align: left; white-space: normal; overflow-wrap: anywhere; }
@@ -30,7 +30,7 @@ const portal = (() => {
           <option value="done">it works</option>
           <option value="unfinished">it works, but page numbers need updating</option>
           <option value="exists">the Word file already exists</option>
-          <option value="problem">the Markdown has a mistake</option>
+          <option value="problem">the Markdown has problems</option>
           <option value="locked">the Word file is open in Word</option>
           <option value="missing">PowerShell is not installed</option>
         </select>
@@ -42,17 +42,9 @@ const portal = (() => {
       <p>The real portal opens the normal Windows window here.</p>
       <div id="mock-choices"></div>
     </dialog>`;
-  document.body.append(bar);
+  document.body.prepend(bar);
 
   const scenario = document.getElementById('mock-scenario');
-  const problem = () => (scenario.value === 'missing'
-    ? 'PowerShell 7 was not found on this PC. Install it, then start the portal again.' : null);
-  scenario.addEventListener('change', () => {
-    // Only the startup message needs the page to load again.
-    const banner = document.getElementById('startup');
-    if (Boolean(problem()) === banner.hidden) start();
-  });
-
   function pick(title, choices) {
     const dialog = document.getElementById('mock-picker');
     let chosen = null;
@@ -77,25 +69,38 @@ const portal = (() => {
           { id: 'memo', name: 'Technical Memo', cover: 'sample-covers/technical-memo.svg' },
         ],
         lastTemplateId: state.templateId,
-        problem: problem(),
       };
     },
     chooseFile: () => pick('Choose a Markdown file', files.map(([name, folder]) => [`${folder}\\${name}`, { name, folder, path: `${folder}\\${name}` }])),
     chooseFolder: () => pick('Choose a folder', folders.map((folder) => [folder, folder])),
-    async convert({ file, folder, replace }) {
-      await wait(1800);
-      const source = file.split('\\').pop();
-      const name = source.replace(/\.md$/i, '.docx');
-      switch (scenario.value) {
-        case 'exists': return replace ? { status: 'done', name, folder, finished: true } : { status: 'exists', name, folder };
-        case 'unfinished': return { status: 'done', name, folder, finished: false };
-        case 'locked': return { status: 'locked', name };
-        case 'problem': return {
-          status: 'problems',
-          problems: [{ file: source, line: 42, message: "No table, figure or heading is named 'required-port'. Did you mean 'required-ports'?" }],
-        };
-        default: return { status: 'done', name, folder, finished: true };
-      }
+    async checkSetup() {
+      await wait(700);
+      return scenario.value === 'missing'
+        ? { ok: false, message: 'PowerShell 7 was not found on this PC. Install it, then convert again.' }
+        : { ok: true };
+    },
+    async checkMarkdown() {
+      await wait(1200);
+      if (scenario.value !== 'problem') return { ok: true };
+      return {
+        ok: false,
+        problems: [
+          { line: 18, message: "The heading '3.2 Install the server' has a typed number. Remove '3.2', because Word adds it." },
+          { line: 42, message: "No table, figure or heading is named 'required-port'. Did you mean 'required-ports'?" },
+          { line: 97, message: "The image 'images/login.png' was not found." },
+        ],
+      };
+    },
+    async createWord({ file, folder, replace }) {
+      await wait(1200);
+      const name = file.split('\\').pop().replace(/\.md$/i, '.docx');
+      if (scenario.value === 'locked') return { ok: false, message: `${name} is open in Word. Close it, then convert again.` };
+      if (scenario.value === 'exists' && !replace) return { ok: false, exists: true, name, folder };
+      return { ok: true, name, folder };
+    },
+    async updatePages() {
+      await wait(900);
+      return { ok: scenario.value !== 'unfinished' };
     },
     async openInWord() { say('Word would open the file now.'); },
     async openFolder() { say('The folder would open now.'); },
