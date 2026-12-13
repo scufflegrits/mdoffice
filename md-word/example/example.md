@@ -58,9 +58,15 @@ This guide is for the people who install and look after the server. If you only 
 
 ## 1.2 Text formatting
 
-Text can be **bold**, *italic* or `code`. Use code for file names such as `tracker.conf`, and **bold** for buttons and menus. For background, see the [example website](https://example.com).
+Text can be **bold**, *italic*, ~~struck out~~ or `code`. Use code for file names such as `tracker.conf`, and **bold** for buttons and menus. For background, see the [example website](https://example.com).
 
 Some characters need care, and should look the same in Word: 5 < 10, R&D, "quoted text", it's, 20 °C, and C:\Tracker\logs. To show an asterisk instead of using it for italics, write \*like this\*.
+
+End a line with a backslash to start a new line in the same paragraph, as in an address:
+
+Request Tracker Support\
+100 Example Street\
+Anytown
 
 Bullets can have more than one level:
 
@@ -140,6 +146,10 @@ Table: Optional settings
 4. Start the service.
 
    > systemctl start tracker
+
+5. Open the page in a browser, and check that:
+   - the sign-in box appears
+   - the version number is at the bottom
 
 Note: The first start can take a few minutes.
 

@@ -3,7 +3,7 @@
 [`example.md`](example.md) has two jobs:
 
 - **For engineers:** a finished document to learn from. Copy this folder, change the text, and keep the parts you need.
-- **For the converter:** a test file that uses every supported kind of formatting. Request Tracker is made up.
+- **For the converter:** an end-to-end test that uses the formatting engineers need most. Request Tracker is made up. Less common formatting is tested in [`../format-tests/`](../format-tests/README.md), to keep this file easy to learn from.
 
 It describes the finished converter in [`../CLAUDE.md`](../CLAUDE.md), so it will not convert until those features exist. The frontmatter fields are examples too. Change them to match the real template.
 
@@ -83,7 +83,8 @@ Section 4.1 is the exception. Its Markdown heading is `## 2026 request volumes`,
 | Special characters | `<`, `&`, quotes, `°` and `C:\Tracker\logs` are unchanged. `\*like this\*` shows asterisks and no italics. |
 | Bullets | Three levels. The long "Workstation" item is one bullet. |
 | Commands | Each `>` line is separate and exact, including `*`, `\|`, `>` and straight quotes |
-| First procedure | Steps 1 to 4, unbroken by the commands and output. Step 3 has three sub-steps. |
+| Line breaks | The support address is one paragraph on three lines |
+| First procedure | Steps 1 to 5, unbroken by the commands and output. Step 3 has three sub-steps, and step 5 has two bullets. |
 | Second procedure | Restarts at 1, then 2 and 3. The Markdown types `1.` for every step, as many engineers do. |
 | Checklist | Two empty boxes and one checked |
 | `Note:`, `Caution:`, `Warning:` | Each uses its own template style |
@@ -91,4 +92,4 @@ Section 4.1 is the exception. Its Markdown heading is `## 2026 request volumes`,
 
 ## Keeping it useful
 
-When the converter gains a feature, add it to `example.md` and to the lists above. `example.md` must always pass the check with no problems. Test mistakes with separate small files.
+When the converter gains a feature that engineers will use often, add it to `example.md` and to the lists above. Put everything else in `../format-tests/`. `example.md` must always pass the check with no problems. Mistakes are tested in `../format-tests/should-stop.md`.

@@ -437,6 +437,7 @@ A version number means PowerShell can start Word. It does not prove that updatin
 
 **Decided**
 
+- Every kind of Markdown either converts correctly or stops with a clear message. See "Markdown coverage".
 - Anything the converter cannot handle stops the conversion with the file and line number. It never passes through as literal text.
 - A failed conversion leaves no partial output and does not touch an existing file.
 - Replacing an existing output requires `-Force`. The existing file might be a signed copy.
@@ -447,13 +448,33 @@ Messages should say what is wrong and how to fix it, for example:
 install-server.md, line 42: No table, figure or heading is named 'required-port'. Did you mean 'required-ports'?
 ~~~
 
+### Markdown coverage
+
+**Decided.** `format-tests/all-formatting.md` must convert, and `format-tests/should-stop.md` must report every problem listed in `format-tests/README.md`.
+
+**Default.** This is how each kind of Markdown is treated, beyond what is described above. If the development copy already handles one differently, tell the user before changing it.
+
+| Markdown | Treatment |
+| --- | --- |
+| `__bold__`, `_italic_`, `***both***`, `~~struck out~~` | Convert |
+| Bullets with `*`, `+` or `-`, and numbers with `1.` or `1)` | Convert. The mark makes no difference in Word. |
+| Bullets inside steps, steps inside bullets, and more than one paragraph in an item | Convert |
+| Line breaks made with `\` or two spaces at the end of a line | Convert |
+| `<https://example.com>`, bare web addresses, and links or images defined elsewhere in the file | Convert |
+| `~~~` fences, double backticks and code indented by four spaces | Convert |
+| Symbols written as `&copy;` or `\*` | Show the symbol |
+| Headings 4 to 6 | Convert as far as the template goes, then stop |
+| Horizontal lines, such as `---` | Stop for now. See "Ask the user". |
+| Footnotes, such as `[^1]` | Stop for now. See "Ask the user". |
+| Underlined headings, images inside a sentence, HTML tags | Stop |
+
 ### When something has no match in the template
 
 **Decided.** There are two different gaps, and each has its own fix:
 
 | Gap | Example | Fix |
 | --- | --- | --- |
-| The converter does not support the Markdown | A kind of list it has never handled | Update the converter, its tests and `example/example.md` |
+| The converter does not support the Markdown | A kind of list it has never handled | Update the converter and its tests, including the files in `format-tests/` |
 | The template has no style for it | `Warning:` is supported, but the template has no warning style | Ask the group that owns the templates to add the style, then update the JSON |
 
 - The message must say which gap it is, so the engineer knows it is not a mistake in their document. For example: "The template 'misc' has no style for warnings. Ask the template owners to add one."
@@ -544,7 +565,7 @@ Try the appendix page numbers early. They depend most on how the template is bui
 - Build one feature at a time and keep existing documents converting correctly.
 - Add tests for each feature, including the error cases. The snapshot uses Pester and PSScriptAnalyzer through `Invoke-Checks.ps1`. Use whatever the development copy has now.
 - Tests can inspect the XML, but they cannot prove how Word displays it. After each feature, ask the user to open the result in desktop Word, update the fields and compare it with the template.
-- `example/example.md` uses every supported kind of formatting, and `example/README.md` lists what the Word file should show. Use it as the main end-to-end test. Parts will fail until their features exist, so use the list to track progress. Keep both up to date as features are added.
+- `example/example.md` uses the formatting engineers need most, and `example/README.md` lists what the Word file should show. Use it as the main end-to-end test. `format-tests/` covers every other variation, plus mistakes that must be reported. Parts will fail until their features exist, so use the list to track progress. Keep both up to date as features are added.
 - Use made-up content in tests and samples.
 - Keep the README in step with the syntax engineers use.
 - Keep progress notes in a separate file, not here. New versions of this file will be pulled from the public repository, and local edits would conflict.
@@ -562,4 +583,5 @@ Ask the rest when they become relevant:
 
 3. Which template styles should be used for command input, code, notes, cautions, warnings and checklists?
 4. Which real document should be the first full test? A new, shorter one is easiest. An existing long one needs converting to Markdown first, which may move importing forward.
-5. How do reviews come back today: comments, tracked changes or direct edits in Word? Does the team use git? The answers decide how useful the review features under "Later" would be.
+5. Do real documents use footnotes or horizontal lines? The user was not sure. Offer to search existing Markdown files for `[^` and for lines of only `---`, `***` or `___`, leaving out the frontmatter markers. For documents still in Word, look for footnotes there. If they are used, support them. Word has real footnotes.
+6. How do reviews come back today: comments, tracked changes or direct edits in Word? Does the team use git? The answers decide how useful the review features under "Later" would be.
