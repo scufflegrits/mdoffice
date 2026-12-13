@@ -25,6 +25,7 @@
           <div class="path" id="file-path"><span class="none">None chosen</span></div>
           <button type="button" id="choose-file" aria-describedby="file-title file-path">Browse…</button>
         </div>
+        <button type="button" class="link" id="try-example">New to this? Try the example document</button>
       </div>
 
       <div class="field">
@@ -37,7 +38,10 @@
       </div>
 
       <div class="go">
-        <button type="button" class="primary" id="convert" disabled>Convert</button>
+        <div class="buttons">
+          <button type="button" class="primary" id="convert" disabled>Convert</button>
+          <button type="button" id="check" disabled>Check only</button>
+        </div>
         <p class="hint" id="hint"></p>
       </div>
     </section>

@@ -128,7 +128,10 @@ main {
 .path .name { display: block; }
 .path .where { display: block; color: var(--soft); font-size: .875rem; line-height: 1.4; }
 .none, .hint { color: var(--soft); }
-.go .primary { width: 100%; min-height: 3rem; }
+.buttons { display: flex; gap: .75rem; }
+.buttons button { min-height: 3rem; }
+.buttons .primary { flex: 1; }
+.field .link { margin-top: .5rem; text-align: left; white-space: normal; }
 .hint { margin-top: .5rem; font-size: .875rem; }
 .hint:empty, .outcome:empty { display: none; }
 
@@ -193,8 +196,9 @@ main {
 .actions { display: flex; flex-wrap: wrap; gap: .75rem; }
 .outcome .actions { margin-top: .25rem; }
 .problems { display: grid; gap: .375rem; margin: 0; padding: 0; list-style: none; }
-.problems li { display: grid; grid-template-columns: 6rem minmax(0, 1fr); gap: 1rem; padding: .5rem .75rem; border-radius: 4px; background: var(--bad-tint); overflow-wrap: anywhere; }
+.problems li { display: grid; grid-template-columns: 6rem minmax(0, 1fr) auto; gap: 1rem; align-items: center; padding: .375rem .375rem .375rem .75rem; border-radius: 4px; background: var(--bad-tint); overflow-wrap: anywhere; }
 .problems .spot { font-weight: 600; }
+.problems button { min-height: 2rem; padding: .125rem .75rem; font-size: .875rem; }
 
 dialog {
   width: min(30rem, calc(100vw - 2rem));
@@ -219,5 +223,6 @@ dialog .actions { justify-content: flex-end; }
   .flow { position: static; max-height: none; padding: 1rem; }
   .steps { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; }
   .step:not(:last-child)::after { content: "↓"; inset: auto auto -1.625rem .5rem; }
-  .problems li { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .problems li { grid-template-columns: minmax(0, 1fr); gap: .25rem; padding: .75rem; }
+  .problems button { justify-self: start; }
 }

@@ -23,7 +23,7 @@ The converter saves time, but opening PowerShell and typing commands feels like 
 
 1. Start the portal from a desktop shortcut or the command line. The page opens in the default browser.
 2. Choose a template by clicking an image of its cover page.
-3. Choose the Markdown file with a Browse button.
+3. Choose the Markdown file with a Browse button, or click **Try the example document** to start from a copy of `../md-word/example/`.
 4. Choose where to save with a Browse button. The default is the Markdown file's folder.
 5. Click Convert. Four steps along the bottom of the page light up in order, with arrows between them:
 
@@ -33,6 +33,9 @@ The converter saves time, but opening PowerShell and typing commands feels like 
 6. See either the saved file, with **Open in Word** and **Open folder** buttons, or the problems to fix.
 
 The Markdown file is **always checked before it is converted**, and every problem is listed, so the engineer can fix them all in one go.
+
+- **Check only** runs the first two steps and creates nothing. It is for engineers who are still writing.
+- Each problem has an **Open in VS Code** button that opens the file at that line.
 
 Nothing is uploaded, zipped or downloaded. The Markdown file and its images stay where they are, and the result is saved straight to the chosen folder.
 
@@ -99,6 +102,12 @@ templates/
 - Run one conversion at a time, and show that it is working. Long documents take time.
 - If the output file exists, ask first, then pass `-Force`. If it is open in Word, say so and ask the engineer to close it.
 - The page numbers step runs the converter's `-Finish` work on the file just saved. If that is missing or fails, the step turns amber, not red, and shows the manual instructions: press Ctrl+A then F9 in Word, and save.
+
+### VS Code and the example
+
+- Open a problem with VS Code's `--goto file:line` option. Run `Code.exe` itself. The `code` command on Windows is a batch file, which is harder to call safely.
+- The page sends only the number of the problem. The server looks up the file from its latest check, so the page cannot ask for any other file.
+- Copy the whole example folder except its `README.md`, because the document needs its images. Put it in a new `Example document` folder, and add a number if that exists. Never overwrite anything.
 
 ### Starting and stopping
 

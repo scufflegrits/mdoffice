@@ -68,10 +68,15 @@ const portal = (() => {
           { id: 'guide', name: 'Procedure Guide', cover: 'sample-covers/procedure-guide.svg' },
           { id: 'memo', name: 'Technical Memo', cover: 'sample-covers/technical-memo.svg' },
         ],
-        lastTemplateId: state.templateId,
+        lastTemplateId: null,
+        editor: 'VS Code',
       };
     },
     chooseFile: () => pick('Choose a Markdown file', files.map(([name, folder]) => [`${folder}\\${name}`, { name, folder, path: `${folder}\\${name}` }])),
+    copyExample: () => pick('Choose where to put a copy of the example', folders.map((folder) => {
+      const copy = `${folder}\\Example document`;
+      return [folder, { name: 'example.md', folder: copy, path: `${copy}\\example.md` }];
+    })),
     chooseFolder: () => pick('Choose a folder', folders.map((folder) => [folder, folder])),
     async checkSetup() {
       await wait(700);
@@ -102,6 +107,7 @@ const portal = (() => {
       await wait(900);
       return { ok: scenario.value !== 'unfinished' };
     },
+    async openProblem(index) { say(`VS Code would open the file at problem ${index + 1} now.`); },
     async openInWord() { say('Word would open the file now.'); },
     async openFolder() { say('The folder would open now.'); },
     async quit() { /* The real server stops here. */ },

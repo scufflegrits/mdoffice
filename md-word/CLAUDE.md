@@ -281,6 +281,10 @@ The user's rule: if an image shows up in the VS Code preview of the Markdown fil
 
 Check how file share paths must be written to show up in the VS Code preview. Markdown treats a backslash as an escape, so `\\server\share` may need to be written with forward slashes. Document the form that works in the README.
 
+**Page breaks**
+
+`<!-- pagebreak -->` on its own line starts a new page. The older snapshot already supports this. Keep it.
+
 **Notes, cautions and warnings** each map to a template style. If the template has no matching style, tell the user and let them choose a substitute for the JSON. Never invent formatting in the script.
 
 **Default**
@@ -477,6 +481,7 @@ Try the appendix page numbers early. They depend most on how the template is bui
 - Build one feature at a time and keep existing documents converting correctly.
 - Add tests for each feature, including the error cases. The snapshot uses Pester and PSScriptAnalyzer through `Invoke-Checks.ps1`. Use whatever the development copy has now.
 - Tests can inspect the XML, but they cannot prove how Word displays it. After each feature, ask the user to open the result in desktop Word, update the fields and compare it with the template.
+- `example/example.md` uses every supported kind of formatting, and `example/README.md` lists what the Word file should show. Use it as the main end-to-end test. Parts will fail until their features exist, so use the list to track progress. Keep both up to date as features are added.
 - Use made-up content in tests and samples.
 - Keep the README in step with the syntax engineers use.
 - Keep progress notes in a separate file, not here. New versions of this file will be pulled from the public repository, and local edits would conflict.

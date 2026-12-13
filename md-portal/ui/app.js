@@ -4,7 +4,7 @@
 // Everything outside the browser goes through the `portal` functions (see README.md).
 
 const $ = (id) => document.getElementById(id);
-const state = { templates: [], templateId: null, file: null, folder: null, folderPicked: false, busy: false };
+const state = { templates: [], templateId: null, file: null, folder: null, folderPicked: false, editor: null, busy: '' };
 
 // The steps run in this order. Each one must succeed before the next starts.
 const STEPS = [
@@ -47,10 +47,12 @@ function refresh() {
   if (!state.templateId) missing.push('a template');
   if (!state.file) missing.push('a Markdown file');
   $('hint').textContent = missing.length ? `Choose ${missing.join(' and ')} first.` : '';
-  $('convert').disabled = state.busy || missing.length > 0;
-  $('convert').textContent = state.busy ? 'Converting…' : 'Convert';
-  for (const control of [$('choose-file'), $('choose-folder'), $('reset-folder'), ...document.querySelectorAll('.cover input')]) {
-    control.disabled = state.busy;
+  $('convert').disabled = $('check').disabled = Boolean(state.busy) || missing.length > 0;
+  $('convert').textContent = state.busy === 'convert' ? 'Converting…' : 'Convert';
+  $('check').textContent = state.busy === 'check' ? 'Checking…' : 'Check only';
+  $('try-example').hidden = Boolean(state.file);
+  for (const control of [$('choose-file'), $('try-example'), $('choose-folder'), $('reset-folder'), ...document.querySelectorAll('.cover input')]) {
+    control.disabled = Boolean(state.busy);
   }
 }
 
@@ -84,15 +86,22 @@ function setStep(id, kind, text) {
   item.querySelector('.state').textContent = text;
 }
 
+function openProblemButton(line, index) {
+  const button = el('button', { type: 'button', textContent: `Open in ${state.editor}`, ariaLabel: `Open in ${state.editor}, ${line}` });
+  button.addEventListener('click', () => portal.openProblem(index));
+  return button;
+}
+
 function showProblems(problems) {
   showOutcome('bad',
-    el('h2', { textContent: problems.length === 1 ? 'Fix this problem, save the Markdown file, and convert again' : `Fix these ${problems.length} problems, save the Markdown file, and convert again` }),
-    el('ul', { className: 'problems' }, ...problems.map((problem) => {
+    el('h2', { textContent: problems.length === 1 ? 'Fix this problem, save the Markdown file, and try again' : `Fix these ${problems.length} problems, save the Markdown file, and try again` }),
+    el('ul', { className: 'problems' }, ...problems.map((problem, index) => {
       const line = problem.line ? `Line ${problem.line}` : 'Whole file';
       const inOtherFile = problem.file && problem.file !== state.file.name;
       return el('li', {},
         el('span', { className: 'spot', textContent: line }),
-        el('span', { textContent: inOtherFile ? `${problem.file}: ${problem.message}` : problem.message }));
+        el('span', { textContent: inOtherFile ? `${problem.file}: ${problem.message}` : problem.message }),
+        ...(state.editor ? [openProblemButton(line, index)] : []));
     })));
 }
 
@@ -134,7 +143,7 @@ function fail(id, text, result) {
   else showOutcome('bad', el('h2', { textContent: result.message || 'The converter stopped without giving a reason.' }));
 }
 
-async function runSteps() {
+async function runSteps(checkOnly) {
   const job = { templateId: state.templateId, file: state.file.path, folder: state.folder };
 
   const setup = await runStep('setup', () => portal.checkSetup());
@@ -147,6 +156,11 @@ async function runSteps() {
     return fail('markdown', count === 0 ? 'Could not check' : count === 1 ? '1 problem' : `${count} problems`, markdown);
   }
   setStep('markdown', 'good', 'No problems');
+  if (checkOnly) {
+    return showOutcome('good',
+      el('h2', { textContent: 'No problems found' }),
+      el('p', { textContent: 'The file is ready to convert. No Word file was created.' }));
+  }
 
   let word = await runStep('word', () => portal.createWord({ ...job, replace: false }));
   if (word.exists) {
@@ -167,27 +181,33 @@ async function runSteps() {
   return showSaved(word, pages.ok);
 }
 
-async function convert() {
-  state.busy = true;
+async function run(kind) {
+  state.busy = kind;
   resetSteps();
   showOutcome('');
   refresh();
   $('steps').scrollIntoView({ block: 'nearest' });
   try {
-    await runSteps();
+    await runSteps(kind === 'check');
   } finally {
-    state.busy = false;
+    state.busy = '';
     refresh();
-    $('convert').focus({ preventScroll: true });
+    $(kind).focus({ preventScroll: true });
   }
 }
 
-$('choose-file').addEventListener('click', async () => {
-  const file = await portal.chooseFile();
+function useFile(file) {
   if (!file) return;
   state.file = file;
   if (!state.folderPicked) state.folder = file.folder;
   changed();
+}
+
+$('choose-file').addEventListener('click', async () => useFile(await portal.chooseFile()));
+
+$('try-example').addEventListener('click', async () => {
+  useFile(await portal.copyExample());
+  if (state.file) $('choose-file').focus();
 });
 
 $('choose-folder').addEventListener('click', async () => {
@@ -205,7 +225,8 @@ $('reset-folder').addEventListener('click', () => {
   $('choose-folder').focus();
 });
 
-$('convert').addEventListener('click', convert);
+$('convert').addEventListener('click', () => run('convert'));
+$('check').addEventListener('click', () => run('check'));
 
 $('quit').addEventListener('click', async () => {
   await portal.quit();
@@ -217,6 +238,7 @@ $('quit').addEventListener('click', async () => {
 async function start() {
   const setup = await portal.start();
   state.templates = setup.templates;
+  state.editor = setup.editor;
   state.templateId = setup.templates.some((t) => t.id === setup.lastTemplateId) ? setup.lastTemplateId : null;
   showTemplates();
   resetSteps();

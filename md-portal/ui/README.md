@@ -14,13 +14,15 @@ Write a script that defines the same `portal` functions by calling the Python se
 
 | Function | Returns |
 | --- | --- |
-| `start()` | `{ templates: [{ id, name, cover }], lastTemplateId }`. `cover` is an image address. |
+| `start()` | `{ templates: [{ id, name, cover }], lastTemplateId, editor }`. `cover` is an image address. `editor` is `'VS Code'`, or `null` if it is not installed, which hides the buttons that open it. |
 | `chooseFile()` | `{ name, folder, path }`, or `null` if cancelled |
+| `copyExample()` | Asks for a folder, puts a copy of the example document in it, and returns the same as `chooseFile()` |
+| `openProblem(index)` | Nothing. Opens the file at the line of that problem, counting from 0 in the latest list. |
 | `chooseFolder()` | The folder path, or `null` if cancelled |
 | `openInWord()`, `openFolder()` | Nothing. They act on the latest conversion only. |
 | `quit()` | Nothing. The server stops. |
 
-Convert runs four steps in order. `app.js` calls one function for each, and stops at the first that fails:
+Convert runs four steps in order. `app.js` calls one function for each, and stops at the first that fails. **Check only** runs just the first two:
 
 | Step on the page | Function | Success | Failure |
 | --- | --- | --- | --- |
