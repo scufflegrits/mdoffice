@@ -369,8 +369,11 @@ function Split-HeadingNumber([string] $Text, [int] $Level) {
 }
 
 # Returns the names of the [@name] references in a line, leaving out anything inside backticks.
+# The [@name] references in a line, read the same way as the text that goes into Word, so one inside code or
+# after a backslash is not a reference.
 function Find-Reference([string] $Line) {
-    foreach ($match in [regex]::Matches(($Line -replace '\x60[^\x60]+\x60', ''), '\[@(?<name>[^\]\s]+)\]')) { $match.Groups['name'].Value }
+    if (-not $Line.Contains('[@')) { return }
+    foreach ($segment in (ConvertFrom-InlineMarkdown $Line)) { if ($segment.Ref) { $segment.Ref } }
 }
 
 # The number of single-letter changes that turn one name into another, used to suggest a likely name.

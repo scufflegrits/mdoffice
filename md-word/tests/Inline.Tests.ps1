@@ -185,6 +185,13 @@ Describe 'Links' {
     }
 }
 
+Describe 'References written as text' {
+    It 'treats an escaped reference, or one inside code, as ordinary text' {
+        $p = @(ConvertTo-InlineParagraph ('\[@nothing] and ``[@code]`` stay.' + "`n"))[0]
+        $p.Text | Should -Be '[@nothing] and [@code] stay.'
+    }
+}
+
 Describe 'Plain text from formatted text' {
     It 'leaves the formatting out of captions and their names' {
         $text = "Open [@two-more].`n`n| A |`n| --- |`n| 1 |`nTable: *Two* &amp; more`n"
