@@ -591,7 +591,9 @@ A version number means PowerShell can start Word. It does not prove that updatin
   - MIT: cytoscape and its two layouts, dagre-d3-es, KaTeX, roughjs, marked, dayjs, khroma, stylis, @iconify/utils, @upsetjs/venn.js, @braintree/sanitize-url, es-toolkit, ts-dedent, @mermaid-js/parser, and langium and lodash-es through other packages
 
   Only DOMPurify's notice survives in the minified file. So the copy needs a `THIRD-PARTY-NOTICES.txt` listing each package, its version and licence text. For ELK under EPL-2.0, the notice must also say where its source code can be found. The user approved this bundle, with these licences, on 2026-12-13.
-- **Diagrams follow the mermaid-guides standard.** That means its templates, its light palette, and each diagram's settings in its own front matter. Every sample diagram in this repository, in the README, `example/` and `format-tests/`, must pass its linter with no MUST findings. How the linter runs is not decided; see below.
+- **Diagrams follow the mermaid-guides standard.** That means its templates, its light palette, and each diagram's settings in its own front matter. Every sample diagram in this repository, in the README, `example/` and `format-tests/`, must pass its linter with no MUST findings.
+- **The linter runs on the project's own Python.** That is Python 3.12.16, the same for every tool here; see `../python-runtime.md`. mermaid-guides commit `267e3cd` made `lint_mermaid.py` run on Python 3.9 or later, and its toolchain is tested on 3.12.16 and 3.13.5.
+- **Copies from mermaid-guides carry version numbers.** mermaid-guides is being changed to give each file this project copies a version, listed in a manifest there. Bringing in an update is then: compare the manifest with the versions recorded here, copy what is newer, and run the tests. Read the manifest's notes on new or changed MUST rules first, because they can make existing documents stop. Never edit the copies here; change mermaid-guides and copy again.
 - **PNG first.** Put each diagram in Word as a PNG. Storing an SVG as well, with the PNG as a fallback for older readers, may come later.
 - **Diagrams live in the Markdown.** VS Code at work shows Mermaid blocks in the Markdown preview, but not separate `.mmd` files. So the converter reads only fenced blocks, not `.mmd` files.
 
@@ -643,14 +645,12 @@ A version number means PowerShell can start Word. It does not prove that updatin
    6. If canvas fails, a DevTools element screenshot (`Page.captureScreenshot` with a `clip` and `scale: 2`) is the fallback. It is what mermaid-guides' `render_check.py` does.
 8. **Stopping.** In `finally`, send `Browser.close`, wait up to 5 seconds, then `Kill($true)`, which stops that process and its helper processes only. Then delete the profile folder, retrying for about 3 seconds while files are still locked.
 9. **Size in Word.** `Add-Image` sizes pictures at 96 pixels an inch. A diagram drawn at twice the size would come out twice as large. So size it from its CSS pixels, by passing the scale with the picture, for example 192 pixels an inch. It then follows the same rules as a picture from a file: the same size limits, the landscape width inside a landscape part, and each identical picture stored once.
-10. **Cache.** The portal checks, then converts, and conversion checks again. So without a cache Edge would start twice. Keep each PNG in a per-user temp folder, named by a SHA-256 of:
-    - the diagram's source
-    - the Mermaid version
-    - the drawing scale
-    - the converter's Mermaid settings
-    - the browser version
-
-    Never store a failure. Do not use a hash of the SVG: element ids depend on drawing order.
+10. **Pictures last for one portal job only.** Decided by the user on 2026-12-13. The portal checks, then converts, and conversion checks again, so without this Edge would start twice.
+    - **What happens.** The check draws the pictures into a new folder for that job. The conversion that follows uses them, and the folder is deleted when the job ends, whether it succeeded or not.
+    - **No lasting cache.** Nothing carries over between jobs. A lasting cache could reuse a picture after something it depends on changed, or use a picture someone else put there, in a signed document with no error.
+    - **The command line.** Run directly, the converter draws every time.
+    - **Matching pictures to diagrams.** Inside the job, match each picture to its diagram by a SHA-256 of the diagram's source, and draw again if any diagram changed between check and conversion. Do not match by a hash of the SVG: element ids depend on drawing order.
+    - **Failures.** A failed drawing is never kept.
 
 **Default: errors**, each with the Markdown file and line:
 
@@ -690,7 +690,7 @@ A version number means PowerShell can start Word. It does not prove that updatin
   - open Edge windows left alone
   - labels compared with GitHub
   - size in Word
-  - check-then-convert time, with and without the cache
+  - check-then-convert time in the portal, with Edge started once
 
 **Try first, at work, before building the rest.** These could rule out the approach or need IT's help:
 
@@ -714,12 +714,12 @@ A version number means PowerShell can start Word. It does not prove that updatin
   - 0.7 seconds to draw
   - the rest to stop Edge
 
-  On the Mac with Brave the whole job took 1 second. Expect a few seconds on a work PC. That is one more reason for the cache.
+  On the Mac with Brave the whole job took 1 second. The VM has limited resources, so its time says little about a work PC; time it there.
 - The user had Edge open on the VM's desktop, with three tabs, over Remote Desktop. Desktop screenshots taken before and after two runs showed the same window and tabs, with no new window. All 10 of its processes were still running afterwards. Nothing from the test was left running, its profile folder was deleted, and Defender reported nothing.
 
 A work PC can still differ, with its policies, its security software and a signed-in work profile. So the "Try first" list still applies there.
 
-**Fallbacks.** If Edge cannot be used, the portal page, which already runs in Edge, could draw diagrams with the same `mermaid.min.js` and fill the same cache. The converter would then stop on any diagram with no cached picture. The last resort is today's: the engineer draws the diagram with the mermaid-guides tools and adds a PNG picture.
+**Fallbacks.** If Edge cannot be used, the portal page, which already runs in Edge, could draw diagrams with the same `mermaid.min.js` into the job's picture folder. The converter would then stop on any diagram with no picture there. The last resort is today's: the engineer draws the diagram with the mermaid-guides tools and adds a PNG picture.
 
 **Smaller points**
 
@@ -728,13 +728,8 @@ A work PC can still differ, with its policies, its security software and a signe
 
 **Not decided**
 
-- **How the linter runs.** `lint_mermaid.py` needs Python 3.12 or later, because of one f-string; md-portal says 3.9 is enough. PCs at work have 3.12 and older versions, so which `python` comes first is not certain. Options:
-  - make the linter work on older Python in mermaid-guides
-  - find 3.12 or later with the `py` launcher
-  - use `uv`
-
-  Also: does it run in the converter or only in the portal, and is a missing Python a warning ("diagrams not linted") or a stop? Never skip linting silently.
-- **Copying the linter.** Whether `lint_mermaid.py` and the standard are copied in together, from one mermaid-guides commit, recorded with the Mermaid version that commit was tested with. mermaid-guides has no licence file yet. Settle its licence with the user before copying its code into this public repository.
+- Whether the converter runs the linter itself, or only the portal does. With the project's Python on every PC, the converter can run it, so command-line users are checked too.
+- The manifest's format and the copy step, once mermaid-guides has its version numbers.
 - Whether the linter's SHOULD findings appear as warnings or not at all.
 - Whether to keep the PNGs in a folder beside the Word file, for review.
 - Whether a template's own font is passed to Mermaid. Decide once a diagram has been compared with the template in Word.
@@ -872,6 +867,7 @@ Try the appendix page numbers early. They depend most on how the template is bui
 - `example/example.md` uses the formatting engineers need most, and `example/README.md` lists what the Word file should show. Use it as the main end-to-end test. `format-tests/` covers every other variation, plus mistakes that must be reported. Parts will fail until their features exist, so use the list to track progress. Keep both up to date as features are added.
 - Use made-up content in tests and samples.
 - Record what was tested, and how, in `../test-matrix.md`.
+- Every tool here is planned to run on one known Python, 3.12.16. See `../python-runtime.md`; build it only when the user asks.
 - Keep the README in step with the syntax engineers use.
 - Keep progress notes in a separate file, not here. New versions of this file will be pulled from the public repository, and local edits would conflict.
 

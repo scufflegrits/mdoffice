@@ -157,5 +157,6 @@ Keep three jobs in separate functions or files: choosing the input, running the 
 - Build the shortest path first: one template, one file, one Convert button. Then add saving choices and error display.
 - Test file names with spaces, a missing image, an output file that exists, and an output file open in Word.
 - Record what was tested, and how, in `../test-matrix.md`.
+- Every tool here is planned to run on one known Python, 3.12.16. See `../python-runtime.md`; build it only when the user asks. The portal will switch to it from whatever Python the PC has.
 - Use made-up content in tests and samples.
 - Keep progress notes in a separate file. New versions of this file come from the public repository, and local edits would conflict.
