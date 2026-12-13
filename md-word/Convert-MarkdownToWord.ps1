@@ -19,7 +19,9 @@ $relationNs = 'http://schemas.openxmlformats.org/package/2006/relationships'
 $contentTypeNs = 'http://schemas.openxmlformats.org/package/2006/content-types'
 $officeRelationNs = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 $utf8 = [Text.UTF8Encoding]::new($false, $true)
-$inlinePattern = '\*\*(?<bold>[^*]+)\*\*|\*(?<italic>[^*]+)\*|\x60(?<code>[^\x60]+)\x60'
+$inlinePattern = '\*\*(?<bold>[^*]+)\*\*|\*(?<italic>[^*]+)\*|\x60(?<code>[^\x60]+)\x60|\[@(?<ref>[^\]\s]+)\]'
+# Filled in just before the body is written: what each [@name] shows, and the bookmark its field points at.
+$referenceFields = @{}
 
 function ConvertTo-XmlText([string] $Text) {
     [Security.SecurityElement]::Escape($Text)
@@ -39,7 +41,11 @@ function ConvertTo-InlineRun([string] $Text, [switch] $Bold) {
         if ($match.Index -gt $offset) {
             [void] $runs.Append((Format-WordTextRun $Text.Substring($offset, $match.Index - $offset) $plainProperties))
         }
-        if ($match.Groups['bold'].Success) {
+        if ($match.Groups['ref'].Success) {
+            $target = $script:referenceFields[$match.Groups['ref'].Value.ToLowerInvariant()]
+            if ($target) { [void] $runs.Append((Format-ReferenceField $target $plainProperties)) }
+            else { [void] $runs.Append((Format-WordTextRun $match.Value $plainProperties)) }
+        } elseif ($match.Groups['bold'].Success) {
             [void] $runs.Append((Format-WordTextRun $match.Groups['bold'].Value '<w:b/>'))
         } elseif ($match.Groups['italic'].Success) {
             [void] $runs.Append((Format-WordTextRun $match.Groups['italic'].Value ($plainProperties + '<w:i/>')))
@@ -93,6 +99,56 @@ function Format-FieldStart([string] $Instruction) {
     '<w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText xml:space="preserve"> {0} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>' -f (ConvertTo-XmlText $Instruction)
 }
 
+# A live reference. Word shows the number now and updates it when the fields are refreshed.
+function Format-ReferenceField($Target, [string] $Properties) {
+    $runs = ''
+    if ($Target.Prefix) { $runs += Format-WordTextRun $Target.Prefix $Properties }
+    $runs += Format-FieldStart ('REF {0} {1}' -f $Target.Bookmark, $Target.Switches)
+    $runs += Format-WordTextRun $Target.Result $Properties
+    $runs + '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+}
+
+# Turns a heading or caption into the name used to refer to it: lower case, punctuation removed,
+# spaces changed to hyphens. "Required ports" becomes required-ports.
+function ConvertTo-ReferenceName([string] $Text) {
+    $plain = [regex]::Replace($Text, $script:inlinePattern, '${bold}${italic}${code}')
+    ($plain.ToLowerInvariant() -replace '[^\p{L}\p{Nd}\s-]', '' -replace '\s+', '-' -replace '-{2,}', '-').Trim('-')
+}
+
+# Splits a typed section number or appendix label from the start of a heading. A number counts only when it has
+# as many parts as the heading has levels, so "## 2026 results" keeps its year.
+function Split-HeadingNumber([string] $Text, [int] $Level) {
+    if ($Level -eq 1 -and $Text -match '^(?<prefix>Appendix(?:[ \t]+(?<letter>[A-Z]))?)(?<sep>[ \t]*:[ \t]*)(?<rest>\S.*)$') {
+        $kind = if ($Matches['letter']) { 'appendix' } else { '' }
+        return @{ Kind = $kind; Prefix = $Matches['prefix']; Separator = $Matches['sep']; Rest = $Matches['rest'] }
+    }
+    $first = if ($Level -eq 1) { '[0-9]+' } else { '(?:[0-9]+|[A-Z])' }
+    if ($Text -match ('^(?<prefix>' + $first + '(?:\.[0-9]+){' + ($Level - 1) + '}\.?)(?<sep>[ \t]+)(?<rest>\S.*)$')) {
+        return @{ Kind = 'number'; Prefix = $Matches['prefix']; Separator = $Matches['sep']; Rest = $Matches['rest'] }
+    }
+    @{ Kind = ''; Prefix = ''; Separator = ''; Rest = $Text }
+}
+
+# Returns the names of the [@name] references in a line, leaving out anything inside backticks.
+function Find-Reference([string] $Line) {
+    foreach ($match in [regex]::Matches(($Line -replace '\x60[^\x60]+\x60', ''), '\[@(?<name>[^\]\s]+)\]')) { $match.Groups['name'].Value }
+}
+
+# The number of single-letter changes that turn one name into another, used to suggest a likely name.
+function Get-EditDistance([string] $A, [string] $B) {
+    $previous = [int[]] (0..$B.Length)
+    for ($x = 1; $x -le $A.Length; $x++) {
+        $current = [int[]]::new($B.Length + 1)
+        $current[0] = $x
+        for ($y = 1; $y -le $B.Length; $y++) {
+            $cost = if ($A[$x - 1] -ceq $B[$y - 1]) { 0 } else { 1 }
+            $current[$y] = [Math]::Min([Math]::Min($previous[$y] + 1, $current[$y - 1] + 1), $previous[$y - 1] + $cost)
+        }
+        $previous = $current
+    }
+    $previous[$B.Length]
+}
+
 function Format-BookmarkStart($Entry) {
     '<w:bookmarkStart w:id="{0}" w:name="{1}"/>' -f $Entry.Id, $Entry.Bookmark
 }
@@ -128,10 +184,13 @@ function Format-WordIndex([string] $Instruction, [object[]] $Entries, [string] $
     }
 }
 
-function Format-WordCaption($Entry, [string] $Label, [int] $Number, [string] $Text, [string] $Style, [switch] $NewPage) {
-    $runs = (Format-BookmarkStart $Entry) + (Format-WordTextRun "$Label ")
-    $runs += (Format-FieldStart "SEQ $Label \* ARABIC") + (Format-WordTextRun "$Number")
+function Format-WordCaption($Entry, [string] $Label, [int] $Number, [string] $Text, [string] $Style, [switch] $NewPage, $Reference) {
+    $runs = Format-BookmarkStart $Entry
+    # A reference shows "Table 3", so its bookmark covers only the label and number, not the caption text.
+    if ($Reference) { $runs += Format-BookmarkStart $Reference }
+    $runs += (Format-WordTextRun "$Label ") + (Format-FieldStart "SEQ $Label \* ARABIC") + (Format-WordTextRun "$Number")
     $runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+    if ($Reference) { $runs += Format-BookmarkEnd $Reference }
     $runs += (Format-WordTextRun ". $Text") + (Format-BookmarkEnd $Entry)
     Format-WordParagraph $Style $runs -NewPage:$NewPage
 }
@@ -647,6 +706,7 @@ function Test-TemplateStyle([string] $Key, [string] $What, [int] $Line) {
 }
 
 $blocks = [Collections.Generic.List[object]]::new()
+$references = [Collections.Generic.List[object]]::new()
 for ($i = 0; $i -lt $lines.Length; $i++) {
     $line = $lines[$i].Trim()
     $delimiter = @()
@@ -748,11 +808,19 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
         Add-Problem ($i + 1) 'Put the image on its own line.'
         continue
     }
+    $lineReferences = @(Find-Reference $line)
+    if ($lineReferences.Count -gt 0 -and $line -match $headingPattern) {
+        Add-Problem ($i + 1) 'A heading cannot refer to anything. Move the reference into the text below it.'
+        continue
+    }
+    foreach ($name in $lineReferences) { $references.Add(@{ Name = $name; Index = $i }) }
     if ($line -eq '<!-- pagebreak -->') {
         $blocks.Add(@{ Kind = 'break' })
     } elseif ($line -match $headingPattern) {
         $headingText = $Matches[2].Trim() -replace '[ \t]+#+$', ''
-        $blocks.Add(@{ Kind = 'heading'; Level = $Matches[1].Length; Text = $headingText })
+        $level = $Matches[1].Length
+        $parts = Split-HeadingNumber $headingText $level
+        $blocks.Add(@{ Kind = 'heading'; Level = $level; Text = $headingText; Parts = $parts; Name = ConvertTo-ReferenceName $parts.Rest; Index = $i })
     } elseif ($line -match $imagePattern) {
         $alt = $Matches['alt']
         $source = $Matches['source']
@@ -761,6 +829,10 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
         if ($i + 1 -lt $lines.Length -and $lines[$i + 1] -match '^Figure:\s*(\S.*)$') {
             $caption = $Matches[1].Trim()
             $i++
+            if (@(Find-Reference $caption).Count -gt 0) {
+                Add-Problem ($i + 1) 'A caption cannot refer to anything. Move the reference into the text.'
+                continue
+            }
         }
         if ([string]::IsNullOrWhiteSpace($caption)) {
             Add-Problem $lineNumber 'The image needs alt text or a Figure: caption immediately below it.'
@@ -784,7 +856,7 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
             Add-Problem $lineNumber "The image could not be embedded. $($_.Exception.Message)"
             continue
         }
-        $blocks.Add(@{ Kind = 'figure'; Alt = $alt; Text = $caption; Bytes = $bytes; Size = $size })
+        $blocks.Add(@{ Kind = 'figure'; Alt = $alt; Text = $caption; Bytes = $bytes; Size = $size; Name = ConvertTo-ReferenceName $caption; Index = $lineNumber - 1 })
     } elseif ($isTable) {
         $lineNumber = $i + 1
         $row = @(Split-TableRow $line)
@@ -812,6 +884,7 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
                 Add-Problem ($i + 1) $unsupported
                 $tableOk = $false
             }
+            foreach ($name in @(Find-Reference $lines[$i])) { $references.Add(@{ Name = $name; Index = $i }) }
             $cells = @(Split-TableRow $lines[$i])
             if ($tableOk -and $cells.Count -ne $row.Count) {
                 $unit = if ($cells.Count -eq 1) { 'cell' } else { 'cells' }
@@ -826,8 +899,13 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
             $i--
             continue
         }
+        $caption = $Matches[1].Trim()
+        if (@(Find-Reference $caption).Count -gt 0) {
+            Add-Problem ($i + 1) 'A caption cannot refer to anything. Move the reference into the text.'
+            continue
+        }
         if ($tableOk) {
-            $blocks.Add(@{ Kind = 'table'; Text = $Matches[1].Trim(); Rows = $rows.ToArray(); Alignments = @($alignments) })
+            $blocks.Add(@{ Kind = 'table'; Text = $caption; Rows = $rows.ToArray(); Alignments = @($alignments); Name = ConvertTo-ReferenceName $caption; Index = $lineNumber - 1 })
         }
     } elseif ($line -match $notePattern) {
         $kind = $Matches['kind'].ToLowerInvariant()
@@ -848,6 +926,30 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
 Close-Paragraph
 if ($problems.Count -eq 0 -and -not ($blocks | Where-Object { $_.Kind -ne 'break' } | Select-Object -First 1)) {
     Add-Problem $null 'The Markdown file has no document content.'
+}
+
+# Every reference must name exactly one table, figure or heading. Two items may share a name if nothing refers to it.
+$targets = @{}
+foreach ($block in $blocks) {
+    if ($block.Kind -in 'heading', 'table', 'figure' -and $block.Name) {
+        if (-not $targets.ContainsKey($block.Name)) { $targets[$block.Name] = [Collections.Generic.List[object]]::new() }
+        $targets[$block.Name].Add($block)
+    }
+}
+foreach ($reference in $references) {
+    $name = $reference.Name.ToLowerInvariant()
+    if (-not $targets.ContainsKey($name)) {
+        $message = "No table, figure or heading is named '$($reference.Name)'."
+        $closest = $targets.Keys | Sort-Object { Get-EditDistance $name $_ }, { $_ } | Select-Object -First 1
+        if ($closest -and (Get-EditDistance $name $closest) -le [Math]::Max(2, [int] ($name.Length / 4))) { $message += " Did you mean '$closest'?" }
+        Add-Problem ($reference.Index + 1) $message
+    } elseif ($targets[$name].Count -gt 1) {
+        $places = @($targets[$name] | ForEach-Object { "$($_.Index + 1)" })
+        $where = "lines $($places[0..($places.Count - 2)] -join ', ') and $($places[-1])"
+        Add-Problem ($reference.Index + 1) "More than one item is named '$name', on $where. Reword one of them, so it is clear which one this refers to."
+    } else {
+        $targets[$name][0].Referenced = $true
+    }
 }
 
 # Problems are found in several passes, so put them back in the order of the file. Whole-file problems come first.
@@ -951,6 +1053,44 @@ try {
         $listIndents = @(foreach ($styleId in @($config.styles.PSObject.Properties['listText'] | ForEach-Object { $_.Value })) {
             [int] (Get-StyleValue -StyleDoc $styleDoc -Ns $styleNs -StyleId $styleId -XPath 'w:pPr/w:ind' -Attribute 'left')
         })
+        # Give each referenced table, figure and heading a bookmark, and work out the number its references show
+        # before Word refreshes the fields. Word's own numbers win once the fields are updated.
+        $headingNumId = Get-StyleValue -StyleDoc $styleDoc -Ns $styleNs -StyleId $config.styles.headings[0] -XPath 'w:pPr/w:numPr/w:numId' -Attribute 'val'
+        $headingsNumbered = $headingNumId -and $headingNumId -ne '0'
+        $headingCounts = [int[]]::new($config.styles.headings.Count + 1)
+        $exhibitCounts = @{ table = 0; figure = 0 }
+        foreach ($block in $blocks) {
+            if ($block.Kind -eq 'heading') {
+                $headingCounts[$block.Level]++
+                for ($k = $block.Level + 1; $k -lt $headingCounts.Count; $k++) { $headingCounts[$k] = 0 }
+                $block.Number = ($headingCounts[1..$block.Level] -join '.')
+            } elseif ($block.Kind -in 'table', 'figure') {
+                $block.Number = ++$exhibitCounts[$block.Kind]
+            }
+            if (-not ($block.ContainsKey('Referenced') -and $block.Referenced)) { continue }
+            $block.Reference = ConvertTo-IndexEntry -Id ($nextId++) -Text '' -Style ''
+            $block.Reference.Bookmark = "_Ref$($block.Reference.Id)"
+            $field = @{ Bookmark = $block.Reference.Bookmark; Prefix = ''; Switches = '\h' }
+            if ($block.Kind -ne 'heading') {
+                $field.Result = "$($config.captions.($block.Kind).label) $($block.Number)"
+            } elseif ($headingsNumbered) {
+                # The template numbers its headings, so Word supplies the number of the heading's paragraph.
+                $field.Prefix = 'Section '
+                $field.Switches = '\r \h'
+                $field.Result = $block.Number
+            } elseif ($block.Parts.Kind -eq 'number') {
+                # The headings are not numbered, so the reference points at the number typed in the heading.
+                $field.Prefix = 'Section '
+                $field.Result = $block.Parts.Prefix.TrimEnd('.')
+                $block.Parts.Prefix = $field.Result
+                $block.Parts.Separator = $block.Text.Substring($field.Result.Length, $block.Text.Length - $field.Result.Length - $block.Parts.Rest.Length)
+            } elseif ($block.Parts.Kind -eq 'appendix') {
+                $field.Result = $block.Parts.Prefix
+            } else {
+                $field.Result = [regex]::Replace($block.Text, $inlinePattern, '${bold}${italic}${code}')
+            }
+            $script:referenceFields[$block.Name] = $field
+        }
         $body = [Text.StringBuilder]::new()
         $bodyBreak = $markers.body.SelectSingleNode('w:pPr/w:pageBreakBefore', $ns)
         $newPage = $null -ne $bodyBreak -and $bodyBreak.GetAttribute('val', $wordNs) -notin 'false', '0', 'off'
@@ -958,10 +1098,23 @@ try {
             switch ($block.Kind) {
                 'break' { $newPage = $true; continue }
                 'heading' {
-                    $entryText = [regex]::Replace($block.Text, $inlinePattern, '${bold}${italic}${code}')
+                    # A template that numbers its headings shows Word's number, so a typed one would appear twice.
+                    $shown = if ($headingsNumbered -and $block.Parts.Kind -eq 'number') { $block.Parts.Rest } else { $block.Text }
+                    $entryText = [regex]::Replace($shown, $inlinePattern, '${bold}${italic}${code}')
                     $entry = ConvertTo-IndexEntry -Id ($nextId++) -Text $entryText -Style $config.styles.tocEntries[$block.Level - 1]
                     if ($block.Level -le $config.tocDepth) { $allIndexes.contents.Add($entry) }
-                    $runs = (Format-BookmarkStart $entry) + (ConvertTo-InlineRun $block.Text) + (Format-BookmarkEnd $entry)
+                    $inner = ConvertTo-InlineRun $shown
+                    if ($block.ContainsKey('Reference')) {
+                        $field = $script:referenceFields[$block.Name]
+                        if (-not $headingsNumbered -and $block.Parts.Kind -in 'number', 'appendix') {
+                            # The bookmark covers only the typed number or appendix label, which is what references show.
+                            $inner = (Format-BookmarkStart $block.Reference) + (Format-WordTextRun $field.Result) + (Format-BookmarkEnd $block.Reference) +
+                                (ConvertTo-InlineRun ($block.Parts.Separator + $block.Parts.Rest))
+                        } else {
+                            $inner = (Format-BookmarkStart $block.Reference) + $inner + (Format-BookmarkEnd $block.Reference)
+                        }
+                    }
+                    $runs = (Format-BookmarkStart $entry) + $inner + (Format-BookmarkEnd $entry)
                     [void] $body.Append((Format-WordParagraph $config.styles.headings[$block.Level - 1] $runs -NewPage:$newPage))
                 }
                 { $_ -in 'table', 'figure' } {
@@ -969,7 +1122,7 @@ try {
                     $list = $allIndexes[$kind + 's']
                     $caption = $config.captions.$kind
                     $above = $caption.position -eq 'above'
-                    $number = $list.Count + 1
+                    $number = $block.Number
                     $entry = ConvertTo-IndexEntry -Id ($nextId++) -Text "$($caption.label) $number. $($block.Text)" -Style $config.styles.exhibitEntries
                     $list.Add($entry)
                     $captionStyle = if ($kind -eq 'table') { $config.styles.tableCaption } else { $config.styles.figureCaption }
@@ -980,6 +1133,7 @@ try {
                         Text = $block.Text
                         Style = $captionStyle
                         NewPage = $above -and $newPage
+                        Reference = if ($block.ContainsKey('Reference')) { $block.Reference } else { $null }
                     }
                     $captionXml = Format-WordCaption @captionArguments
                     if ($above) { [void] $body.Append($captionXml) }

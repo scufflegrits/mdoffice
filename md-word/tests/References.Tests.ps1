@@ -1,0 +1,205 @@
+# Run from md-word: Invoke-Pester ./tests
+
+BeforeAll {
+    $script:Converter = Join-Path $PSScriptRoot '../Convert-MarkdownToWord.ps1'
+    $script:Config = Join-Path $PSScriptRoot '../../md-portal/templates/operations-report/template.json'
+    $script:Header = "---`ntitle: A`nrelease: 1.0`nmarking: B`n---`n`n"
+    $script:WordNs = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+
+    function script:New-Document([string] $Text) {
+        $folder = Join-Path $TestDrive ([guid]::NewGuid())
+        New-Item -ItemType Directory $folder | Out-Null
+        Copy-Item -Recurse (Join-Path $PSScriptRoot '../assets') $folder
+        $markdown = Join-Path $folder 'doc.md'
+        [IO.File]::WriteAllText($markdown, $Header + $Text, [Text.UTF8Encoding]::new($false))
+        $markdown
+    }
+
+    # Converts the text and returns the Word document's XML with a namespace manager.
+    function script:ConvertTo-WordXml([string] $Text, [string] $ConfigPath = $Config) {
+        $markdown = New-Document $Text
+        $output = [IO.Path]::ChangeExtension($markdown, '.docx')
+        & $Converter -Markdown $markdown -TemplateConfig $ConfigPath -Output $output -InformationAction SilentlyContinue
+        $zip = [IO.Compression.ZipFile]::OpenRead($output)
+        try {
+            $reader = [IO.StreamReader]::new($zip.GetEntry('word/document.xml').Open())
+            try { $document = [xml] $reader.ReadToEnd() } finally { $reader.Dispose() }
+        } finally { $zip.Dispose() }
+        $ns = [Xml.XmlNamespaceManager]::new($document.NameTable)
+        $ns.AddNamespace('w', $WordNs)
+        @{ Document = $document; Ns = $ns }
+    }
+
+    # Shows a paragraph as text, with each field written as {instruction|result}.
+    function script:Get-FieldText($Paragraph) {
+        $text = ''
+        foreach ($node in $Paragraph.SelectNodes('.//w:fldChar | .//w:instrText | .//w:t', $Word.Ns)) {
+            switch ($node.LocalName) {
+                'fldChar' {
+                    switch ($node.GetAttribute('fldCharType', $WordNs)) { 'begin' { $text += '{' } 'separate' { $text += '|' } 'end' { $text += '}' } }
+                }
+                'instrText' { $text += $node.InnerText.Trim() }
+                't' { $text += $node.InnerText }
+            }
+        }
+        $text
+    }
+
+    function script:Find-Paragraph([string] $Contains) {
+        @($Word.Document.SelectNodes('//w:body/w:p', $Word.Ns) | Where-Object { $_.InnerText -like "*$Contains*" })
+    }
+
+    # Returns the text each _Ref bookmark covers.
+    function script:Get-BookmarkText {
+        $result = [ordered] @{}
+        foreach ($start in $Word.Document.SelectNodes('//w:bookmarkStart[starts-with(@w:name, "_Ref")]', $Word.Ns)) {
+            $id = $start.GetAttribute('id', $WordNs)
+            $text = ''
+            $node = $start.NextSibling
+            while ($node -and -not ($node.LocalName -eq 'bookmarkEnd' -and $node.GetAttribute('id', $WordNs) -eq $id)) {
+                foreach ($t in $node.SelectNodes('descendant-or-self::w:t', $Word.Ns)) { $text += $t.InnerText }
+                $node = $node.NextSibling
+            }
+            $result[$start.GetAttribute('name', $WordNs)] = $text
+        }
+        $result
+    }
+
+    function script:Get-CheckProblem([string] $Text) {
+        @((& pwsh -NoProfile -File $Converter -Markdown (New-Document $Text) -TemplateConfig $Config -Check | ConvertFrom-Json).problems)
+    }
+
+    # A copy of the sample template whose heading styles are numbered 1, 1.1 and 1.1.1, as a real template's may be.
+    function script:New-NumberedTemplate {
+        $folder = Join-Path $TestDrive 'numbered'
+        New-Item -ItemType Directory -Force $folder | Out-Null
+        $data = Get-Content -Raw $Config | ConvertFrom-Json
+        $source = Join-Path (Split-Path $Config) $data.template
+        $template = Join-Path $folder 'template.docx'
+        Copy-Item $source $template
+        $zip = [IO.Compression.ZipFile]::Open($template, 'Update')
+        try {
+            foreach ($part in 'word/styles.xml', 'word/numbering.xml') {
+                $entry = $zip.GetEntry($part)
+                $reader = [IO.StreamReader]::new($entry.Open())
+                try { $xml = $reader.ReadToEnd() } finally { $reader.Dispose() }
+                if ($part -eq 'word/styles.xml') {
+                    for ($level = 1; $level -le 3; $level++) {
+                        $xml = $xml -replace "(<w:style [^>]*w:styleId=`"Heading$level`"[^>]*>(?:(?!</w:style>).)*?<w:pPr>)", "`$1<w:numPr><w:ilvl w:val=`"$($level - 1)`"/><w:numId w:val=`"90`"/></w:numPr>"
+                    }
+                } else {
+                    $levels = for ($level = 0; $level -lt 3; $level++) {
+                        $text = (1..($level + 1) | ForEach-Object { "%$_" }) -join '.'
+                        "<w:lvl w:ilvl=`"$level`"><w:start w:val=`"1`"/><w:numFmt w:val=`"decimal`"/><w:pStyle w:val=`"Heading$($level + 1)`"/><w:lvlText w:val=`"$text`"/><w:lvlJc w:val=`"left`"/></w:lvl>"
+                    }
+                    $abstract = "<w:abstractNum w:abstractNumId=`"90`"><w:multiLevelType w:val=`"multilevel`"/>$($levels -join '')</w:abstractNum>"
+                    $xml = $xml -replace '(<w:numbering[^>]*>)', "`$1$abstract"
+                    $xml = $xml -replace '</w:numbering>', '<w:num w:numId="90"><w:abstractNumId w:val="90"/></w:num></w:numbering>'
+                }
+                $entry.Delete()
+                $writer = [IO.StreamWriter]::new($zip.CreateEntry($part).Open())
+                try { $writer.Write($xml) } finally { $writer.Dispose() }
+            }
+        } finally { $zip.Dispose() }
+        $data.template = $template
+        $path = Join-Path $folder 'template.json'
+        $data | ConvertTo-Json -Depth 5 | Set-Content $path
+        $path
+    }
+}
+
+Describe 'References to tables and figures' {
+    BeforeAll {
+        $script:Word = ConvertTo-WordXml (@'
+# Overview
+
+See [@required-ports] and [@the-route], and [@Required-Ports] again. Not `[@in-code]`.
+
+| Port | See |
+| --- | --- |
+| 443 | [@the-route] |
+Table: Required ports
+
+![Route](assets/request-handoff.png)
+Figure: The route
+'@)
+    }
+
+    It 'shows Table 1 and Figure 1 as live fields, even before the table appears' {
+        Get-FieldText @(Find-Paragraph 'See')[0] | Should -Match '^See \{REF _Ref\d+ \\h\|Table 1\} and \{REF _Ref\d+ \\h\|Figure 1\}, and \{REF _Ref\d+ \\h\|Table 1\} again\. Not \[@in-code\]\.$'
+    }
+
+    It 'works inside a table cell' {
+        $cell = @($Word.Document.SelectNodes('//w:tbl//w:p', $Word.Ns) | Where-Object { $_.InnerText -match 'REF' })
+        Get-FieldText $cell[0] | Should -Match '^\{REF _Ref\d+ \\h\|Figure 1\}$'
+    }
+
+    It 'bookmarks only the label and number of the caption' {
+        @((Get-BookmarkText).Values | Sort-Object) | Should -Be @('Figure 1', 'Table 1')
+    }
+}
+
+Describe 'References to headings in a template without numbered headings' {
+    BeforeAll {
+        $script:Word = ConvertTo-WordXml (@'
+# 1 Introduction
+
+Read [@install-the-server], [@configure-the-service], [@port-list] and [@2026-results].
+
+# 2 Install the server
+
+## 2.1 Configure the service
+
+## 2026 results
+
+# Appendix A: Port List
+'@)
+    }
+
+    It 'shows the typed section number, or the appendix label, as a live field' {
+        Get-FieldText @(Find-Paragraph 'Read')[0] | Should -Match '^Read Section \{REF _Ref\d+ \\h\|2\}, Section \{REF _Ref\d+ \\h\|2\.1\}, \{REF _Ref\d+ \\h\|Appendix A\} and \{REF _Ref\d+ \\h\|2026 results\}\.$'
+    }
+
+    It 'keeps the typed number in the heading, and bookmarks only the number' {
+        @(Find-Paragraph 'Install the server')[-1].InnerText | Should -Be '2 Install the server'
+        @((Get-BookmarkText).Values) | Should -Be @('2', '2.1', '2026 results', 'Appendix A')
+    }
+}
+
+Describe 'References to headings in a template with numbered headings' {
+    BeforeAll {
+        $script:Word = ConvertTo-WordXml "# 1 Introduction`n`nRead [@configure-the-service].`n`n# 2 Install`n`n## 2.1 Configure the service`n" (New-NumberedTemplate)
+    }
+
+    It 'uses Word''s paragraph number' {
+        Get-FieldText @(Find-Paragraph 'Read')[0] | Should -Match '^Read Section \{REF _Ref\d+ \\r \\h\|2\.1\}\.$'
+    }
+
+    It 'leaves the typed number out of the heading and the contents, because Word supplies it' {
+        @(Find-Paragraph 'Configure the service' | ForEach-Object { $_.InnerText.Trim() }) | Should -Contain 'Configure the service'
+        ($Word.Document.OuterXml) | Should -Not -Match '>2\.1 Configure'
+    }
+}
+
+Describe 'Names' {
+    It 'may be shared by two items when nothing refers to them' {
+        @(Get-CheckProblem "# Same`n`n# Same`n").Count | Should -Be 0
+    }
+
+    It 'stops on <Case>' -ForEach @(
+        @{ Case = 'a name nothing has, suggesting a close one'; Text = "# Required ports`n`nSee [@required-port].`n"; Line = 9; Expected = "No table, figure or heading is named 'required-port'. Did you mean 'required-ports'?" }
+        @{ Case = 'a name nothing has, with nothing close'; Text = "# Ports`n`nSee [@nothing-like-it].`n"; Line = 9; Expected = "No table, figure or heading is named 'nothing-like-it'." }
+        @{ Case = 'a name two items have'; Text = "See [@same].`n`n# Same`n`n## Same`n"; Line = 7; Expected = "More than one item is named 'same', on lines 9 and 11. Reword one of them" }
+        @{ Case = 'a reference in a heading'; Text = "# See [@other]`n`n# Other`n"; Line = 7; Expected = 'A heading cannot refer to anything.' }
+        @{ Case = 'a reference in a caption'; Text = "| A |`n| --- |`n| 1 |`nTable: Like [@other]`n`n# Other`n"; Line = 10; Expected = 'A caption cannot refer to anything.' }
+    ) {
+        $problems = Get-CheckProblem $Text
+        $problems.Count | Should -Be 1
+        $problems[0].line | Should -Be $Line
+        $problems[0].message | Should -BeLike "$Expected*"
+    }
+
+    It 'ignores typed section numbers, punctuation and formatting' {
+        @(Get-CheckProblem "See [@configure-the-service], [@whats-new], [@a-b-c] and [@a-1].`n`n# 1 Start`n`n## 1.2 Configure *the* service`n`n## What's new?`n`n## A **b** -- c`n`n## A.1`n").Count | Should -Be 1
+    }
+}

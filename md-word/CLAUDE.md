@@ -239,6 +239,22 @@ The last line becomes "Open the ports listed in Table 12 before starting Section
 
 **Default:** a heading inside an appendix reads "Section A.1".
 
+**Built in this repository, for comparison.**
+- **Collecting names.** References are collected line by line while reading, leaving out anything inside backticks. They are checked once the whole file is read, so a reference can come before its target.
+- **Unknown names.** A suggestion is offered when the closest name is within a few letters.
+- **References in the wrong place.** A reference in a heading or caption stops the conversion.
+- **Bookmarks.** Each referenced target gets a hidden `_Ref` bookmark, as Word's own cross-references do.
+- **Tables and figures.** These show `REF _RefN \h` with "Table 3" as the initial text.
+- **Headings.** These depend on whether the template numbers its headings:
+  - **Numbered headings:** "Section " plus `REF \r`, and the typed number is left out of the heading and the TOC.
+  - **Unnumbered headings,** as in the sample templates: the bookmark covers the typed number or appendix label, so references show "Section 3.2" or "Appendix A", and the typed number stays in the heading.
+  - **No typed number:** the reference shows the heading text.
+
+  **Default**, to compare with the development copy.
+- **Not built yet.** Warning when a typed number differs from Word's number, and appendix numbers such as "Table A-1", which wait for appendices.
+
+See `tests/References.Tests.ps1`.
+
 **Word details**
 
 - Table and figure references are `REF` fields to a bookmark. That bookmark must cover only the label and number, not the caption text.
@@ -523,7 +539,7 @@ install-server.md, line 42: No table, figure or heading is named 'required-port'
 - Offer a machine-readable result for the portal, such as JSON with `file`, `line` and `message` for each problem. Use a different exit code for "problems found" than for "the check itself failed".
 - The finishing step should also be able to run by itself on an existing Word file, because the portal runs it as a separate step.
 
-**Built in this repository, for comparison.** The converter here has `-Check`. It prints `{"problems": [{"file", "line", "message"}]}` and exits with 0, 2 for problems, or 1 when the check could not run. Document problems are collected with `Add-Problem` instead of thrown; setup problems, such as a broken template, still stop at once. A table whose header is wrong is reported once, not once per row. A conversion with problems lists them all and creates nothing. It checked 80,000 words in 0.3 seconds, against 2 seconds for a full conversion. See `tests/Check.Tests.ps1`. It also stops on underlined headings, horizontal lines, footnotes, HTML tags and unknown comments, in text, headings and table cells, instead of passing them through as text. Web and email addresses in angle brackets, and anything inside backticks, are not mistaken for HTML. On `format-tests/should-stop.md` it finds 14 of the 16 listed problems. It misses the two about names, which it does not support yet.
+**Built in this repository, for comparison.** The converter here has `-Check`. It prints `{"problems": [{"file", "line", "message"}]}` and exits with 0, 2 for problems, or 1 when the check could not run. Document problems are collected with `Add-Problem` instead of thrown; setup problems, such as a broken template, still stop at once. A table whose header is wrong is reported once, not once per row. A conversion with problems lists them all and creates nothing. It checked 80,000 words in 0.3 seconds, against 2 seconds for a full conversion. See `tests/Check.Tests.ps1`. It also stops on underlined headings, horizontal lines, footnotes, HTML tags and unknown comments, in text, headings and table cells, instead of passing them through as text. Web and email addresses in angle brackets, and anything inside backticks, are not mistaken for HTML. On `format-tests/should-stop.md` it finds all 16 listed problems.
 
 ### Gaps seen in the older snapshot
 

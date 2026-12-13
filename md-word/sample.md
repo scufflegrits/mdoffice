@@ -66,7 +66,7 @@ Note: Only an intake coordinator can reopen a request.
    1. Choose **Reopen**.
    2. Type the reason the request is being reopened.
 
-3. Check that the status shows *In review*.
+3. Check that the status shows *In review*, as listed in [@status-decisions-for-incomplete-requests].
 
    Warning: A reopened request keeps its original due date. Agree a new date with the requestor.
 
