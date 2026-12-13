@@ -652,6 +652,7 @@ Try the appendix page numbers early. They depend most on how the template is bui
 - Build one feature at a time and keep existing documents converting correctly.
 - Add tests for each feature, including the error cases. The snapshot uses Pester and PSScriptAnalyzer through `Invoke-Checks.ps1`. Use whatever the development copy has now.
 - Tests can inspect the XML, but they cannot prove how Word displays it. After each feature, ask the user to open the result in desktop Word, update the fields and compare it with the template.
+- On a Mac, `tools/pages-preview.sh` turns a converted file into page pictures through Pages. It is closer to Word than reading the XML, but not the same. See `tools/README.md`.
 - `example/example.md` uses the formatting engineers need most, and `example/README.md` lists what the Word file should show. Use it as the main end-to-end test. `format-tests/` covers every other variation, plus mistakes that must be reported. Parts will fail until their features exist, so use the list to track progress. Keep both up to date as features are added.
 - Use made-up content in tests and samples.
 - Keep the README in step with the syntax engineers use.
