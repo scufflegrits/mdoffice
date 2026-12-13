@@ -33,7 +33,8 @@ function showTemplates() {
     return el('label', { className: 'cover' },
       input,
       el('img', { src: template.cover, alt: '' }),
-      el('span', { className: 'name', textContent: template.name }));
+      el('span', { className: 'name', textContent: template.name }),
+      ...(template.supplement ? [el('span', { className: 'supplement', textContent: 'With supplement' })] : []));
   }));
 }
 
@@ -182,7 +183,8 @@ function showProblems(problems) {
 function showReady() {
   showOutcome('good',
     el('h2', { textContent: 'No problems found' }),
-    el('p', { textContent: 'Click Convert to create the Word file.' }));
+    el('p', { textContent: 'Click Convert to create the Word file.' }),
+    ...(state.supplement ? [el('p', { className: 'hint', textContent: state.supplement })] : []));
 }
 
 function showSaved(saved, pagesUpdated) {
@@ -270,6 +272,7 @@ async function checkDocument(job, isLatest) {
   }
   setStep('markdown', 'good', 'No problems');
   state.passed = true;
+  state.supplement = markdown.supplement || null;
   return true;
 }
 

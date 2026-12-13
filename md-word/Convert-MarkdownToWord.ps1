@@ -850,6 +850,134 @@ function Read-Frontmatter([string[]] $Lines, [string[]] $Fields, [string[]] $Lis
     @{ Values = $values; End = $end; FieldLines = $fieldLines; ItemLines = $itemLines }
 }
 
+# The styles in a Word file's styles.xml, by ID.
+function Get-WordStyle([string] $DocxPath, [string] $Label) {
+    $zip = [IO.Compression.ZipFile]::OpenRead($DocxPath)
+    try {
+        if (-not $zip.GetEntry('word/styles.xml')) { throw "$Label has no styles." }
+        $part = Read-Part $zip 'word/styles.xml'
+    } finally { $zip.Dispose() }
+    $styleNs = Get-WordNamespace $part
+    $found = [Collections.Generic.Dictionary[string, Xml.XmlElement]]::new([StringComparer]::Ordinal)
+    foreach ($node in $part.SelectNodes('/w:styles/w:style', $styleNs)) { $found[$node.GetAttribute('styleId', $script:wordNs)] = $node }
+    , $found
+}
+
+# A template supplement is a group's own styles, in supplement.json and a Word file beside the template JSON. Its styles
+# and feature map win over the template's. Returns $null when there is none. Anything wrong with it is a setup problem,
+# like a broken template, so it stops at once. See "Template supplements" in CLAUDE.md.
+function Read-Supplement([string] $ConfigDir, [string] $Template, $Config) {
+    $path = Join-Path $ConfigDir 'supplement.json'
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { return $null }
+    try {
+        $data = Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable
+    } catch { throw "The template supplement supplement.json is not valid JSON. $($_.Exception.Message)" }
+    if ($data -isnot [Collections.IDictionary]) { throw 'The template supplement supplement.json must hold a JSON object.' }
+    foreach ($key in $data.Keys) {
+        if ($key -cnotin 'styleFile', 'copyStyles', 'styles') {
+            throw "The template supplement has an unknown setting '$key'. It can have styleFile, copyStyles and styles."
+        }
+    }
+    $styleFile = if ($data.Contains('styleFile')) { [string] $data['styleFile'] } else { 'supplement.docx' }
+    $docx = if ([IO.Path]::IsPathRooted($styleFile)) { $styleFile } else { Join-Path $ConfigDir $styleFile }
+    if (-not (Test-Path -LiteralPath $docx -PathType Leaf)) { throw "The template supplement names $styleFile, but there is no such file beside it." }
+    $features = if ($data.Contains('styles')) { $data['styles'] } else { @{} }
+    if ($features -isnot [Collections.IDictionary]) { throw "The template supplement's styles must map each feature to a style, such as { `"horizontalLine`": `"GroupDivider`" }." }
+    $wanted = @(if ($data.Contains('copyStyles')) { $data['copyStyles'] })
+    foreach ($id in $wanted + @($features.Values | ForEach-Object { $_ })) {
+        if ($id -isnot [string] -or $id -notmatch '^[^''"<>&]+$') { throw "The template supplement has a style ID that is not a plain name: '$id'." }
+    }
+
+    $supplementStyles = Get-WordStyle $docx $styleFile
+    $templateStyles = Get-WordStyle $Template 'The template'
+    $templateIdsByName = @{}
+    foreach ($id in $templateStyles.Keys) {
+        $nameNode = $templateStyles[$id].SelectSingleNode('w:name', (Get-WordNamespace $templateStyles[$id].OwnerDocument))
+        if ($nameNode) { $templateIdsByName[$nameNode.GetAttribute('val', $script:wordNs).ToLowerInvariant()] = $id }
+    }
+
+    # The listed styles, then anything they are based on or linked to that the template lacks.
+    $copy = [Collections.Generic.List[string]]::new()
+    $queue = [Collections.Generic.Queue[string]]::new([string[]] $wanted)
+    while ($queue.Count -gt 0) {
+        $id = $queue.Dequeue()
+        if ($copy.Contains($id)) { continue }
+        if (-not $supplementStyles.ContainsKey($id)) { throw "The template supplement copies a style '$id', but $styleFile has no style with that ID." }
+        $node = $supplementStyles[$id]
+        $nodeNs = Get-WordNamespace $node.OwnerDocument
+        $type = $node.GetAttribute('type', $script:wordNs)
+        if ($type -notin 'paragraph', 'character') {
+            throw "The template supplement copies '$id', a $type style. Only paragraph and character styles can be copied so far."
+        }
+        if ($node.SelectSingleNode('w:pPr/w:numPr', $nodeNs)) {
+            throw "The template supplement copies '$id', a list style with numbering. Copying list styles is not supported yet."
+        }
+        $nameNode = $node.SelectSingleNode('w:name', $nodeNs)
+        if ($nameNode) {
+            $name = $nameNode.GetAttribute('val', $script:wordNs)
+            $sameName = $templateIdsByName[$name.ToLowerInvariant()]
+            if ($sameName -and $sameName -cne $id) {
+                throw "The template supplement's style '$id' is named '$name', like the template's style '$sameName'. Give it the ID '$sameName' to override that style, or another name to add a new one."
+            }
+        }
+        $copy.Add($id)
+        foreach ($link in 'basedOn', 'next', 'link') {
+            $linkNode = $node.SelectSingleNode("w:$link", $nodeNs)
+            if (-not $linkNode) { continue }
+            $other = $linkNode.GetAttribute('val', $script:wordNs)
+            if ($templateStyles.ContainsKey($other) -or $copy.Contains($other)) { continue }
+            if (-not $supplementStyles.ContainsKey($other)) {
+                throw "The template supplement's style '$id' refers to '$other' ($link), which neither the template nor $styleFile has."
+            }
+            $queue.Enqueue($other)
+        }
+    }
+
+    # Anything the converter formats can be mapped, including features the template's JSON does not mention.
+    $known = @($Config.styles.PSObject.Properties.Name) + @('body', 'headings', 'bullet', 'steps', 'listText', 'command', 'code',
+        'note', 'caution', 'warning', 'checklist', 'link', 'table', 'cell', 'image', 'tableCaption', 'figureCaption', 'tocEntries',
+        'exhibitEntries', 'horizontalLine')
+    $overridesFeatures = [Collections.Generic.List[string]]::new()
+    $addsFeatures = [Collections.Generic.List[string]]::new()
+    foreach ($feature in @($features.Keys | Sort-Object)) {
+        if ($feature -cnotin $known) {
+            throw "The template supplement maps '$feature', which the converter does not format. Check the spelling against the template's JSON."
+        }
+        foreach ($id in @($features[$feature])) {
+            if (-not $templateStyles.ContainsKey($id) -and -not $copy.Contains($id)) {
+                throw "The template supplement maps $feature to '$id', which neither the template nor copyStyles has. Add '$id' to copyStyles."
+            }
+        }
+        if ($Config.styles.PSObject.Properties.Name -ccontains $feature) { $overridesFeatures.Add($feature) } else { $addsFeatures.Add($feature) }
+        $Config.styles | Add-Member -NotePropertyName $feature -NotePropertyValue $features[$feature] -Force
+    }
+
+    $nodes = @{}
+    foreach ($id in $copy) { $nodes[$id] = $supplementStyles[$id] }
+    [pscustomobject] @{
+        Copy = $copy.ToArray()
+        Nodes = $nodes
+        Summary = [ordered] @{
+            file = 'supplement.json'
+            overridesStyles = @($copy | Where-Object { $templateStyles.ContainsKey($_) } | Sort-Object)
+            addsStyles = @($copy | Where-Object { -not $templateStyles.ContainsKey($_) } | Sort-Object)
+            overridesFeatures = $overridesFeatures.ToArray()
+            addsFeatures = $addsFeatures.ToArray()
+        }
+    }
+}
+
+# One line for people, saying what the supplement changed.
+function Format-SupplementSummary($Summary) {
+    $parts = [Collections.Generic.List[string]]::new()
+    if ($Summary.overridesStyles.Count) { $parts.Add("overrides the styles $($Summary.overridesStyles -join ', ')") }
+    if ($Summary.addsStyles.Count) { $parts.Add("adds the styles $($Summary.addsStyles -join ', ')") }
+    if ($Summary.overridesFeatures.Count) { $parts.Add("changes the style used for $($Summary.overridesFeatures -join ', ')") }
+    if ($Summary.addsFeatures.Count) { $parts.Add("adds a style for $($Summary.addsFeatures -join ', ')") }
+    if ($parts.Count -eq 0) { return 'Used the template supplement, which changes nothing.' }
+    "Used the template supplement, which $($parts -join '; ')."
+}
+
 $mdPath = (Resolve-Path -LiteralPath $Markdown).ProviderPath
 $mdName = [IO.Path]::GetFileName($mdPath)
 $configPath = (Resolve-Path -LiteralPath $TemplateConfig).ProviderPath
@@ -858,6 +986,7 @@ $config = Get-Content -Raw -LiteralPath $configPath | ConvertFrom-Json
 $templateInput = $config.template
 if (-not [IO.Path]::IsPathRooted($templateInput)) { $templateInput = Join-Path $configDir $templateInput }
 $template = (Resolve-Path -LiteralPath $templateInput).ProviderPath
+$supplement = Read-Supplement -ConfigDir $configDir -Template $template -Config $config
 $mdDir = [IO.Path]::GetDirectoryName($mdPath)
 if (-not $Output) { $Output = [IO.Path]::ChangeExtension($mdPath, '.docx') }
 $lines = [IO.File]::ReadAllLines($mdPath, $utf8)
@@ -1342,7 +1471,12 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
     }
     if ($line -match $horizontalLinePattern) {
         Close-Paragraph
-        Add-Problem ($i + 1) 'Horizontal lines are not supported. Remove the line, or use <!-- pagebreak --> to start a new page.'
+        # A template supplement can give horizontal lines a style. Without one, there is no approved look for them.
+        if ($config.styles.PSObject.Properties.Name -ccontains 'horizontalLine') {
+            $blocks.Add(@{ Kind = 'horizontalLine'; Depth = $listDepth[$i] })
+        } else {
+            Add-Problem ($i + 1) 'Horizontal lines are not supported. Remove the line, or use <!-- pagebreak --> to start a new page.'
+        }
         continue
     }
     if (-not $isMarker) {
@@ -1532,7 +1666,9 @@ $fileOrder = @{}
 for ($k = 0; $k -lt $sources.Count; $k++) { $fileOrder[$sources[$k].File] = $k }
 $problems = @($problems | Sort-Object -Stable -Property @{ Expression = { $fileOrder[$_.file] } }, @{ Expression = { if ($null -eq $_.line) { 0 } else { [int] $_.line } } })
 if ($Check) {
-    [pscustomobject] @{ problems = @($problems) } | ConvertTo-Json -Depth 3 -Compress
+    $result = [ordered] @{ problems = @($problems) }
+    if ($supplement) { $result.supplement = $supplement.Summary }
+    [pscustomobject] $result | ConvertTo-Json -Depth 3 -Compress
     if ($problems.Count -gt 0) { exit 2 }
     exit 0
 }
@@ -1564,6 +1700,16 @@ try {
         $contentTypes = Read-Part $zip '[Content_Types].xml'
         $styleDoc = Read-Part $zip 'word/styles.xml'
         $styleNs = Get-WordNamespace $styleDoc
+        if ($supplement) {
+            # The supplement's styles replace the template's with the same ID, and the rest are added.
+            foreach ($id in $supplement.Copy) {
+                $imported = $styleDoc.ImportNode($supplement.Nodes[$id], $true)
+                $existing = $styleDoc.SelectSingleNode("/w:styles/w:style[@w:styleId='$id']", $styleNs)
+                if ($existing) { [void] $existing.ParentNode.ReplaceChild($imported, $existing) }
+                else { [void] $styleDoc.DocumentElement.AppendChild($imported) }
+            }
+            Write-Part -Zip $zip -Name 'word/styles.xml' -Part $styleDoc
+        }
         $styleNames = [Collections.Generic.Dictionary[string, string]]::new([StringComparer]::Ordinal)
         foreach ($styleNode in $styleDoc.SelectNodes('/w:styles/w:style', $styleNs)) {
             $styleNameNode = $styleNode.SelectSingleNode('w:name', $styleNs)
@@ -1817,6 +1963,8 @@ try {
                         'code' { @($block.Lines | ForEach-Object { Format-CommandRun $_ }) -join '<w:r><w:br/></w:r>' }
                         # A plain box symbol, not a clickable control, so it prints the same everywhere.
                         'check' { (Format-WordTextRun ($(if ($block.Checked) { [char] 0x2612 } else { [char] 0x2610 }))) + '<w:r><w:tab/></w:r>' + (ConvertTo-InlineRun $block.Text) }
+                        # An empty paragraph. Its style draws the line, usually as a border.
+                        'horizontalLine' { '' }
                         default { ConvertTo-InlineRun $block.Text }
                     }
                     [void] $body.Append((Format-WordParagraph $style $runs -NewPage:$newPage -Indent $indent))
@@ -1865,3 +2013,4 @@ try {
 }
 
 Write-Information "Created $destination" -InformationAction Continue
+if ($supplement) { Write-Information (Format-SupplementSummary $supplement.Summary) -InformationAction Continue }

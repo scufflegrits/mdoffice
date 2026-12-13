@@ -99,6 +99,15 @@ Open the Word file made in section 3, press **Ctrl+A**, then **F9**, and compare
 | Headers and footers | Match the template, with the right page numbers | | |
 | Styles | Headings, steps, notes, code and tables look like the template | | |
 
+Then try the sample template supplement. Copy `supplement.json` and `supplement.docx` from `md-word\supplement-sample` into the operations report's template folder, beside `template.json`. Convert a document with a `---` line after a blank line, and a `Note:` line, and open it in Word. Remove the two files afterwards. See `md-word\supplement-sample\README.md`.
+
+| Check | Expected | Result | Notes |
+| --- | --- | --- | --- |
+| Supplement: opens cleanly | No repair message | | |
+| Supplement: horizontal line | A thin grey line, with the **Group Divider** style in Word's Styles pane | | |
+| Supplement: note | A blue bar on the left and light-blue shading | | |
+| Supplement: in the portal | "With supplement" under the cover, and a sentence saying what it changes after a check | | |
+
 ## 5. Edge settings
 
 These decide whether a later feature, drawing Mermaid diagrams with a hidden Edge, can work on this PC, and confirm that the portal's page is never sent through the proxy.

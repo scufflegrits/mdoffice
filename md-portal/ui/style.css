@@ -112,6 +112,7 @@ main {
 .cover input:checked + img { outline: 3px solid var(--accent); outline-offset: 4px; }
 .cover input:focus-visible + img { outline: 3px dashed var(--accent); outline-offset: 4px; }
 .cover .name { display: block; margin-top: .875rem; }
+.cover .supplement { display: block; margin-top: .25rem; font-size: .875rem; color: var(--soft); }
 .cover input:checked ~ .name { color: var(--accent); font-weight: 600; }
 .cover input:checked ~ .name::before { content: "✓ "; }
 

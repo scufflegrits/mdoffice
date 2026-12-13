@@ -78,7 +78,7 @@ window.portal = (() => {
     async start() {
       return {
         templates: [
-          { id: 'report', name: 'Operations Report', cover: '../templates/operations-report/cover.svg' },
+          { id: 'report', name: 'Operations Report', cover: '../templates/operations-report/cover.svg', supplement: true },
           { id: 'guide', name: 'Procedure Guide', cover: '../templates/procedure-guide/cover.svg' },
           { id: 'memo', name: 'Technical Memo', cover: '../templates/technical-memo/cover.svg' },
         ],
@@ -98,7 +98,7 @@ window.portal = (() => {
     },
     async checkMarkdown() {
       await wait(scenario.value === 'long' ? 9000 : 1200);
-      if (scenario.value !== 'problem') return { ok: true };
+      if (scenario.value !== 'problem') return { ok: true, supplement: 'Uses the template supplement, which overrides the styles Note; adds the styles GroupDivider; adds a style for horizontalLine.' };
       return {
         ok: false,
         problems: [

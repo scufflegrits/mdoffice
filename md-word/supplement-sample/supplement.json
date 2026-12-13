@@ -1,0 +1,7 @@
+{
+  "styleFile": "supplement.docx",
+  "copyStyles": ["GroupDivider", "Note"],
+  "styles": {
+    "horizontalLine": "GroupDivider"
+  }
+}

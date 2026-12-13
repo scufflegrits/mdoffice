@@ -762,7 +762,7 @@ A work PC can still differ, with its policies, its security software and a signe
 
 ### 14. Template supplements
 
-**Planned. Build only when the user asks.** A group sometimes formats documents differently from the official template, or formats something the template does not cover, such as a horizontal line. That is too narrow a need to ask CM/DM, who own the official template, to change it for every group. A supplement is the group's own way of overriding the template's styles and adding new ones in the finished document, consistently across its documents, while the official template file stays untouched.
+**Built in this repository, for comparison, on 2026-12-13.** Check whether the development copy has anything like it before building it there. A group sometimes formats documents differently from the official template, or formats something the template does not cover, such as a horizontal line. That is too narrow a need to ask CM/DM, who own the official template, to change it for every group. A supplement is the group's own way of overriding the template's styles and adding new ones in the finished document, consistently across its documents, while the official template file stays untouched.
 
 This is not inventing formatting. The rule against that exists to stop documents drifting from the template one engineer at a time. A supplement is defined once, in a file someone owns, and it is visible in every check.
 
@@ -778,13 +778,23 @@ This is not inventing formatting. The rule against that exists to stop documents
 
 - **Two files**, beside `template.docx` and `template.json`:
   - `supplement.docx`: a Word file holding only the group's styles. The group designs them in Word, where they can see them.
-  - `supplement.json`: which Markdown feature each style is for, in the same form as the template JSON, for example `"horizontalLine": "Group Divider"`. Any entry here replaces the template JSON's entry for that feature.
+  - `supplement.json`: which Markdown feature each style is for, in the same form as the template JSON, for example `"horizontalLine": "GroupDivider"`, with the style's ID. Any entry here replaces the template JSON's entry for that feature.
 
   Describing fonts and borders in JSON instead would be hard to write, could not be previewed, and would mean the script building formatting itself.
 - **How the converter uses it.** It copies each named style definition from `supplement.docx` into the output's styles, replacing the template's definition of a style with the same ID. It also copies any style a supplement style is based on that the template lacks. Base supplement styles on the official template's styles, such as Normal, so they pick up its font and follow it when it changes.
-- **What stops the conversion:** a style named in `supplement.json` that is missing from `supplement.docx`.
+- **What stops the conversion:** a style named in `supplement.json` that is missing from `supplement.docx`. The build added more; see below.
 - **Visible everywhere.** An override is never silent. The check result and the portal name the supplement whenever it is used, for example "Operations Report, with supplement", and list each template style and feature it overrides. A supplement is found only beside the template JSON passed to the converter, never anywhere else.
-- **Features it can add.** Only Markdown the converter already understands. A horizontal line is the first case: it stops today, and with a mapped style it would convert. Report it as a template gap when neither file maps it, as today.
+- **Features it can add.** Only Markdown the converter already understands. A horizontal line is the first case: with a mapped style it converts; without one it stops with today's message.
+
+**Built in this repository, for comparison.** `Read-Supplement` in `Convert-MarkdownToWord.ps1` runs straight after the template JSON is read, so `-Check` uses the supplement too. See `supplement-sample/README.md`, which also explains how a group makes one, and `tests/Supplement.Tests.ps1`.
+- **Settings.** `supplement.json` has `styleFile` (default `supplement.docx`), `copyStyles`, the IDs of the styles to copy, and `styles`, the feature map. `copyStyles` is needed because a Word file always holds standard styles such as Normal, which must not replace the template's by accident.
+- **Copying.** Each listed style replaces the template's style with the same ID, or is added. A style it is based on, followed by or linked to is copied too when the template lacks it. The styles go into the output's `styles.xml`; the template file is never changed.
+- **The feature map.** Entries replace the template JSON's. Anything the converter formats can be mapped, plus `horizontalLine`. A mapped style must be in the template or in `copyStyles`.
+- **First version's limits.** Only paragraph and character styles. A list style with numbering, a table style, or a style with a template style's name under another ID stops at once, with a message.
+- **Problems** with a supplement are setup problems, like a broken template: they stop at once, with exit code 1 from `-Check`.
+- **Visible.** `-Check` adds `"supplement": {"file", "overridesStyles", "addsStyles", "overridesFeatures", "addsFeatures"}` to its JSON, only when a supplement is used, so a check without one prints exactly what it did before. A conversion prints a line saying what the supplement changed. md-portal shows "With supplement" under the template's cover, and the same sentence when a check passes.
+- **Horizontal lines.** With `horizontalLine` mapped, `---` after a blank line becomes an empty paragraph in that style, indented inside a list item like a note. `---` straight under text is still an underlined heading.
+- **The sample**, in `supplement-sample/`, adds a Group Divider style for horizontal lines and overrides Note. `New-SupplementDocx.ps1` makes its Word file without Word.
 
 ## Errors
 
@@ -818,7 +828,7 @@ install-server.md, line 42: No table, figure or heading is named 'required-port'
 | Symbols written as `&copy;` or `\*` | Show the symbol |
 | Headings 4 to 6 | Convert as far as the template goes, then stop |
 | ```` ```mermaid ```` blocks | Stop for now. Planned: draw as a numbered figure. See "Mermaid diagrams". |
-| Horizontal lines, such as `---` | Stop for now. See "Ask the user". **Decided:** `---` straight under a line of text or a list item is reported as an underlined heading, on that line; after a blank line it is reported as a horizontal line, on its own line. Planned: convert when a template supplement maps a style for them. See "Template supplements". |
+| Horizontal lines, such as `---` | Stop, unless a template supplement maps a style for them. See "Ask the user". **Decided:** `---` straight under a line of text or a list item is reported as an underlined heading, on that line; after a blank line it is reported as a horizontal line, on its own line. Built: a template supplement that maps `horizontalLine` turns the second into a line in its style. See "Template supplements". |
 | Footnotes, such as `[^1]` | Stop for now. See "Ask the user". |
 | Underlined headings, images inside a sentence, HTML tags | Stop |
 
@@ -834,7 +844,7 @@ install-server.md, line 42: No table, figure or heading is named 'required-port'
 - The message must say which gap it is, so the engineer knows it is not a mistake in their document. For example: "The template 'misc' has no style for warnings. Ask the template owners to add one."
 - Never invent formatting in the script to cover a missing style. The document would no longer match the template, which is the problem this tool exists to solve.
 
-**Default:** while waiting for a template update, the user may choose an existing style as a stand-in. Record it in the JSON, where it is easy to find and remove, and never choose one silently. For formatting the official template will never have, a template supplement is the planned lasting answer. See "Template supplements".
+**Default:** while waiting for a template update, the user may choose an existing style as a stand-in. Record it in the JSON, where it is easy to find and remove, and never choose one silently. For formatting the official template will never have, a template supplement is the lasting answer. See "Template supplements".
 
 ### Check mode
 
@@ -905,7 +915,7 @@ Start by comparing the development copy with this file. Show the user a short li
 9. `-Finish`
 10. Templates as posted. **Not ready to build:** it needs more planning conversations first. It comes after items 1 to 4, because it has to find everything they fill in. Until it is built, test with hand-prepared templates.
 11. Mermaid diagrams. **Planned:** build only when the user asks. The stop on Mermaid blocks is built; copy it first if the development copy lacks it. Then start with the "Try first" list in "Mermaid diagrams", because it can rule the approach out.
-12. Template supplements. **Planned:** build only when the user asks.
+12. Template supplements. **Built in this repository, for comparison.** Paragraph and character styles only, so far.
 
 Build the check mode early, after item 1, and add each new feature's checks to it.
 

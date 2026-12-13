@@ -148,7 +148,10 @@ def load_templates(folder):
         elif not (item / info['cover']).is_file() or (item / info['cover']).suffix.lower() not in TYPES:
             skipped.append(f"Template '{item.name}' was skipped: the cover image was not found.")
         else:
-            templates[item.name] = {'name': info['name'], 'config': item / info['config'], 'cover': item / info['cover']}
+            config = item / info['config']
+            # A template supplement sits beside the template JSON. See "Template supplements" in ../md-word/CLAUDE.md.
+            templates[item.name] = {'name': info['name'], 'config': config, 'cover': item / info['cover'],
+                                    'supplement': (config.parent / 'supplement.json').is_file()}
     return templates, skipped
 
 
@@ -199,6 +202,23 @@ def listed_problems(output):
     if not isinstance(data, list) or not all(isinstance(p, dict) and p.get('message') for p in data):
         return None
     return [{'file': p.get('file'), 'line': p.get('line'), 'message': p['message']} for p in data]
+
+
+def supplement_note(output):
+    """Says what the template supplement changes, from the converter's check result, or None if there is none."""
+    try:
+        data = json.loads(output)
+    except ValueError:
+        return None
+    found = data.get('supplement') if isinstance(data, dict) else None
+    if not isinstance(found, dict):
+        return None
+    def names(key):
+        return ', '.join(str(name) for name in found.get(key) or [])
+    parts = [text for key, text in (('overridesStyles', 'overrides the styles '), ('addsStyles', 'adds the styles '),
+                                    ('overridesFeatures', 'changes the style used for '), ('addsFeatures', 'adds a style for '))
+             if names(key) for text in [text + names(key)]]
+    return f"Uses the template supplement, which {'; '.join(parts)}." if parts else 'Uses the template supplement, which changes nothing.'
 
 
 # ---------------------------------------------------------------- Opening things
@@ -337,7 +357,8 @@ class Portal:
         for message in skipped:
             say(message)
         return {
-            'templates': [{'id': key, 'name': t['name'], 'cover': f'/covers/{quote(key)}'} for key, t in self.templates.items()],
+            'templates': [{'id': key, 'name': t['name'], 'cover': f'/covers/{quote(key)}', 'supplement': t['supplement']}
+                          for key, t in self.templates.items()],
             'rememberedTemplateId': self.settings.get('rememberedTemplateId'),
             'editor': 'VS Code' if find_vscode() else None,
             'warnings': skipped,
@@ -413,11 +434,12 @@ class Portal:
 
     def checkMarkdown(self, templateId, file, folder):
         job = self.job(templateId, file, folder)
-        self.problems, name = [], Path(file).name
+        self.problems, name, supplement = [], Path(file).name, None
         with self.converting:
             if 'Check' in self.parameters:
                 result = run_powershell(self.converter, {**job, 'Check': True})
                 found = listed_problems(result['output'])
+                supplement = supplement_note(result['output'])
                 if found is not None:
                     self.problems = found
                 elif result['ok']:
@@ -432,10 +454,11 @@ class Portal:
         if self.problems:
             for problem in self.problems:
                 problem['path'] = os.path.abspath(Path(file).parent / (problem['file'] or name))
-            return {'ok': False, 'problems': [{k: p[k] for k in ('file', 'line', 'message')} for p in self.problems]}
+            found = {'ok': False, 'problems': [{k: p[k] for k in ('file', 'line', 'message')} for p in self.problems]}
+            return {**found, 'supplement': supplement} if supplement else found
         if not result['ok']:
             raise Problem(result['message'] or 'The converter stopped without giving a reason.')
-        return {'ok': True}
+        return {'ok': True, 'supplement': supplement} if supplement else {'ok': True}
 
     def createWord(self, templateId, file, folder, replace=False):
         job = self.job(templateId, file, folder)

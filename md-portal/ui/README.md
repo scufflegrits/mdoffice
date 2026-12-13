@@ -14,7 +14,7 @@ Served by `../server.py`. Opened straight from disk, it runs without the server 
 
 | Function | Returns |
 | --- | --- |
-| `start()` | `{ templates: [{ id, name, cover }], rememberedTemplateId, editor, warnings }`. `cover` is an image address. `editor` is `'VS Code'`, or `null` if it is not installed, which hides the buttons that open it. `warnings` lists templates that were skipped and why. |
+| `start()` | `{ templates: [{ id, name, cover, supplement }], rememberedTemplateId, editor, warnings }`. `cover` is an image address. `supplement` is true when the template has a template supplement beside it. `editor` is `'VS Code'`, or `null` if it is not installed, which hides the buttons that open it. `warnings` lists templates that were skipped and why. |
 | `rememberTemplate(templateId)` | Nothing. Saves the template to select next time, or forgets it if given `null`. |
 | `chooseFile()` | `{ name, folder, path }`, or `null` if cancelled |
 | `useExample()` | Selects the example document without opening a window, and returns the same as `chooseFile()` |
@@ -32,12 +32,12 @@ Served by `../server.py`. Opened straight from disk, it runs without the server 
 | Step on the page | Function | Success | Failure |
 | --- | --- | --- | --- |
 | PowerShell | `checkSetup()` | `{ ok: true }` | `{ ok: false, message }` |
-| Markdown | `checkMarkdown({ templateId, file, folder })` | `{ ok: true }` | `{ ok: false, problems: [{ file, line, message }] }` |
+| Markdown | `checkMarkdown({ templateId, file, folder })` | `{ ok: true, supplement }` | `{ ok: false, problems: [{ file, line, message }], supplement }` |
 | Word file | `createWord({ templateId, file, folder, replace })` | `{ ok: true, name, folder }` | `{ ok: false, message }` |
 | Page numbers | `updatePages()` | `{ ok: true }` | `{ ok: false }` |
 
 - `checkSetup` covers everything the portal needs: PowerShell 7, the converter script and the template folder.
-- `checkMarkdown` lists every problem, not just the first. `file` and `line` can be left out of a problem.
+- `checkMarkdown` lists every problem, not just the first. `file` and `line` can be left out of a problem. `supplement` says what the template supplement changes, as a sentence. It is left out when there is none.
 - If the Word file exists and `replace` is false, `createWord` returns `{ ok: false, exists: true, name, folder }`. The page asks, then calls it again with `replace: true`.
 - If the Word file is open in Word, `createWord` fails with a message saying so.
 - `updatePages` works on the file just saved. If it fails, the page shows a warning with the manual steps, because the Word file is still usable.

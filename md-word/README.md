@@ -19,6 +19,10 @@ Install-Module -Name powershell-yaml -Scope CurrentUser
 
 If PowerShell asks whether to trust the PowerShell Gallery, answer **Y**.
 
+## Template supplements
+
+A group can keep its own styles beside a template, to override the template's styles or add new ones, such as a line for horizontal lines. See [`supplement-sample/README.md`](supplement-sample/README.md).
+
 ## Choose a bundle
 
 | Bundle | Contents |

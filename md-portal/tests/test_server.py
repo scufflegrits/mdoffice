@@ -277,5 +277,50 @@ class StartFolderTest(unittest.TestCase):
             portal_server.bring_to_front({}, lambda kind, title: True)
 
 
+
+class SupplementTest(unittest.TestCase):
+    """A template supplement shows on its tile and in the check result. See "Template supplements" in ../md-word/CLAUDE.md."""
+
+    def test_note_names_what_changes(self):
+        output = json.dumps({'problems': [], 'supplement': {'overridesStyles': ['Note'], 'addsStyles': ['GroupDivider'],
+                                                            'overridesFeatures': [], 'addsFeatures': ['horizontalLine']}})
+        self.assertEqual(portal_server.supplement_note(output), 'Uses the template supplement, which overrides the styles Note; '
+                         'adds the styles GroupDivider; adds a style for horizontalLine.')
+
+    def test_no_supplement_no_note(self):
+        self.assertIsNone(portal_server.supplement_note('{"problems":[]}'))
+        self.assertIsNone(portal_server.supplement_note('not JSON'))
+
+    def test_tile_knows_about_a_supplement(self):
+        with tempfile.TemporaryDirectory() as folder:
+            shutil.copytree(HERE / 'templates', Path(folder) / 'templates')
+            report = Path(folder) / 'templates' / 'operations-report'
+            shutil.copy(MD_WORD / 'supplement-sample' / 'supplement.json', report)
+            shutil.copy(MD_WORD / 'supplement-sample' / 'supplement.docx', report)
+            templates, _ = portal_server.load_templates(Path(folder) / 'templates')
+        self.assertTrue(templates['operations-report']['supplement'])
+        self.assertFalse(templates['procedure-guide']['supplement'])
+
+
+@unittest.skipUnless(portal_server.find_powershell(), 'PowerShell 7 is not installed')
+class SupplementCheckTest(unittest.TestCase):
+    def test_check_result_says_what_the_supplement_changes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            templates = Path(folder) / 'templates'
+            shutil.copytree(HERE / 'templates', templates)
+            for name in ('supplement.json', 'supplement.docx'):
+                shutil.copy(MD_WORD / 'supplement-sample' / name, templates / 'operations-report')
+            document = Path(folder) / 'doc.md'
+            document.write_text('---\ntitle: A\nrelease: 1.0\nmarking: B\n---\n\nText.\n\n---\n', encoding='utf-8')
+            portal = portal_server.Portal(MD_WORD / 'Convert-MarkdownToWord.ps1', templates, MD_WORD / 'sample.md',
+                                          Path(folder) / 'settings')
+            portal.start()
+            portal.checkSetup()
+            chosen = portal.use_file(document, remember=False)
+            result = portal.checkMarkdown('operations-report', chosen['path'], chosen['folder'])
+        self.assertTrue(result['ok'], result)
+        self.assertIn('adds a style for horizontalLine', result['supplement'])
+
+
 if __name__ == '__main__':
     unittest.main()
