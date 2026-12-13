@@ -21,6 +21,28 @@ revisions:
     author: Example Author
 ---
 
+<!-- word-exclude-begin -->
+
+# Contents
+
+- [Introduction](#introduction-introduction)
+  - [Who should read this](#who-should-read-this)
+  - [Text formatting](#text-formatting-text-formatting)
+- [Before you begin](#before-you-begin-before-you-begin)
+  - [Network ports](#network-ports)
+  - [Server size](#server-size)
+  - [Checklist](#checklist)
+- [Install the server](#install-the-server-install-server)
+  - [Install the software](#install-the-software)
+  - [Configure the service](#configure-the-service-configure-service)
+- [How requests move](#how-requests-move)
+- [Appendix: Error Codes](#appendix-error-codes-error-codes)
+  - [Codes and fixes](#codes-and-fixes)
+  - [Codes by type](#codes-by-type)
+- [Appendix: Other Routes](#appendix-other-routes-other-routes)
+
+<!-- word-exclude-end -->
+
 # Introduction {#introduction}
 
 This guide explains how to install Request Tracker, a made-up program. It is also a working example: compare this Markdown file with the Word document it produces to see how each part is written.

@@ -281,6 +281,30 @@ The user's rule: if an image shows up in the VS Code preview of the Markdown fil
 
 Check how file share paths must be written to show up in the VS Code preview. Markdown treats a backslash as an escape, so `\\server\share` may need to be written with forward slashes. Document the form that works in the README.
 
+**Text left out of Word**
+
+**Decided.** Engineers can put a table of contents in the Markdown file for people reading it there. Comment lines above and below keep it out of the Word document, which would otherwise have two:
+
+~~~markdown
+<!-- word-exclude-begin -->
+
+# Contents
+
+- [Introduction](#introduction)
+
+<!-- word-exclude-end -->
+~~~
+
+- **The development copy already does this.** The user wrote the marker names from memory. If the converter uses different ones, keep those and tell the user, so this file and `example/example.md` can be corrected in the public repository.
+- Everything between the markers is ignored: it is not converted, checked or counted in the numbering.
+
+**Default**
+
+- A file can have several excluded blocks.
+- A begin without an end, or an end without a begin, stops the conversion. Otherwise a missing end could silently drop the rest of the document.
+- Markers inside a fenced code block are ordinary text.
+- Line numbers in messages still match the original file.
+
 **Page breaks**
 
 `<!-- pagebreak -->` on its own line starts a new page. The older snapshot already supports this. Keep it.
