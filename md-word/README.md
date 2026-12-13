@@ -78,6 +78,21 @@ It prints JSON, with the file, line and message of each problem, and exits with 
 - Add a `Table: Caption text` line immediately after each pipe table. The delimiter row controls column alignment.
 - Put each PNG image on its own line, such as `![Alt text](assets/request-handoff.png)`. Add an optional `Figure: Caption text` line immediately after it. The converter uses the alt text if you omit the caption. For an image with empty alt text, supply a caption. PNG paths are relative to the Markdown file. Inline PNG data URIs also work.
 - Put `<!-- pagebreak -->` on its own line to start a new page.
+- Number steps with `1.` or `1)`. Word supplies the numbers, so steps typed `1.` `1.` `1.` show as 1, 2, 3. Each list starts at its first number, usually 1. Indent sub-steps, commands, notes and extra paragraphs under a step by three spaces so they belong to it, as in the VS Code preview. Text that is not indented ends the list. Sub-steps can go three levels deep.
+- Start a line with `>` for a command, such as `> systemctl stop example`. Each `>` line stays on its own line, and everything after `> ` is kept exactly as typed.
+- Start a paragraph with `Note:`, `Caution:` or `Warning:` to use the template's style for it. If the template has no such style, the converter says so, and names it as a template gap, not a mistake in the document.
+
+~~~markdown
+1. Stop the service.
+
+   > systemctl stop example
+
+2. Change the port.
+   1. Open the file.
+   2. Set the port to 443.
+
+   Warning: Back up the file first.
+~~~
 
 ## Generate a config from a Word template
 
@@ -98,7 +113,7 @@ This creates `templates/Operations-Report.config.json` beside the template. The 
 | `template` | Path to the source `.docx` | Copies the template to carry over the cover, headers, footers, layout, and theme |
 | `metadataTags` | Verified text-control tags in the body, headers, and footers | Inserts the document title, release, and marking from the Markdown file’s frontmatter |
 | `bookmarks` | Verified bookmarks in dedicated paragraphs for the three lists and body | Replaces those paragraphs with the Table of Contents, List of Tables, List of Figures, and converted Markdown |
-| `styles` | Style IDs for headings, body, bullets, tables, captions, images, and index entries | Applies the template’s formatting to generated Word content |
+| `styles` | Style IDs for headings, body, bullets, tables, captions, images and index entries, and, when the template has them, steps, text under steps, commands, notes, cautions and warnings | Applies the template’s formatting to generated Word content |
 | `pageWidthInches` | Width of the page containing `BodyStart`, minus its left and right margins | Sizes the generated tables |
 | `tocDepth`, `captions`, `repeatTableHeader`, and image limits | Pilot defaults that you can override | Controls TOC levels, caption labels and placement, repeated table headers, and image sizing |
 

@@ -296,6 +296,18 @@ Example:
 
 In Word, give each procedure its own `w:num` that points to the template's list definition and includes a start override. Otherwise numbering runs on from the previous procedure.
 
+**Built in this repository, for comparison.** The converter here handles steps, commands and notes:
+
+- **Indents.** A first pass works out which lines belong to a step from their indentation, then removes it. Everything else reads those lines exactly as it reads lines outside a step.
+- **Numbering.** Each list, and each list of sub-steps, gets its own `w:num` with a start override. If the template's sub-step styles share one multilevel list with the step style, sub-steps use the step's `w:num`, and Word restarts them.
+- **Configuration.** The template JSON names `steps` (one style per level), `stepText` (paragraphs under a step), `command`, `note`, `caution` and `warning`. `New-WordTemplateConfig.ps1` fills these in when the template has the usual styles.
+- **Missing styles.** Each missing style is reported once, as a template gap.
+- **Indenting commands and notes.** Inside a step, a command or note gets a left indent equal to its own style's indent plus the indent of the `stepText` style for that level. That is direct formatting, taken from the template's own values. **Default**, to confirm with the real template.
+- **Sample templates.** The sample templates here have made-up Note, Caution and Warning styles. Commands use Word's built-in `macro` style.
+- **Not yet handled.** Code blocks, checklists and bullets inside steps stop the conversion with a message.
+
+See `tests/Steps.Tests.ps1`.
+
 **Images**
 
 The user's rule: if an image shows up in the VS Code preview of the Markdown file, the converter should find it.

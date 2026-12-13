@@ -237,6 +237,21 @@ foreach ($role in $preferredCaptions.Keys) {
         $config.styles[$role] = if ($styleById.ContainsKey($preferred)) { $preferred } else { 'Caption' }
     }
 }
+# Steps, commands and notes are added only when the template has the usual styles. Otherwise the converter
+# reports that the template has no style for them, and an override can name a stand-in.
+$optionalStyles = [ordered] @{
+    steps = @('ListNumber', 'ListNumber2', 'ListNumber3')
+    stepText = @('ListContinue', 'ListContinue2', 'ListContinue3')
+    command = 'MacroText'
+    note = 'Note'
+    caution = 'Caution'
+    warning = 'Warning'
+}
+foreach ($role in $optionalStyles.Keys) {
+    if ($config.styles.Contains($role)) { continue }
+    $ids = @($optionalStyles[$role])
+    if (@($ids | Where-Object { -not $styleById.ContainsKey($_) }).Count -eq 0) { $config.styles[$role] = $optionalStyles[$role] }
+}
 if ($null -eq $config.styles.table) {
     $config.styles.table = Find-TableStyle -StyleById $styleById -BodyMarker $markers.body -Namespace $namespace
 }
@@ -248,7 +263,7 @@ if ($config.styles.headings -isnot [array] -or $config.styles.headings.Count -ne
 }
 foreach ($role in $config.styles.Keys) {
     $type = if ($role -eq 'table') { 'table' } else { 'paragraph' }
-    if ($role -in 'headings', 'tocEntries') {
+    if ($role -in 'headings', 'tocEntries', 'steps', 'stepText') {
         foreach ($id in $config.styles[$role]) {
             Confirm-TemplateStyle -StyleById $styleById -Id $id -Type $type -Role $role
         }

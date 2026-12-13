@@ -94,7 +94,7 @@ class PortalTest(unittest.TestCase):
 
     def test_reports_the_line_of_a_problem(self):
         details = '---\ntitle: A\nrelease: 1\nmarking: B\n---\n'
-        self.markdown.write_text(details + '# Title\n\nText.\n\n1. A numbered step\n', encoding='utf-8')
+        self.markdown.write_text(details + '# Title\n\nText.\n\n~~~\n', encoding='utf-8')
         result = self.call('checkMarkdown', **self.choose())['result']
         self.assertFalse(result['ok'])
         self.assertEqual([(p['file'], p['line']) for p in result['problems']], [(self.markdown.name, 10)])
@@ -109,7 +109,7 @@ class PortalTest(unittest.TestCase):
 
     def test_lists_every_problem_at_once(self):
         details = '---\ntitle: A\nrelease: 1\nmarking: B\nauthor: C\n---\n'
-        self.markdown.write_text(details + '# Title\n\n1. Step\n\n![Missing](assets/none.png)\n\n#### Deep\n', encoding='utf-8')
+        self.markdown.write_text(details + '# Title\n\n~~~\n\n![Missing](assets/none.png)\n\n#### Deep\n', encoding='utf-8')
         result = self.call('checkMarkdown', **self.choose())['result']
         self.assertEqual([p['line'] for p in result['problems']], [5, 9, 11, 13])
 

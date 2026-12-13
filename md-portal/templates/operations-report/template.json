@@ -19,6 +19,20 @@
       "Heading3"
     ],
     "bullet": "ListBullet",
+    "steps": [
+      "ListNumber",
+      "ListNumber2",
+      "ListNumber3"
+    ],
+    "stepText": [
+      "ListContinue",
+      "ListContinue2",
+      "ListContinue3"
+    ],
+    "command": "MacroText",
+    "note": "Note",
+    "caution": "Caution",
+    "warning": "Warning",
     "table": "OperationsReportTable",
     "cell": "ExhibitCell",
     "image": "ExhibitImage",

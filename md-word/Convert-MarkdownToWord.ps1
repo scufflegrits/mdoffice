@@ -55,11 +55,38 @@ function ConvertTo-InlineRun([string] $Text, [switch] $Bold) {
     $runs.ToString()
 }
 
-function Format-WordParagraph([string] $Style, [string] $Runs, [switch] $NewPage, [string] $Alignment) {
+function Format-WordParagraph([string] $Style, [string] $Runs, [switch] $NewPage, [string] $Alignment, [string] $Numbering, [int] $Indent) {
     $properties = ''
     if ($NewPage) { $properties = '<w:pageBreakBefore/>' }
+    if ($Numbering) { $properties += $Numbering }
+    if ($Indent -gt 0) { $properties += '<w:ind w:left="{0}"/>' -f $Indent }
     if ($Alignment) { $properties += '<w:jc w:val="{0}"/>' -f $Alignment }
     '<w:p><w:pPr><w:pStyle w:val="{0}"/>{1}</w:pPr>{2}</w:p>' -f (ConvertTo-XmlText $Style), $properties, $Runs
+}
+
+# A command is kept exactly as typed. It is never read as Markdown.
+function Format-CommandRun([string] $Text) {
+    $parts = $Text -split "`t"
+    $runs = for ($n = 0; $n -lt $parts.Count; $n++) {
+        if ($n -gt 0) { '<w:r><w:tab/></w:r>' }
+        if ($parts[$n]) { Format-WordTextRun $parts[$n] }
+    }
+    $runs -join ''
+}
+
+# Follows a style and the styles it is based on, and returns the first value the selector finds.
+function Get-StyleValue($StyleDoc, $Ns, [string] $StyleId, [string] $XPath, [string] $Attribute) {
+    $seen = @{}
+    while ($StyleId -and -not $seen.ContainsKey($StyleId)) {
+        $seen[$StyleId] = $true
+        $style = $StyleDoc.SelectSingleNode("/w:styles/w:style[@w:styleId='$StyleId']", $Ns)
+        if (-not $style) { return $null }
+        $node = $style.SelectSingleNode($XPath, $Ns)
+        if ($node -and $node.HasAttribute($Attribute, $script:wordNs)) { return $node.GetAttribute($Attribute, $script:wordNs) }
+        $based = $style.SelectSingleNode('w:basedOn', $Ns)
+        $StyleId = if ($based) { $based.GetAttribute('val', $script:wordNs) } else { $null }
+    }
+    $null
 }
 
 function Format-FieldStart([string] $Instruction) {
@@ -481,6 +508,73 @@ function Get-UnsupportedText([string] $Text) {
     if ($plain -match $htmlPattern) { return "HTML is not supported: $($Matches[0]). Use Markdown instead." }
 }
 $paragraph = [Collections.Generic.List[string]]::new()
+$stepPattern = '^(?<indent> *)(?<number>[0-9]{1,9})[.)](?:(?<space>[ ]{1,4})(?<text>.*))?$'
+$notePattern = '^(?i:(?<kind>note|caution|warning)):[ \t]+\S'
+
+# Works out which lines belong to a step, before anything else is read. Text indented under a step belongs
+# to it, as in the VS Code preview. Each line is stored without that indent, so the rest of the reading
+# works as it does outside a step. A step records whether it starts a new list, so Word restarts at 1.
+$listDepth = [int[]]::new($lines.Length)
+$stepAt = @{}
+$contentIndents = [Collections.Generic.List[int]]::new()
+$openDepth = 0
+$previousInList = $false
+for ($n = 0; $n -lt $lines.Length; $n++) {
+    $raw = $lines[$n]
+    while ($raw -match '^( *)\t') { $raw = $raw.Substring(0, $Matches[1].Length) + '    ' + $raw.Substring($Matches[1].Length + 1) }
+    if ($raw.Trim() -eq '') { $previousInList = $previousInList -and $contentIndents.Count -gt 0; continue }
+    $indent = $raw.Length - $raw.TrimStart(' ').Length
+    $isStep = $raw -match $stepPattern
+    $continues = -not $isStep -and $previousInList -and $lines[$n - 1].Trim() -ne '' -and
+        $raw.TrimStart() -notmatch '^(#|>|\||!\[|[-*+][ \t])' -and $raw.TrimStart() -notmatch $notePattern
+    if (-not $continues) {
+        while ($contentIndents.Count -gt 0 -and $indent -lt $contentIndents[-1]) { $contentIndents.RemoveAt($contentIndents.Count - 1) }
+    }
+    if ($isStep) {
+        $depth = $contentIndents.Count + 1
+        $space = if ($Matches['space'] -and $Matches['space'].Length -le 4) { $Matches['space'].Length } else { 1 }
+        $contentIndents.Add($indent + $Matches['number'].Length + 1 + $space)
+        $stepAt[$n] = @{ Depth = $depth; Start = [int] $Matches['number']; NewList = $depth -gt $openDepth }
+        $openDepth = $depth
+        $lines[$n] = [string] $Matches['text']
+        $listDepth[$n] = $depth
+        $previousInList = $true
+    } elseif ($contentIndents.Count -gt 0) {
+        $depth = $contentIndents.Count
+        $openDepth = [Math]::Min($openDepth, $depth)
+        $lines[$n] = if ($continues) { $raw.TrimStart() } else { $raw.Substring([Math]::Min($indent, $contentIndents[-1])) }
+        $listDepth[$n] = $depth
+        $previousInList = $true
+    } else {
+        $openDepth = 0
+        $previousInList = $false
+    }
+}
+
+# Text that runs over several lines is joined into one paragraph. A paragraph can be body text, a step or a note.
+$paragraphInfo = @{ Kind = 'body'; Depth = 0 }
+function Close-Paragraph {
+    if ($script:paragraph.Count -gt 0) {
+        $block = $script:paragraphInfo.Clone()
+        $block.Text = $script:paragraph -join ' '
+        $script:blocks.Add($block)
+        $script:paragraph.Clear()
+    }
+    $script:paragraphInfo = @{ Kind = 'body'; Depth = 0 }
+}
+
+# A template without a style for something is not a mistake in the document, so the message says so, once.
+$templateName = Split-Path -Leaf (Split-Path -Parent $configPath)
+$reportedGaps = @{}
+function Test-TemplateStyle([string] $Key, [string] $What, [int] $Line) {
+    if ($script:config.styles.PSObject.Properties.Name -contains $Key) { return $true }
+    if (-not $script:reportedGaps.ContainsKey($Key)) {
+        $script:reportedGaps[$Key] = $true
+        Add-Problem $Line "The template '$($script:templateName)' has no style for $What. This is not a mistake in the document. Ask the template owners to add one."
+    }
+    $false
+}
+
 $blocks = [Collections.Generic.List[object]]::new()
 for ($i = 0; $i -lt $lines.Length; $i++) {
     $line = $lines[$i].Trim()
@@ -490,24 +584,42 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
     }
     $isTable = $delimiter.Count -gt 0 -and @($delimiter -notmatch '^:?-+:?$').Count -eq 0
     $isImage = $line -match $imagePattern
+    $isCommand = $line.StartsWith('>')
     $isBlock = $line -eq '' -or $line -eq '<!-- pagebreak -->' -or $line -match $headingPattern -or
-        $isImage -or $isTable -or $line -match $bulletPattern
-    if ($isBlock -and $paragraph.Count -gt 0) {
-        $blocks.Add(@{ Kind = 'body'; Text = $paragraph -join ' ' })
-        $paragraph.Clear()
+        $isImage -or $isTable -or $line -match $bulletPattern -or $stepAt.ContainsKey($i) -or $isCommand -or
+        $line -match $notePattern -or $listDepth[$i] -ne $paragraphInfo.Depth
+    if ($isBlock) { Close-Paragraph }
+    if ($stepAt.ContainsKey($i)) {
+        $step = $stepAt[$i]
+        if (-not (Test-TemplateStyle -Key 'steps' -What 'numbered steps' -Line ($i + 1))) { continue }
+        if ($step.Depth -gt @($config.styles.steps).Count) {
+            Add-Problem ($i + 1) "Steps can be nested $(@($config.styles.steps).Count) levels deep in this template. Move this step up a level."
+            continue
+        }
+        if ($line -eq '') {
+            Add-Problem ($i + 1) 'The step has no text. Put the text on the same line as the number.'
+            continue
+        }
+        $paragraphInfo = @{ Kind = 'step'; Depth = $step.Depth; Start = $step.Start; NewList = $step.NewList }
+    }
+    if ($isCommand) {
+        if (-not (Test-TemplateStyle -Key 'command' -What 'commands' -Line ($i + 1))) { continue }
+        # Everything after '> ' is kept exactly, because people paste commands.
+        $command = $lines[$i].TrimStart().Substring(1)
+        if ($command.StartsWith(' ')) { $command = $command.Substring(1) }
+        $blocks.Add(@{ Kind = 'command'; Text = $command; Depth = $listDepth[$i] })
+        continue
     }
     if ($line -eq '') { continue }
     if ($line -match $underlinePattern -and $paragraph.Count -gt 0) {
         # The line above would become a heading in the VS Code preview, but not in Word.
         Add-Problem $i 'Underlined headings are not supported. Put # at the start of the heading instead, and remove the line under it.'
         $paragraph.Clear()
+        $paragraphInfo = @{ Kind = 'body'; Depth = 0 }
         continue
     }
     if ($line -match $horizontalLinePattern) {
-        if ($paragraph.Count -gt 0) {
-            $blocks.Add(@{ Kind = 'body'; Text = $paragraph -join ' ' })
-            $paragraph.Clear()
-        }
+        Close-Paragraph
         Add-Problem ($i + 1) 'Horizontal lines are not supported. Remove the line, or use <!-- pagebreak --> to start a new page.'
         continue
     }
@@ -527,6 +639,8 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
     } elseif ($line -match $headingPattern) {
         $headingText = $Matches[2].Trim() -replace '[ \t]+#+$', ''
         $blocks.Add(@{ Kind = 'heading'; Level = $Matches[1].Length; Text = $headingText })
+    } elseif ($listDepth[$i] -gt 0 -and $line -match $bulletPattern) {
+        Add-Problem ($i + 1) 'Bullets inside steps are not supported yet.'
     } elseif ($line -match $bulletPattern) {
         $blocks.Add(@{ Kind = 'bullet'; Text = $Matches[1] })
     } elseif ($line -match $imagePattern) {
@@ -605,13 +719,23 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
         if ($tableOk) {
             $blocks.Add(@{ Kind = 'table'; Text = $Matches[1].Trim(); Rows = $rows.ToArray(); Alignments = @($alignments) })
         }
+    } elseif ($line -match $notePattern) {
+        $kind = $Matches['kind'].ToLowerInvariant()
+        if (Test-TemplateStyle -Key $kind -What "$($kind)s" -Line ($i + 1)) {
+            $paragraphInfo = @{ Kind = $kind; Depth = $listDepth[$i] }
+            $paragraph.Add($line)
+        }
     } elseif ($line -match '^(!\[|#{4,}\s|~~~|\x60{3,}|>|(?:Figure|Table):|[0-9]+[.)]\s|<)') {
         Add-Problem ($i + 1) "Unsupported Markdown or misplaced caption: $line"
     } else {
+        if ($paragraph.Count -eq 0 -and $paragraphInfo.Kind -eq 'body') {
+            $paragraphInfo.Depth = $listDepth[$i]
+            if ($listDepth[$i] -gt 0 -and -not (Test-TemplateStyle -Key 'stepText' -What 'text inside steps' -Line ($i + 1))) { continue }
+        }
         $paragraph.Add($line)
     }
 }
-if ($paragraph.Count -gt 0) { $blocks.Add(@{ Kind = 'body'; Text = $paragraph -join ' ' }) }
+Close-Paragraph
 if ($problems.Count -eq 0 -and -not ($blocks | Where-Object { $_.Kind -ne 'break' } | Select-Object -First 1)) {
     Add-Problem $null 'The Markdown file has no document content.'
 }
@@ -692,6 +816,29 @@ try {
             tables = [Collections.Generic.List[object]]::new()
             figures = [Collections.Generic.List[object]]::new()
         }
+        # Each list of steps gets its own Word numbering, pointing at the template's list, so it restarts at its first number.
+        $stepLists = @{}
+        $numbering = $null
+        if ($blocks | Where-Object { $_.Kind -eq 'step' } | Select-Object -First 1) {
+            if (-not $zip.GetEntry('word/numbering.xml')) { throw "The template has no numbering, so the step styles cannot be numbered." }
+            $numbering = Read-Part $zip 'word/numbering.xml'
+            $numberingNs = Get-WordNamespace $numbering
+            $nextNumId = 1
+            foreach ($num in $numbering.SelectNodes('/w:numbering/w:num', $numberingNs)) {
+                $nextNumId = [Math]::Max($nextNumId, [int] $num.GetAttribute('numId', $wordNs) + 1)
+            }
+            $stepStyles = @(foreach ($styleId in @($config.styles.steps)) {
+                $numId = Get-StyleValue -StyleDoc $styleDoc -Ns $styleNs -StyleId $styleId -XPath 'w:pPr/w:numPr/w:numId' -Attribute 'val'
+                $num = if ($numId) { $numbering.SelectSingleNode("/w:numbering/w:num[@w:numId='$numId']/w:abstractNumId", $numberingNs) }
+                if (-not $num) { throw "Step style '$styleId' is not numbered in the template." }
+                $level = Get-StyleValue -StyleDoc $styleDoc -Ns $styleNs -StyleId $styleId -XPath 'w:pPr/w:numPr/w:ilvl' -Attribute 'val'
+                @{ Abstract = $num.GetAttribute('val', $wordNs); Level = if ($level) { [int] $level } else { 0 } }
+            })
+        }
+        # Commands and notes inside a step line up with the step's text.
+        $stepIndents = @(foreach ($styleId in @($config.styles.PSObject.Properties['stepText'] | ForEach-Object { $_.Value })) {
+            [int] (Get-StyleValue -StyleDoc $styleDoc -Ns $styleNs -StyleId $styleId -XPath 'w:pPr/w:ind' -Attribute 'left')
+        })
         $body = [Text.StringBuilder]::new()
         $bodyBreak = $markers.body.SelectSingleNode('w:pPr/w:pageBreakBefore', $ns)
         $newPage = $null -ne $bodyBreak -and $bodyBreak.GetAttribute('val', $wordNs) -notin 'false', '0', 'off'
@@ -734,8 +881,42 @@ try {
                     }
                     if (-not $above) { [void] $body.Append($captionXml) }
                 }
+                'step' {
+                    $style = $stepStyles[$block.Depth - 1]
+                    if ($block.NewList) {
+                        if ($block.Depth -gt 1 -and $style.Abstract -eq $stepStyles[0].Abstract) {
+                            # One list holds every level, so Word restarts the sub-steps itself.
+                            $stepLists[$block.Depth] = $stepLists[1]
+                        } else {
+                            $num = $numbering.CreateElement('w', 'num', $wordNs)
+                            [void] $num.SetAttribute('numId', $wordNs, "$nextNumId")
+                            $abstract = $num.AppendChild($numbering.CreateElement('w', 'abstractNumId', $wordNs))
+                            [void] $abstract.SetAttribute('val', $wordNs, $style.Abstract)
+                            $override = $num.AppendChild($numbering.CreateElement('w', 'lvlOverride', $wordNs))
+                            [void] $override.SetAttribute('ilvl', $wordNs, "$($style.Level)")
+                            $start = $override.AppendChild($numbering.CreateElement('w', 'startOverride', $wordNs))
+                            [void] $start.SetAttribute('val', $wordNs, "$($block.Start)")
+                            $cleanup = $numbering.SelectSingleNode('/w:numbering/w:numIdMacAtCleanup', $numberingNs)
+                            if ($cleanup) { [void] $numbering.DocumentElement.InsertBefore($num, $cleanup) } else { [void] $numbering.DocumentElement.AppendChild($num) }
+                            $stepLists[$block.Depth] = $nextNumId++
+                        }
+                    }
+                    $numberingXml = '<w:numPr><w:ilvl w:val="{0}"/><w:numId w:val="{1}"/></w:numPr>' -f $style.Level, $stepLists[$block.Depth]
+                    [void] $body.Append((Format-WordParagraph @($config.styles.steps)[$block.Depth - 1] (ConvertTo-InlineRun $block.Text) -NewPage:$newPage -Numbering $numberingXml))
+                }
                 default {
-                    [void] $body.Append((Format-WordParagraph $config.styles.($block.Kind) (ConvertTo-InlineRun $block.Text) -NewPage:$newPage))
+                    $style = $config.styles.($block.Kind)
+                    $depth = if ($block.ContainsKey('Depth')) { $block.Depth } else { 0 }
+                    $indent = 0
+                    if ($depth -gt 0) {
+                        if ($block.Kind -eq 'body') {
+                            $style = @($config.styles.stepText)[[Math]::Min($depth, @($config.styles.stepText).Count) - 1]
+                        } elseif ($stepIndents.Count -gt 0) {
+                            $indent = $stepIndents[[Math]::Min($depth, $stepIndents.Count) - 1] + [int] (Get-StyleValue -StyleDoc $styleDoc -Ns $styleNs -StyleId $style -XPath 'w:pPr/w:ind' -Attribute 'left')
+                        }
+                    }
+                    $runs = if ($block.Kind -eq 'command') { Format-CommandRun $block.Text } else { ConvertTo-InlineRun $block.Text }
+                    [void] $body.Append((Format-WordParagraph $style $runs -NewPage:$newPage -Indent $indent))
                 }
             }
             if ($block.Kind -ne 'break') { $newPage = $false }
@@ -760,6 +941,7 @@ try {
         $title = $core.SelectSingleNode('//dc:title', $coreNs)
         if ($title) { $title.InnerText = $values.title }
         Write-Part -Zip $zip -Name 'docProps/core.xml' -Part $core
+        if ($numbering) { Write-Part -Zip $zip -Name 'word/numbering.xml' -Part $numbering }
         Write-Part -Zip $zip -Name 'word/document.xml' -Part $doc
         Write-Part -Zip $zip -Name 'word/_rels/document.xml.rels' -Part $rels
         Write-Part -Zip $zip -Name '[Content_Types].xml' -Part $contentTypes

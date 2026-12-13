@@ -47,3 +47,19 @@ Figure: Route for an incomplete request
 Table: Status decisions for incomplete requests
 
 Before closing the exception, record who verified the update and when the review resumed.
+
+## Reopen a closed request
+
+Note: Only an intake coordinator can reopen a request.
+
+1. Find the request in the closed queue.
+
+   > tracker find --status closed --id REQ-1042
+
+2. Reopen it and add a reason.
+   1. Choose **Reopen**.
+   2. Type the reason the request is being reopened.
+
+3. Check that the status shows *In review*.
+
+   Warning: A reopened request keeps its original due date. Agree a new date with the requestor.
