@@ -1,20 +1,20 @@
 # md-portal page
 
-A visual prototype. Open `index.html` in a browser to try it. Nothing is converted or saved. The dark bar at the top is not part of the real page. It chooses which outcome to pretend happened when you click Convert.
+Served by `../server.py`. Opened straight from disk, it runs without the server and only pretends to convert. The dark bar at the top is not part of the real page. It chooses which outcome to pretend happened.
 
-| File | Purpose | Keep it? |
-| --- | --- | --- |
-| `index.html`, `style.css`, `app.js` | The page | Yes |
-| `mock.js` | Pretends to be the server, and adds the dark bar | No, replace it |
-| `sample-covers/` | Made-up template covers | No, use real covers |
+| File | Purpose |
+| --- | --- |
+| `index.html`, `style.css`, `app.js` | The page |
+| `portal.js` | Connects the page to the server, or loads `mock.js` when opened from disk |
+| `mock.js` | Pretends to be the server |
 
-## Connecting it
+## Functions
 
-Write a script that defines the same `portal` functions by calling the Python server, and load it in `index.html` instead of `mock.js`. `app.js` should need no changes.
+`app.js` reaches everything outside the browser through these `portal` functions. `portal.js` and `mock.js` both provide them, so change both together.
 
 | Function | Returns |
 | --- | --- |
-| `start()` | `{ templates: [{ id, name, cover }], lastTemplateId, editor }`. `cover` is an image address. `editor` is `'VS Code'`, or `null` if it is not installed, which hides the buttons that open it. |
+| `start()` | `{ templates: [{ id, name, cover }], lastTemplateId, editor, warnings }`. `cover` is an image address. `editor` is `'VS Code'`, or `null` if it is not installed, which hides the buttons that open it. `warnings` lists templates that were skipped and why. |
 | `chooseFile()` | `{ name, folder, path }`, or `null` if cancelled |
 | `copyExample()` | Asks for a folder, puts a copy of the example document in it, and returns the same as `chooseFile()` |
 | `openProblem(index)` | Nothing. Opens the file at the line of that problem, counting from 0 in the latest list. |
@@ -37,4 +37,4 @@ Convert runs four steps in order. `app.js` calls one function for each, and stop
 - If the Word file is open in Word, `createWord` fails with a message saying so.
 - `updatePages` works on the file just saved. If it fails, the page shows a warning with the manual steps, because the Word file is still usable.
 
-All functions are asynchronous. The page does not yet restore the last save folder; `start()` can supply it when that is added.
+All functions are asynchronous. Outside the four steps, a failure throws a `PortalError` whose message can be shown as it is. The page does not yet restore the last save folder; `start()` can supply it when that is added.

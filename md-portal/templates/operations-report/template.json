@@ -1,0 +1,49 @@
+{
+  "template": "template.docx",
+  "metadataTags": {
+    "title": "DocTitle",
+    "release": "Release",
+    "marking": "Marking"
+  },
+  "bookmarks": {
+    "contents": "ContentsStart",
+    "tables": "TablesStart",
+    "figures": "FiguresStart",
+    "body": "BodyStart"
+  },
+  "styles": {
+    "body": "BodyText",
+    "headings": [
+      "Heading1",
+      "Heading2",
+      "Heading3"
+    ],
+    "bullet": "ListBullet",
+    "table": "OperationsReportTable",
+    "cell": "ExhibitCell",
+    "image": "ExhibitImage",
+    "tableCaption": "TableCaption",
+    "figureCaption": "FigureCaption",
+    "tocEntries": [
+      "TOC1",
+      "TOC2",
+      "TOC3"
+    ],
+    "exhibitEntries": "TableofFigures"
+  },
+  "tocDepth": 3,
+  "repeatTableHeader": true,
+  "captions": {
+    "table": {
+      "label": "Table",
+      "position": "above"
+    },
+    "figure": {
+      "label": "Figure",
+      "position": "below"
+    }
+  },
+  "pageWidthInches": 6.7,
+  "maxImageWidthInches": 6.35,
+  "maxImageHeightInches": 2.4
+}

@@ -133,6 +133,7 @@ main {
 .buttons .primary { flex: 1; }
 .field .link { margin-top: .5rem; text-align: left; white-space: normal; }
 .hint { margin-top: .5rem; font-size: .875rem; }
+.gallery .hint { margin-top: 1.5rem; white-space: pre-line; }
 .hint:empty, .outcome:empty { display: none; }
 
 /* Steps along the bottom */

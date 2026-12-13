@@ -49,9 +49,20 @@ The title, signers and revision history come from the frontmatter the engineer t
 - A mistake in the Markdown shows the converter's message, including the file and line number.
 - An existing Word file is never replaced without asking.
 
-## The page already exists
+## What exists
 
-`ui/` holds a working visual prototype of the page. Keep its layout and wording, and connect it instead of building a new one. `ui/README.md` lists the functions the Python server has to provide. The covers in `ui/sample-covers/` are made-up examples.
+The page, the server and the sample templates are built and work on a Mac with the older converter in this repository. See `README.md` and `ui/README.md`. Keep the structure, and extend it instead of starting again.
+
+**Not done or not tested:**
+
+- **Windows.** Nothing has been run there. Check `start-portal.cmd`, the tkinter file windows, **Open in Word**, **Open folder**, **Open in VS Code** and a Word file that is already open.
+- **Page numbers.** `updatePages` in `server.py` always shows the manual steps. Connect it when the converter can finish an existing Word file.
+- **Full check.** The portal uses the converter's `-Check` parameter if it has one, and expects JSON: `{"problems": [{"file": "...", "line": 1, "message": "..."}]}`. Otherwise it does a trial conversion in a temporary folder, which finds only the first problem.
+- **Real templates.** The covers and templates here are samples. Keep real ones outside the repository and point `config.json` at them.
+
+**To connect the development converter:** set its path in `config.json`, then run `python -m unittest discover tests`. The tests use the converter in `../md-word/`, so expect to update them as it changes.
+
+**Do not remove `server_bind` from `server.py`.** Python's web server otherwise looks up the computer's network name, which is slow and made macOS ask for permission to search the local network.
 
 ## How it works
 

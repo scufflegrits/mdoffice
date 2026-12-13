@@ -1,9 +1,10 @@
 'use strict';
 
-// PROTOTYPE ONLY. Pretends to be the Python server so the page can be tried without it.
+// Pretends to be the Python server, so the page can be tried by opening index.html from disk.
+// portal.js loads this file only then. The real portal never uses it.
 // Nothing here reads, converts or saves a file.
 
-const portal = (() => {
+window.portal = (() => {
   const docs = 'C:\\Users\\you\\Documents';
   const files = [
     ['install-server.md', `${docs}\\Server Installation`],
@@ -64,9 +65,9 @@ const portal = (() => {
     async start() {
       return {
         templates: [
-          { id: 'report', name: 'Operations Report', cover: 'sample-covers/operations-report.svg' },
-          { id: 'guide', name: 'Procedure Guide', cover: 'sample-covers/procedure-guide.svg' },
-          { id: 'memo', name: 'Technical Memo', cover: 'sample-covers/technical-memo.svg' },
+          { id: 'report', name: 'Operations Report', cover: '../templates/operations-report/cover.svg' },
+          { id: 'guide', name: 'Procedure Guide', cover: '../templates/procedure-guide/cover.svg' },
+          { id: 'memo', name: 'Technical Memo', cover: '../templates/technical-memo/cover.svg' },
         ],
         lastTemplateId: null,
         editor: 'VS Code',

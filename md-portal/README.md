@@ -4,7 +4,7 @@ A small web page that turns a Markdown file into a Word document matching an app
 
 It is the front end for [md-word](../md-word/README.md), the PowerShell converter that does the actual work.
 
-**Status:** visual prototype. The page can be clicked through, but it does not convert anything yet.
+**Status:** proof of concept. The page converts real documents on a Mac with the older md-word converter in this repository. It has not been run on Windows yet.
 
 ## Why
 
@@ -20,7 +20,7 @@ md-portal removes that step.
 - **Clear problems.** If something in the Markdown needs fixing, the page shows the file, the line and what to do.
 - **Safe.** An existing Word file is never replaced without asking.
 
-## How it will work
+## How it works
 
 1. Start the portal from a desktop shortcut or the command line. It opens in your browser.
 2. Click the cover of the template you want.
@@ -29,11 +29,47 @@ md-portal removes that step.
 5. Click Convert. The page shows each step as it happens: PowerShell, Markdown, Word file, page numbers. The Markdown is always checked first, and every problem is listed with a button to open it in VS Code. **Check only** stops there, for when you are still writing.
 6. Open the result in Word.
 
-Behind the page, a Python server running only on your PC opens the file windows and runs the converter. It will need Windows, Python, PowerShell 7 and md-word. Word is needed to open the result and update its page numbers.
+Behind the page, a Python server running only on your PC opens the file windows and runs the converter. It needs Python 3.9 or later, PowerShell 7 and md-word, and nothing else to install. Word is needed to open the result and update its page numbers.
 
-## Try the prototype
+The server accepts connections only from your own PC, and only from the page it opened.
 
-Open [`ui/index.html`](ui/index.html) in a browser. The dark bar at the top is not part of the real page. It chooses which outcome to pretend happened when you click Convert.
+## Start it
+
+- **Windows:** double-click `start-portal.cmd`. For a desktop shortcut, right-click it and choose **Send to > Desktop**.
+- **Command line:** `python server.py` (`python3` on a Mac).
+
+Click **Quit** on the page to stop it. Starting it twice only opens the page again.
+
+To try it with the converter in this repository, choose [`../md-word/sample.md`](../md-word/sample.md). The example document uses features that this older converter does not have, so it stops at the Markdown step.
+
+To see every outcome without converting anything, open [`ui/index.html`](ui/index.html) straight from disk. The dark bar at the top chooses which outcome to pretend happened.
+
+## Settings
+
+The portal looks for `../md-word/Convert-MarkdownToWord.ps1`, `templates/` and `../md-word/example/`. To use others, create `config.json` beside `server.py`. Git ignores it.
+
+~~~json
+{
+  "converter": "C:/Tools/md-word/Convert-MarkdownToWord.ps1",
+  "templates": "C:/Tools/templates",
+  "example": "C:/Tools/md-word/example"
+}
+~~~
+
+### Add a template
+
+Add a folder to `templates/` with the Word template, its JSON from the md-word extractor, a picture of its cover, and a `portal.json`:
+
+~~~json
+{
+  "name": "Operations Report",
+  "converter": "md-word",
+  "config": "template.json",
+  "cover": "cover.svg"
+}
+~~~
+
+The cover can be PNG, JPG or SVG. Check that the `template` path inside the md-word JSON is correct from its new folder. Reload the page to see the template.
 
 ## What is not included
 
@@ -43,6 +79,11 @@ The first version is a proof of concept for one person's PC, with templates stor
 
 | File | Purpose |
 | --- | --- |
+| `server.py` | The local server |
+| `dialogs.py` | Opens the file and folder windows |
+| `run-converter.ps1` | Runs the converter and returns its result to the server |
+| `templates/` | The templates shown on the page. These are samples. |
+| `tests/` | Run with `python -m unittest discover tests` |
 | [`ui/`](ui/README.md) | The page, and how to connect it to the server |
 | [`md-portal-roadmap.md`](md-portal-roadmap.md) | Ideas for later |
 | [`CLAUDE.md`](CLAUDE.md) | Requirements and decisions, for Claude Code |

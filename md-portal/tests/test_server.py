@@ -1,0 +1,164 @@
+"""Run from the md-portal folder: python -m unittest discover tests
+
+Uses the real converter. Only the file windows are replaced.
+"""
+import json
+import os
+import shutil
+import sys
+import tempfile
+import threading
+import unittest
+import unittest.mock
+import urllib.error
+import urllib.request
+import zipfile
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent.parent
+MD_WORD = HERE.parent / 'md-word'
+sys.path.insert(0, str(HERE))
+import server as portal_server  # noqa: E402
+
+
+@unittest.skipUnless(portal_server.find_powershell(), 'PowerShell 7 is not installed')
+class PortalTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.folder = Path(os.path.abspath(temporary.name)) / 'Documents with spaces & é'
+        self.folder.mkdir()
+        shutil.copytree(MD_WORD / 'assets', self.folder / 'assets')
+        shutil.copy(MD_WORD / 'sample.md', self.folder / 'my sample (1).md')
+        shutil.copy(MD_WORD / 'sample.metadata.json', self.folder / 'my sample (1).metadata.json')
+        self.markdown = self.folder / 'my sample (1).md'
+        self.word = self.folder / 'my sample (1).docx'
+
+        self.picks = []
+        original = portal_server.ask
+        portal_server.ask = lambda *_: self.picks.pop(0)
+        self.addCleanup(setattr, portal_server, 'ask', original)
+
+        self.portal = portal_server.Portal(MD_WORD / 'Convert-MarkdownToWord.ps1', HERE / 'templates',
+                                           MD_WORD / 'example', Path(temporary.name) / 'settings')
+        self.server = portal_server.Server(self.portal)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+
+    def send(self, path, values=None, headers=None, method='POST'):
+        headers = {'X-Portal-Key': self.server.key, **(headers or {})}
+        data = json.dumps(values or {}).encode() if method == 'POST' else None
+        request = urllib.request.Request(f'http://{self.server.host}{path}', data, headers, method=method)
+        try:
+            with urllib.request.urlopen(request) as reply:
+                return reply.status, reply.read()
+        except urllib.error.HTTPError as error:
+            with error:
+                return error.code, error.read()
+
+    def call(self, action, **values):
+        status, body = self.send(f'/api/{action}', values)
+        self.assertEqual(status, 200)
+        return json.loads(body)
+
+    def choose(self, path=None):
+        self.call('start')
+        self.picks.append(path or self.markdown)
+        file = self.call('chooseFile')['result']
+        self.assertEqual(self.call('checkSetup')['result'], {'ok': True})
+        return {'templateId': 'operations-report', 'file': file['path'], 'folder': file['folder']}
+
+    def test_converts_with_every_template(self):
+        job = self.choose()
+        for template in ('operations-report', 'procedure-guide', 'technical-memo'):
+            with self.subTest(template):
+                job['templateId'] = template
+                self.assertEqual(self.call('checkMarkdown', **job)['result'], {'ok': True})
+                result = self.call('createWord', **job, replace=True)['result']
+                self.assertEqual(result, {'ok': True, 'name': self.word.name, 'folder': str(self.folder)})
+                with zipfile.ZipFile(self.word) as document:
+                    self.assertIn(b'Service Request Intake', document.read('word/document.xml'))
+
+    def test_check_creates_nothing_beside_the_document(self):
+        before = sorted(self.folder.rglob('*'))
+        self.call('checkMarkdown', **self.choose())
+        self.assertEqual(sorted(self.folder.rglob('*')), before)
+
+    def test_asks_before_replacing(self):
+        job = self.choose()
+        self.word.write_bytes(b'signed copy')
+        self.assertTrue(self.call('createWord', **job)['result']['exists'])
+        self.assertEqual(self.word.read_bytes(), b'signed copy')
+        self.assertTrue(self.call('createWord', **job, replace=True)['result']['ok'])
+        self.assertTrue(zipfile.is_zipfile(self.word))
+
+    def test_reports_the_line_of_a_problem(self):
+        self.markdown.write_text('# Title\n\nText.\n\n1. A numbered step\n', encoding='utf-8')
+        result = self.call('checkMarkdown', **self.choose())['result']
+        self.assertFalse(result['ok'])
+        self.assertEqual([(p['file'], p['line']) for p in result['problems']], [(self.markdown.name, 5)])
+        self.assertNotIn('\x1b', result['problems'][0]['message'])
+
+    def test_explains_a_failure_that_has_no_line(self):
+        (self.folder / 'my sample (1).metadata.json').unlink()
+        self.assertIn('metadata.json', self.call('checkMarkdown', **self.choose())['error'])
+
+    def test_reads_the_list_from_a_converter_with_a_check_mode(self):
+        script = self.folder / 'newer converter.ps1'
+        script.write_text('param($Markdown, $TemplateConfig, [switch] $Check)\n'
+                          '\'{"problems":[{"line":3,"message":"First"},{"file":"part.md","line":9,"message":"Second"}]}\'\n'
+                          'exit 2\n', encoding='utf-8')
+        self.portal.converter = script
+        result = self.call('checkMarkdown', **self.choose())['result']
+        self.assertEqual([(p['file'], p['line'], p['message']) for p in result['problems']],
+                         [(None, 3, 'First'), ('part.md', 9, 'Second')])
+
+    def test_uses_only_files_chosen_in_a_window(self):
+        job = self.choose()
+        other = self.folder / 'other.md'
+        other.write_text('# Other\n', encoding='utf-8')
+        self.assertIn('Browse', self.call('checkMarkdown', **{**job, 'file': str(other)})['error'])
+        self.assertIn('Browse', self.call('createWord', **{**job, 'folder': str(self.folder.parent)})['error'])
+
+    def test_copies_the_example_without_overwriting(self):
+        for name in ('Example document', 'Example document 2'):
+            self.picks.append(self.folder)
+            file = self.call('copyExample')['result']
+            self.assertEqual(file['path'], str(self.folder / name / 'example.md'))
+            self.assertTrue((self.folder / name / 'images' / 'exception route.png').is_file())
+            self.assertFalse((self.folder / name / 'README.md').exists())
+
+    def test_cancelling_a_window_returns_nothing(self):
+        self.picks += [None, None]
+        self.assertIsNone(self.call('chooseFile')['result'])
+        self.assertIsNone(self.call('chooseFolder')['result'])
+
+    def test_skips_a_broken_template_and_keeps_the_rest(self):
+        templates = self.folder / 'templates'
+        shutil.copytree(HERE / 'templates', templates)
+        (templates / 'technical-memo' / 'template.json').unlink()
+        self.portal.templates_folder = templates
+        setup = self.call('start')['result']
+        self.assertEqual([t['id'] for t in setup['templates']], ['operations-report', 'procedure-guide'])
+        self.assertIn('technical-memo', setup['warnings'][0])
+
+    def test_stays_on_this_computer(self):
+        self.assertEqual(self.server.server_address[0], '127.0.0.1')
+        with unittest.mock.patch('socket.getfqdn', side_effect=AssertionError('looked up a network name')):
+            portal_server.Server(self.portal).server_close()
+
+    def test_turns_away_other_web_pages_and_programs(self):
+        for headers in ({'X-Portal-Key': 'wrong'}, {'Origin': 'https://example.com'}, {'Host': 'example.com'}):
+            with self.subTest(headers):
+                self.assertEqual(self.send('/api/start', headers=headers)[0], 403)
+        self.assertEqual(self.send('/', headers={'Host': 'example.com'}, method='GET')[0], 403)
+        self.call('start')
+        self.assertEqual(self.send('/covers/technical-memo', method='GET')[0], 404)
+        self.assertEqual(self.send(f'/covers/technical-memo?key={self.server.key}', method='GET')[0], 200)
+        self.assertEqual(self.send('/../server.py', method='GET')[0], 404)
+        self.assertEqual(self.send('/api/remember')[0], 404)
+
+
+if __name__ == '__main__':
+    unittest.main()

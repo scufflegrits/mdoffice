@@ -1,0 +1,6 @@
+{
+  "name": "Technical Memo",
+  "converter": "md-word",
+  "config": "template.json",
+  "cover": "cover.svg"
+}

@@ -86,9 +86,25 @@ function setStep(id, kind, text) {
   item.querySelector('.state').textContent = text;
 }
 
+const NOT_RESPONDING = 'The portal is not responding. Close this page and start it again from the shortcut.';
+
+function explain(error) {
+  return error instanceof PortalError ? error.message : NOT_RESPONDING;
+}
+
+// Runs something a button asked for, and says so on the page if it fails.
+async function attempt(action) {
+  try {
+    return await action();
+  } catch (error) {
+    showOutcome('bad', el('h2', { textContent: explain(error) }));
+    return null;
+  }
+}
+
 function openProblemButton(line, index) {
   const button = el('button', { type: 'button', textContent: `Open in ${state.editor}`, ariaLabel: `Open in ${state.editor}, ${line}` });
-  button.addEventListener('click', () => portal.openProblem(index));
+  button.addEventListener('click', () => portal.openProblem(index).catch((error) => { button.after(el('span', { className: 'where', textContent: explain(error) })); button.remove(); }));
   return button;
 }
 
@@ -108,8 +124,8 @@ function showProblems(problems) {
 function showSaved(saved, pagesUpdated) {
   const open = el('button', { type: 'button', className: 'primary', textContent: 'Open in Word' });
   const folder = el('button', { type: 'button', textContent: 'Open folder' });
-  open.addEventListener('click', () => portal.openInWord());
-  folder.addEventListener('click', () => portal.openFolder());
+  open.addEventListener('click', () => attempt(() => portal.openInWord()));
+  folder.addEventListener('click', () => attempt(() => portal.openFolder()));
   showOutcome('good',
     el('h2', { textContent: `Saved ${saved.name}` }),
     el('p', { className: 'where', textContent: saved.folder }),
@@ -132,8 +148,8 @@ async function runStep(id, action) {
   setStep(id, 'working', STEPS.find((step) => step.id === id).working);
   try {
     return await action();
-  } catch {
-    return { ok: false, message: 'The portal is not responding. Close this page and start it again from the shortcut.' };
+  } catch (error) {
+    return { ok: false, message: explain(error) };
   }
 }
 
@@ -203,15 +219,15 @@ function useFile(file) {
   changed();
 }
 
-$('choose-file').addEventListener('click', async () => useFile(await portal.chooseFile()));
+$('choose-file').addEventListener('click', async () => useFile(await attempt(() => portal.chooseFile())));
 
 $('try-example').addEventListener('click', async () => {
-  useFile(await portal.copyExample());
+  useFile(await attempt(() => portal.copyExample()));
   if (state.file) $('choose-file').focus();
 });
 
 $('choose-folder').addEventListener('click', async () => {
-  const folder = await portal.chooseFolder();
+  const folder = await attempt(() => portal.chooseFolder());
   if (!folder) return;
   state.folder = folder;
   state.folderPicked = true;
@@ -229,19 +245,23 @@ $('convert').addEventListener('click', () => run('convert'));
 $('check').addEventListener('click', () => run('check'));
 
 $('quit').addEventListener('click', async () => {
-  await portal.quit();
+  try {
+    await portal.quit();
+  } catch { /* It had already stopped. */ }
   document.body.replaceChildren(el('div', { className: 'stopped' },
     el('h1', { textContent: 'The portal has stopped' }),
     el('p', { textContent: 'You can close this tab. Use the shortcut to start it again.' })));
 });
 
 async function start() {
-  const setup = await portal.start();
+  resetSteps();
+  const setup = await attempt(() => portal.start());
+  if (!setup) return;
   state.templates = setup.templates;
   state.editor = setup.editor;
   state.templateId = setup.templates.some((t) => t.id === setup.lastTemplateId) ? setup.lastTemplateId : null;
+  $('warnings').textContent = (setup.warnings || []).join('\n');
   showTemplates();
-  resetSteps();
   refresh();
 }
 

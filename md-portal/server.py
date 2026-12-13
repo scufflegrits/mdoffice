@@ -1,0 +1,505 @@
+"""The local server behind the md-portal page.
+
+Runs only on this PC. It opens file windows, runs the md-word converter and
+reports what happened. It has no conversion rules of its own.
+
+Usage: python server.py [--no-browser] [--converter FILE] [--templates FOLDER]
+"""
+import argparse
+import base64
+import hmac
+import json
+import os
+import re
+import secrets
+import shutil
+import socketserver
+import subprocess
+import sys
+import tempfile
+import threading
+import urllib.request
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, quote, unquote, urlsplit
+
+HERE = Path(__file__).resolve().parent
+PAGES = {'/': 'index.html', '/index.html': 'index.html', '/style.css': 'style.css',
+         '/app.js': 'app.js', '/portal.js': 'portal.js'}
+TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
+         '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml',
+         '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg'}
+NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
+CONVERTER_TIMEOUT = 30 * 60
+
+
+class Problem(Exception):
+    """Something the engineer should be told about, in plain words."""
+
+
+def say(text):
+    if sys.stdout:
+        print(text, flush=True)
+
+
+def settings_folder():
+    if os.environ.get('MD_PORTAL_SETTINGS'):
+        return Path(os.environ['MD_PORTAL_SETTINGS'])
+    if sys.platform == 'win32':
+        return Path(os.environ['LOCALAPPDATA']) / 'md-portal'
+    if sys.platform == 'darwin':
+        return Path.home() / 'Library' / 'Application Support' / 'md-portal'
+    return Path.home() / '.config' / 'md-portal'
+
+
+def read_json(path):
+    try:
+        return json.loads(Path(path).read_text(encoding='utf-8-sig'))
+    except (OSError, ValueError):
+        return {}
+
+
+def write_private_json(path, data):
+    """Only this person can read the file, because it can hold the portal's key."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.unlink(missing_ok=True)
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w', encoding='utf-8') as file:
+        json.dump(data, file)
+
+
+# ---------------------------------------------------------------- Choosing files
+
+def ask(kind, title, start=''):
+    """Shows a file or folder window. Returns a Path, or None if cancelled."""
+    start = start if start and Path(start).is_dir() else ''
+    done = subprocess.run([sys.executable, str(HERE / 'dialogs.py'), kind, title, start],
+                          capture_output=True, text=True, creationflags=NO_WINDOW)
+    if done.returncode != 0:
+        raise Problem('The file window could not be opened. ' + done.stderr.strip()[-300:])
+    path = json.loads(done.stdout)['path']
+    return Path(path) if path else None
+
+
+# ---------------------------------------------------------------- Templates
+
+def load_templates(folder):
+    """Returns the usable templates by id, and a message for each one skipped."""
+    templates, skipped = {}, []
+    if not folder.is_dir():
+        return templates, [f'The template folder was not found: {folder}']
+    for item in sorted(folder.iterdir()):
+        if not item.is_dir() or item.name.startswith('.'):
+            continue
+        info = read_json(item / 'portal.json')
+        if not isinstance(info, dict) or not all(isinstance(info.get(k), str) for k in ('name', 'converter', 'config', 'cover')):
+            skipped.append(f"Template '{item.name}' was skipped: portal.json is missing or incomplete.")
+        elif info['converter'] != 'md-word':
+            skipped.append(f"Template '{item.name}' was skipped: there is no converter named '{info['converter']}'.")
+        elif not (item / info['config']).is_file():
+            skipped.append(f"Template '{item.name}' was skipped: {info['config']} was not found.")
+        elif not (item / info['cover']).is_file() or (item / info['cover']).suffix.lower() not in TYPES:
+            skipped.append(f"Template '{item.name}' was skipped: the cover image was not found.")
+        else:
+            templates[item.name] = {'name': info['name'], 'config': item / info['config'], 'cover': item / info['cover']}
+    return templates, skipped
+
+
+# ---------------------------------------------------------------- Running the converter
+
+def find_powershell():
+    found = shutil.which('pwsh')
+    if not found and sys.platform == 'win32':
+        usual = Path(os.environ.get('ProgramFiles', r'C:\Program Files')) / 'PowerShell' / '7' / 'pwsh.exe'
+        found = str(usual) if usual.is_file() else None
+    return found
+
+
+def run_powershell(script, parameters=None):
+    powershell = find_powershell()
+    if not powershell:
+        raise Problem('PowerShell 7 was not found on this PC. Install it, then try again.')
+    job = {'script': str(script)}
+    if parameters is not None:
+        job['parameters'] = parameters
+    request = base64.b64encode(json.dumps(job).encode('utf-8')).decode('ascii')
+    try:
+        done = subprocess.run([powershell, '-NoProfile', '-NonInteractive', '-File', str(HERE / 'run-converter.ps1'), request],
+                              capture_output=True, text=True, encoding='utf-8', errors='replace',
+                              stdin=subprocess.DEVNULL, timeout=CONVERTER_TIMEOUT, creationflags=NO_WINDOW)
+    except subprocess.TimeoutExpired:
+        raise Problem('The converter was stopped because it took longer than 30 minutes.')
+    try:
+        return json.loads(done.stdout.strip().splitlines()[-1])
+    except (IndexError, ValueError):
+        detail = re.sub(r'\x1b\[[0-9;]*m', '', done.stderr).strip()
+        raise Problem('PowerShell could not run the converter. ' + detail[-500:])
+
+
+def line_in(message):
+    match = re.search(r'\bline (\d+)\b', message)
+    return int(match.group(1)) if match else None
+
+
+def listed_problems(output):
+    """Reads the converter's check result: a list, or an object with a 'problems' list."""
+    try:
+        data = json.loads(output)
+    except ValueError:
+        return None
+    if isinstance(data, dict):
+        data = data.get('problems')
+    if not isinstance(data, list) or not all(isinstance(p, dict) and p.get('message') for p in data):
+        return None
+    return [{'file': p.get('file'), 'line': p.get('line'), 'message': p['message']} for p in data]
+
+
+# ---------------------------------------------------------------- Opening things
+
+def find_vscode():
+    if sys.platform == 'win32':
+        places = [(os.environ.get('LOCALAPPDATA'), 'Programs'), (os.environ.get('ProgramFiles'), '')]
+        options = [Path(root) / sub / 'Microsoft VS Code' / 'Code.exe' for root, sub in places if root]
+    else:
+        options = [Path('/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code')]
+        if shutil.which('code'):
+            options.append(Path(shutil.which('code')))
+    return next((str(path) for path in options if path.is_file()), None)
+
+
+def open_file(path):
+    if sys.platform == 'win32':
+        os.startfile(path)
+    else:
+        subprocess.run(['open' if sys.platform == 'darwin' else 'xdg-open', str(path)], check=True)
+
+
+def show_in_folder(path):
+    if sys.platform == 'win32':
+        subprocess.Popen(f'explorer /select,"{path}"')
+    elif sys.platform == 'darwin':
+        subprocess.run(['open', '-R', str(path)], check=True)
+    else:
+        subprocess.run(['xdg-open', str(path.parent)], check=True)
+
+
+# ---------------------------------------------------------------- The portal
+
+class Portal:
+    """One method for each function the page calls. See ui/README.md."""
+
+    ACTIONS = ('start', 'chooseFile', 'copyExample', 'chooseFolder', 'checkSetup', 'checkMarkdown',
+               'createWord', 'updatePages', 'openInWord', 'openFolder', 'openProblem')
+
+    def __init__(self, converter, templates_folder, example, settings):
+        self.converter = Path(converter)
+        self.templates_folder = Path(templates_folder)
+        self.example = Path(example)
+        self.settings_file = Path(settings) / 'settings.json'
+        self.settings = read_json(self.settings_file)
+        self.templates = {}
+        self.parameters = []
+        self.files, self.folders = set(), set()  # Only what the person picked in a window may be used.
+        self.problems = []
+        self.result = None
+        self.window_open = threading.Lock()
+        self.converting = threading.Lock()
+
+    def remember(self, **values):
+        self.settings.update(values)
+        try:
+            write_private_json(self.settings_file, self.settings)
+        except OSError as error:
+            say(f'Settings were not saved: {error}')
+
+    # Setting up the page
+
+    def start(self):
+        self.templates, skipped = load_templates(self.templates_folder)
+        for message in skipped:
+            say(message)
+        return {
+            'templates': [{'id': key, 'name': t['name'], 'cover': f'/covers/{quote(key)}'} for key, t in self.templates.items()],
+            'lastTemplateId': self.settings.get('lastTemplateId'),
+            'editor': 'VS Code' if find_vscode() else None,
+            'warnings': skipped,
+        }
+
+    # Choosing the input
+
+    def ask_once(self, kind, title, start=''):
+        if not self.window_open.acquire(blocking=False):
+            return None  # A window is already open.
+        try:
+            return ask(kind, title, start)
+        finally:
+            self.window_open.release()
+
+    def use_file(self, path):
+        path = Path(os.path.abspath(path))  # Not resolve(), which turns mapped drives into server paths.
+        self.files.add(str(path))
+        self.folders.add(str(path.parent))
+        self.remember(lastFileFolder=str(path.parent))
+        return {'name': path.name, 'folder': str(path.parent), 'path': str(path)}
+
+    def chooseFile(self):
+        path = self.ask_once('file', 'Choose a Markdown file', self.settings.get('lastFileFolder', ''))
+        return self.use_file(path) if path else None
+
+    def copyExample(self):
+        if not (self.example / 'example.md').is_file():
+            raise Problem(f'The example document was not found: {self.example}')
+        parent = self.ask_once('folder', 'Choose where to put a copy of the example', self.settings.get('lastFileFolder', ''))
+        if not parent:
+            return None
+        number, target = 1, parent / 'Example document'
+        while target.exists():
+            number += 1
+            target = parent / f'Example document {number}'
+        try:
+            shutil.copytree(self.example, target, ignore=shutil.ignore_patterns('README.md', '.*'))
+        except (OSError, shutil.Error) as error:
+            raise Problem(f'The example could not be copied. {error}')
+        return self.use_file(target / 'example.md')
+
+    def chooseFolder(self):
+        path = self.ask_once('folder', 'Choose where to save the Word file', self.settings.get('lastSaveFolder', ''))
+        if not path:
+            return None
+        folder = os.path.abspath(path)
+        self.folders.add(folder)
+        self.remember(lastSaveFolder=folder)
+        return folder
+
+    # The four steps
+
+    def checkSetup(self):
+        if not self.converter.is_file():
+            raise Problem(f'The converter was not found: {self.converter}')
+        found = run_powershell(self.converter)
+        if not found['ok']:
+            raise Problem('The converter could not be read. ' + found['message'])
+        self.parameters = found['parameters']
+        return {'ok': True}
+
+    def job(self, templateId, file, folder):
+        if templateId not in self.templates:
+            raise Problem('That template is no longer available. Reload the page.')
+        if file not in self.files or folder not in self.folders:
+            raise Problem('Choose the file and folder again with the Browse buttons.')
+        if not Path(file).is_file():
+            raise Problem(f'{Path(file).name} is no longer there. Choose the file again.')
+        if not Path(folder).is_dir():
+            raise Problem(f'The folder is no longer there: {folder}')
+        self.remember(lastTemplateId=templateId)
+        return {'Markdown': file, 'TemplateConfig': str(self.templates[templateId]['config'])}
+
+    def checkMarkdown(self, templateId, file, folder):
+        job = self.job(templateId, file, folder)
+        self.problems, name = [], Path(file).name
+        with self.converting:
+            if 'Check' in self.parameters:
+                result = run_powershell(self.converter, {**job, 'Check': True})
+                found = listed_problems(result['output'])
+                if found is not None:
+                    self.problems = found
+                elif result['ok']:
+                    raise Problem('The converter\'s check did not return a list the portal can read.')
+            else:
+                # This converter has no check of its own, so do a trial conversion and throw it away.
+                # It stops at the first problem.
+                with tempfile.TemporaryDirectory(prefix='md-portal-') as trial:
+                    result = run_powershell(self.converter, {**job, 'Output': str(Path(trial) / 'check.docx')})
+                if not result['ok'] and line_in(result['message']):
+                    self.problems = [{'file': name, 'line': line_in(result['message']), 'message': result['message']}]
+        if self.problems:
+            for problem in self.problems:
+                problem['path'] = os.path.abspath(Path(file).parent / (problem['file'] or name))
+            return {'ok': False, 'problems': [{k: p[k] for k in ('file', 'line', 'message')} for p in self.problems]}
+        if not result['ok']:
+            raise Problem(result['message'] or 'The converter stopped without giving a reason.')
+        return {'ok': True}
+
+    def createWord(self, templateId, file, folder, replace=False):
+        job = self.job(templateId, file, folder)
+        target = Path(folder) / (Path(file).stem + '.docx')
+        about = {'name': target.name, 'folder': folder}
+        if target.exists():
+            if not replace:
+                return {'ok': False, 'exists': True, **about}
+            try:
+                with open(target, 'r+b'):
+                    pass
+            except PermissionError:
+                raise Problem(f'{target.name} cannot be replaced. If it is open in Word, close it, then convert again.')
+        with self.converting:
+            self.result = None
+            result = run_powershell(self.converter, {**job, 'Output': str(target), **({'Force': True} if replace else {})})
+        if not result['ok']:
+            raise Problem(result['message'] or 'The converter stopped without giving a reason.')
+        if not target.is_file():
+            raise Problem('The converter finished, but the Word file is not there.')
+        self.result = target
+        return {'ok': True, **about}
+
+    def updatePages(self):
+        # The converter cannot finish an existing Word file yet. When it can, run that here on
+        # self.result. Until then the page shows the manual steps.
+        raise Problem('The converter cannot update page numbers yet.')
+
+    # Opening the result
+
+    def latest(self):
+        if not self.result or not self.result.is_file():
+            raise Problem('The Word file is no longer there. Convert again.')
+        return self.result
+
+    def openInWord(self):
+        open_file(self.latest())
+
+    def openFolder(self):
+        show_in_folder(self.latest())
+
+    def openProblem(self, index):
+        if not isinstance(index, int) or not 0 <= index < len(self.problems):
+            raise Problem('That problem is out of date. Check the file again.')
+        problem, editor = self.problems[index], find_vscode()
+        if not editor:
+            raise Problem('VS Code was not found on this PC.')
+        subprocess.Popen([editor, '--goto', f"{problem['path']}:{problem['line'] or 1}"], creationflags=NO_WINDOW)
+
+
+# ---------------------------------------------------------------- Web server
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, portal, port=0):
+        super().__init__(('127.0.0.1', port), Handler)
+        self.portal = portal
+        self.key = secrets.token_urlsafe(32)
+        self.host = f'127.0.0.1:{self.server_port}'
+        self.address = f'http://{self.host}/?key={self.key}'
+
+    def server_bind(self):
+        # HTTPServer also looks up this computer's network name here. That is slow, and makes
+        # macOS ask for permission to find devices on the local network. The portal never needs it.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass  # Requests can contain file names. Do not record them.
+
+    def reply(self, status, body=b'', kind='text/plain; charset=utf-8'):
+        self.send_response(status)
+        for name, value in {
+            'Content-Type': kind, 'Content-Length': str(len(body)), 'Cache-Control': 'no-store',
+            'Content-Security-Policy': "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+            'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff',
+        }.items():
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def reply_json(self, status, data):
+        self.reply(status, json.dumps(data).encode('utf-8'), 'application/json')
+
+    def allowed(self, key):
+        return hmac.compare_digest((key or '').encode('utf-8'), self.server.key.encode('utf-8'))
+
+    def do_GET(self):
+        if self.headers.get('Host') != self.server.host:
+            return self.reply(403, b'Forbidden')
+        address = urlsplit(self.path)
+        if address.path in PAGES:
+            file = HERE / 'ui' / PAGES[address.path]
+            return self.reply(200, file.read_bytes(), TYPES[file.suffix])
+        if address.path.startswith('/covers/') and self.allowed(parse_qs(address.query).get('key', [''])[0]):
+            template = self.server.portal.templates.get(unquote(address.path[len('/covers/'):]))
+            if template:
+                return self.reply(200, template['cover'].read_bytes(), TYPES[template['cover'].suffix.lower()])
+        return self.reply(404, b'Not found')
+
+    def do_POST(self):
+        origin = self.headers.get('Origin')
+        if (self.headers.get('Host') != self.server.host or origin not in (None, f'http://{self.server.host}')
+                or not self.allowed(self.headers.get('X-Portal-Key'))):
+            return self.reply_json(403, {'error': 'Start the portal again from the shortcut.'})
+        try:
+            size = int(self.headers.get('Content-Length', 0))
+            if not 0 <= size <= 65536:
+                raise ValueError
+            values = json.loads(self.rfile.read(size) or b'{}')
+            if not isinstance(values, dict):
+                raise ValueError
+        except ValueError:
+            return self.reply_json(400, {'error': 'The request could not be read.'})
+        action = self.path[len('/api/'):] if self.path.startswith('/api/') else ''
+        if action == 'ping':
+            return self.reply_json(200, {'result': 'md-portal'})
+        if action == 'quit':
+            self.reply_json(200, {'result': None})
+            threading.Thread(target=self.server.shutdown).start()
+            return None
+        if action not in Portal.ACTIONS:
+            return self.reply_json(404, {'error': 'Unknown action.'})
+        try:
+            return self.reply_json(200, {'result': getattr(self.server.portal, action)(**values)})
+        except Problem as problem:
+            return self.reply_json(200, {'error': str(problem)})
+        except Exception as error:  # The page should always get an answer it can show.
+            say(f'{action} failed: {type(error).__name__}')
+            return self.reply_json(200, {'error': f'Something went wrong in the portal. ({type(error).__name__}: {error})'})
+
+
+def already_running(file):
+    """Returns the address of a portal that is already running, if there is one."""
+    info = read_json(file)
+    if not info.get('host') or not info.get('key'):
+        return None
+    request = urllib.request.Request(f"http://{info['host']}/api/ping", data=b'{}', headers={'X-Portal-Key': info['key']})
+    try:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))  # Never through a company proxy.
+        with opener.open(request, timeout=2) as reply:
+            if json.load(reply).get('result') == 'md-portal':
+                return f"http://{info['host']}/?key={info['key']}"
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def main():
+    config = read_json(HERE / 'config.json')
+    parser = argparse.ArgumentParser(description='Convert Markdown to Word from a web page on this PC.')
+    parser.add_argument('--converter', default=config.get('converter', '../md-word/Convert-MarkdownToWord.ps1'))
+    parser.add_argument('--templates', default=config.get('templates', 'templates'))
+    parser.add_argument('--example', default=config.get('example', '../md-word/example'))
+    parser.add_argument('--no-browser', action='store_true', help='print the address instead of opening it')
+    options = parser.parse_args()
+
+    running = settings_folder() / 'running.json'
+    address = already_running(running)
+    if address:
+        say('The portal is already running.')
+        say(address) if options.no_browser else webbrowser.open(address)
+        return
+
+    # Relative paths start from this folder, wherever the portal is started from.
+    portal = Portal(HERE / options.converter, HERE / options.templates, HERE / options.example, settings_folder())
+    server = Server(portal)
+    write_private_json(running, {'host': server.host, 'key': server.key})
+    say('The portal is running. Click Quit on the page, or press Ctrl+C here, to stop it.')
+    say(server.address) if options.no_browser else webbrowser.open(server.address)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+        running.unlink(missing_ok=True)
+
+
+if __name__ == '__main__':
+    main()
