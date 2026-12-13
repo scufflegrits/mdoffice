@@ -29,14 +29,16 @@ md-portal removes that step.
 5. Click Convert. The page shows each step as it happens: PowerShell, Markdown, Word file, page numbers. The Markdown is always checked first, and every problem is listed with a button to open it in VS Code. **Check again** checks your fixes without converting.
 6. Open the result in Word.
 
-Behind the page, a Python server running only on your PC opens the file windows and runs the converter. It needs Python 3.9 or later, PowerShell 7 with the `powershell-yaml` module, and md-word. See [md-word's requirements](../md-word/README.md#requirements) for the install command. Word is needed to open the result and update its page numbers.
+Behind the page, a Python server running only on your PC opens the file windows and runs the converter. It runs on the project's own Python, 3.12.16, which is set up once per PC; see the next section. It also needs PowerShell 7 with the `powershell-yaml` module, and md-word. See [md-word's requirements](../md-word/README.md#requirements) for the install command. Word is needed to open the result and update its page numbers.
 
 The server accepts connections only from your own PC, and only from the page it opened.
 
 ## Start it
 
+The first time on a PC, set up the project's Python. In PowerShell 7, from the project folder, run `pwsh runtime/Get-Python.ps1`. See [`../runtime/README.md`](../runtime/README.md). If it is missing, the portal says so and does not start.
+
 - **Windows:** double-click `start-portal.cmd`. For a desktop shortcut, right-click it and choose **Send to > Desktop**.
-- **Command line:** `python server.py` (`python3` on a Mac).
+- **Command line:** `python server.py` (`python3` on a Mac). Started with any other Python, it starts again on the project's own. For a quick try without it, add `--any-python`.
 
 Click **Quit** on the page to stop it. Starting it twice only opens the page again.
 
@@ -83,7 +85,7 @@ The first version is a proof of concept for one person's PC, with templates stor
 | `dialogs.py` | Opens the file and folder windows |
 | `run-converter.ps1` | Runs the converter and returns its result to the server |
 | `templates/` | The templates shown on the page. These are samples. |
-| `tests/` | Run with `python -m unittest discover tests` |
+| `tests/` | Run with the project's Python: `../runtime/python/python.exe -m unittest discover tests` on Windows, `../runtime/python/bin/python3 …` on a Mac |
 | [`ui/`](ui/README.md) | The page, and how to connect it to the server |
 | [`md-portal-roadmap.md`](md-portal-roadmap.md) | Ideas for later |
 | [`CLAUDE.md`](CLAUDE.md) | Requirements and decisions, for Claude Code |

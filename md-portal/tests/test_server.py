@@ -212,5 +212,31 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(self.send('/api/remember')[0], 404)
 
 
+class PythonChoiceTest(unittest.TestCase):
+    """The portal runs on the project's own Python, and says so when it is missing."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.project = Path(temporary.name) / 'runtime' / 'python' / 'python3'
+        self.other = Path(temporary.name) / 'other' / 'python3'
+
+    def test_missing_project_python_stops(self):
+        self.assertEqual(portal_server.python_to_use(self.other, self.project), 'missing')
+
+    def test_other_python_starts_again_on_the_project_python(self):
+        self.project.parent.mkdir(parents=True)
+        self.project.touch()
+        self.assertEqual(portal_server.python_to_use(self.other, self.project), 'restart')
+
+    def test_project_python_carries_on(self):
+        self.project.parent.mkdir(parents=True)
+        self.project.touch()
+        self.assertEqual(portal_server.python_to_use(self.project, self.project), 'ok')
+
+    def test_project_python_path_is_beside_the_portal(self):
+        portal_server.PROJECT_PYTHON.relative_to(HERE.parent / 'runtime' / 'python')
+
+
 if __name__ == '__main__':
     unittest.main()

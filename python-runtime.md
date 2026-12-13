@@ -2,7 +2,7 @@
 
 md-portal, md-word's diagram linter and the future md-powerpoint should all run on one known Python, the one they were tested with, instead of whichever Python a PC happens to have first on its path.
 
-**Built:** the pin file, the fetch script, and `runtime/README.md`, which is the page engineers follow. **Not built yet:** the tools using this Python. Today md-portal still runs on whatever Python the PC has. Switch each tool over only when the user asks.
+**Built:** the pin file, the fetch script, and `runtime/README.md`, which is the page engineers follow. **Switched over:** md-portal, on 2026-12-13. **Not yet:** md-word's diagram linter, which waits for Mermaid diagrams, and md-powerpoint. Switch each tool over only when the user asks.
 
 ## Getting it
 
@@ -49,7 +49,7 @@ It prints the path of the Python executable, `runtime\python\python.exe` on Wind
 
 - Each tool looks for the project's Python first, at the path the fetch script uses. If it is missing, the tool stops with a message to run the fetch script. It never falls back to another Python without saying so.
 - The archive includes Python's licence and the licences of what it bundles, such as OpenSSL. Keep them with the unpacked folder.
-- md-portal today runs on whatever Python 3.9 or later the PC has. Switching it to this Python is part of building this.
+- md-portal: `server.py` starts itself again on this Python when started with another, and stops with the fetch command when it is missing. `start-portal.cmd` runs this Python directly. `--any-python` skips the check, and says so. Both builds include `tkinter`, which the file windows need: Tk 9.0 on the Mac, Tk 8.6 on Windows.
 - To move to a newer Python:
   1. Check that the version is on the approved list at work.
   2. Read each platform's file name, size and SHA-256 from Astral's release.

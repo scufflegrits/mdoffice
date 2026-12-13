@@ -57,12 +57,12 @@ The page, the server and the sample templates are built and work on a Mac with t
 
 **Not done or not tested:**
 
-- **Windows.** Nothing has been run there. Check `start-portal.cmd`, the tkinter file windows, **Open in Word**, **Open folder**, **Open in VS Code** and a Word file that is already open.
+- **Windows.** Only tried on a Windows 11 lab VM: `start-portal.cmd` without the project's Python showed the setup message, and the server started, answered and quit on the project's Python, whose `tkinter` loads. Still check `start-portal.cmd`, the tkinter file windows, **Open in Word**, **Open folder**, **Open in VS Code** and a Word file that is already open.
 - **Page numbers.** `updatePages` in `server.py` always shows the manual steps. Connect it when the converter can finish an existing Word file.
 - **Full check.** The portal uses the converter's `-Check` parameter if it has one, and expects JSON: `{"problems": [{"file": "...", "line": 1, "message": "..."}]}`. The converter in this repository has it. If the development copy does not, the portal does a trial conversion in a temporary folder, which finds only the first problem.
 - **Real templates.** The covers and templates here are samples. Keep real ones outside the repository and point `config.json` at them.
 
-**To connect the development converter:** set its path in `config.json`, then run `python -m unittest discover tests`. The tests use the converter in `../md-word/`, so expect to update them as it changes.
+**To connect the development converter:** set its path in `config.json`, then run `python -m unittest discover tests` on the project's Python. The tests use the converter in `../md-word/`, so expect to update them as it changes.
 
 **Do not remove `server_bind` from `server.py`.** Python's web server otherwise looks up the computer's network name, which is slow and made macOS ask for permission to search the local network.
 
@@ -70,7 +70,7 @@ The page, the server and the sample templates are built and work on a Mac with t
 
 **Decided**
 
-- A Python web server runs on the engineer's PC. Python is already installed and approved there.
+- A Python web server runs on the engineer's PC, on the project's own Python 3.12.16. See `../python-runtime.md`. `server.py` starts itself again on that Python when started with another, and stops with the setup command when it is missing. `start-portal.cmd` uses it directly. `--any-python` skips this, for a quick try.
 - It runs the PowerShell converter in the background and shows the outcome.
 - Files never leave the PC.
 - Templates are a local folder for now.
@@ -157,6 +157,6 @@ Keep three jobs in separate functions or files: choosing the input, running the 
 - Build the shortest path first: one template, one file, one Convert button. Then add saving choices and error display.
 - Test file names with spaces, a missing image, an output file that exists, and an output file open in Word.
 - Record what was tested, and how, in `../test-matrix.md`.
-- Every tool here is planned to run on one known Python, 3.12.16. See `../python-runtime.md`; build it only when the user asks. The portal will switch to it from whatever Python the PC has.
+- The portal runs on the project's own Python, 3.12.16. Run its tests on it too. See `../python-runtime.md`.
 - Use made-up content in tests and samples.
 - Keep progress notes in a separate file. New versions of this file come from the public repository, and local edits would conflict.

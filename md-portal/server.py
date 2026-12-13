@@ -3,7 +3,10 @@
 Runs only on this PC. It opens file windows, runs the md-word converter and
 reports what happened. It has no conversion rules of its own.
 
-Usage: python server.py [--no-browser] [--converter FILE] [--templates FOLDER] [--example FILE]
+Usage: python server.py [--no-browser] [--converter FILE] [--templates FOLDER] [--example FILE] [--any-python]
+
+It runs on the project's own Python, which ../runtime/Get-Python.ps1 puts in ../runtime/python/.
+Started with any other Python, it starts again on that one.
 """
 import argparse
 import base64
@@ -25,6 +28,10 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 HERE = Path(__file__).resolve().parent
+PROJECT_PYTHON = HERE.parent / 'runtime' / 'python' / ('python.exe' if os.name == 'nt' else 'bin/python3')
+MISSING_PYTHON = ("md-portal runs on the project's own Python, which is not set up on this PC yet.\n"
+                  'In PowerShell 7, from the project folder, run:  pwsh runtime/Get-Python.ps1\n'
+                  'Then start the portal again. See runtime/README.md.')
 PAGES = {'/': 'index.html', '/index.html': 'index.html', '/style.css': 'style.css',
          '/app.js': 'app.js', '/portal.js': 'portal.js'}
 TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -468,13 +475,32 @@ def already_running(file):
     return None
 
 
+def python_to_use(current, project):
+    """Says whether to carry on, start again on the project's Python, or stop because it is missing."""
+    if not project.is_file():
+        return 'missing'
+    return 'ok' if Path(current).resolve() == project.resolve() else 'restart'
+
+
 def main():
+    if '--any-python' in sys.argv[1:]:
+        say(f'Running on {sys.executable}, not the project\'s own Python, because of --any-python.')
+    else:
+        choice = python_to_use(sys.executable, PROJECT_PYTHON)
+        if choice == 'missing':
+            say(MISSING_PYTHON)
+            raise SystemExit(1)
+        if choice == 'restart':
+            say(f"Starting again on the project's own Python, {PROJECT_PYTHON}.")
+            raise SystemExit(subprocess.call([str(PROJECT_PYTHON), str(Path(__file__).resolve()), *sys.argv[1:]]))
+
     config = read_json(HERE / 'config.json')
     parser = argparse.ArgumentParser(description='Convert Markdown to Word from a web page on this PC.')
     parser.add_argument('--converter', default=config.get('converter', '../md-word/Convert-MarkdownToWord.ps1'))
     parser.add_argument('--templates', default=config.get('templates', 'templates'))
     parser.add_argument('--example', default=config.get('example', '../md-word/sample.md'))
     parser.add_argument('--no-browser', action='store_true', help='print the address instead of opening it')
+    parser.add_argument('--any-python', action='store_true', help="run on this Python, not the project's own")
     options = parser.parse_args()
 
     running = settings_folder() / 'running.json'

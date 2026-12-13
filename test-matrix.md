@@ -100,4 +100,4 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | Feature | Automated | Pages (Mac) | Word | Windows | Notes |
 | --- | --- | --- | --- | --- | --- |
 | `runtime/Get-Python.ps1` fetches, checks and unpacks Python 3.12.16 | Cannot | Pass (Mac) |  | Pass (lab VM) | From Astral's release only, or a file given with `-Archive`; a wrong SHA-256 or another platform's file is refused. About 2 seconds on the Mac and 6 on the VM. At work, Astral's file downloaded in a browser; the script is not run on a work PC yet. |
-| Tools run on the project Python | Not built | Not built |  |  | md-portal still uses the PC's Python. The mermaid-guides linter ran on it on the Mac. |
+| md-portal runs on the project Python | Cannot | Pass (Mac) |  | Pass (lab VM) | Its 23 tests pass on it. Started with another Python it starts again on this one; missing, it stops with the fetch command, from `server.py` and `start-portal.cmd`. On the VM the server started, answered and quit, and `tkinter` loads; the file windows were not opened. |
