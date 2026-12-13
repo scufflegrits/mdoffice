@@ -574,63 +574,155 @@ A version number means PowerShell can start Word. It does not prove that updatin
 
 ### 13. Mermaid diagrams
 
-**Planned. Build only when the user asks.** Engineers write diagrams as Mermaid blocks in the Markdown. The converter draws each one as a picture and puts it in the Word file as a numbered figure. Ideas come from the user's `mermaid-guides` repository (`scufflegrits/mermaid-guides` on GitHub), which has a diagram standard, templates, a linter and render tools.
+**Planned. Build only when the user asks.** Engineers write diagrams as Mermaid blocks in the Markdown. The converter draws each one as a picture and puts it in the Word file as a numbered figure. Ideas come from the user's `mermaid-guides` repository (`scufflegrits/mermaid-guides` on GitHub), which has a diagram standard, templates, a linter and render tools. The plan below was reviewed on 2026-12-13 by four separate reviews. Two of them drew Mermaid 12.3.0 diagrams in headless Brave, a Chromium browser like Edge, driven over the DevTools connection: one from plain PowerShell 7, one from a short Python script.
+
+**Built now: Mermaid blocks stop the conversion.** Until diagrams are drawn, a fenced block whose info string starts with `mermaid`, in any case, is reported at its opening line. The message tells the engineer to draw the diagram with the mermaid-guides tools and add it as a PNG picture. Its `Figure:` caption, and `[@name]` references to that caption, are not reported again. A Mermaid block shown as an example inside a longer fence, and an indented one, stay code. See `tests/Mermaid.Tests.ps1` and the last case in `format-tests/should-stop.md`. Check whether the development copy does this; if not, copy it first, on its own.
 
 **Decided**
 
 - **Nothing new to install.** Do not assume Node or npm can be installed on every PC that needs this. Use only what is already there: PowerShell 7 and Microsoft Edge, which comes with Windows 11. So do not use `mmdc`, the Mermaid command-line tool. It needs Node and Puppeteer, and Puppeteer downloads its own browser.
-- **Mermaid comes with this project.** Copy `mermaid.min.js` from mermaid-guides into md-word, with its MIT licence and a note of its version. Use the version mermaid-guides pins, 12.3.0 when this was written. That is GitHub's version, so the drawing matches what engineers see on GitHub. It comes from `node_modules/mermaid-12.3.0/dist/` after `npm ci` in mermaid-guides. That needs Node on the machine doing the copying, not on engineers' PCs. It was not copied when this plan was written, because the mermaid-guides clone on the planning Mac had not run `npm ci`.
-- **Diagrams follow the mermaid-guides standard.** That means its templates, a light palette, and each diagram's settings in its own front matter. Its linter, `tools/lint_mermaid.py`, may run as part of the check. It needs only Python's standard library, which md-portal already requires.
+- **A hidden Edge is fine, as long as it never touches the engineer's open Edge windows.** Edge runs with its own new profile folder, so it cannot hand the job to an open Edge or close one. The converter stops only the process it started, never Edge by name.
+- **Mermaid comes with this project.** Copy `mermaid.min.js` from mermaid-guides into `md-word/vendor/mermaid/`, with a note of its version and the licences below. Use the version mermaid-guides pins, 12.3.0 when this was written. That is GitHub's version, so the drawing matches GitHub. It comes from `node_modules/mermaid-12.3.0/dist/` after `npm ci` in mermaid-guides, which needs Node only on the machine doing the copying. It was not copied when this plan was written, because the mermaid-guides clone on the planning Mac had not run `npm ci`. GitHub may move to a newer Mermaid; recheck the version when updating.
+- **What is in the bundle**, checked on 2026-12-13 for Mermaid 12.3.0. The file is 5.5 MB. Mermaid is MIT. It includes ELK, the layout engine the standard requires for flowcharts, so no separate ELK file is needed. Its dependencies and their licences, from the npm registry:
+  - elkjs: EPL-2.0 or GPL-3.0-or-later
+  - DOMPurify: MPL-2.0 or Apache-2.0
+  - chevrotain: Apache-2.0
+  - d3: ISC. d3-sankey: BSD-3-Clause.
+  - MIT: cytoscape and its two layouts, dagre-d3-es, KaTeX, roughjs, marked, dayjs, khroma, stylis, @iconify/utils, @upsetjs/venn.js, @braintree/sanitize-url, es-toolkit, ts-dedent, @mermaid-js/parser, and langium and lodash-es through other packages
+
+  Only DOMPurify's notice survives in the minified file. So the copy needs a `THIRD-PARTY-NOTICES.txt` listing each package, its version and licence text. For ELK under EPL-2.0, the notice must also say where its source code can be found. Ask whoever approves software at work whether EPL-2.0 is acceptable before the file is used there.
+- **Diagrams follow the mermaid-guides standard.** That means its templates, its light palette, and each diagram's settings in its own front matter. Every sample diagram in this repository, in the README, `example/` and `format-tests/`, must pass its linter with no MUST findings. How the linter runs is not decided; see below.
 - **PNG first.** Put each diagram in Word as a PNG. Storing an SVG as well, with the PNG as a fallback for older readers, may come later.
+- **Diagrams live in the Markdown.** VS Code at work shows Mermaid blocks in the Markdown preview, but not separate `.mmd` files. So the converter reads only fenced blocks, not `.mmd` files.
 
-**Default**
+**Default: how it reads in Markdown**
 
-- **How it reads in Markdown.** A fenced block with the info string `mermaid`, followed by a `Figure:` caption line, exactly like a picture. The caption gives it a figure number, a place in the List of Figures, and a name for `[@name]`. Alt text comes from Mermaid's own `accDescr` line, otherwise from the caption.
+- A diagram is a fenced block, with ``` or ~~~ and any fence length, whose info string's first word is `mermaid`. A block indented four or more spaces, or inside a longer fence, is code.
+- A `Figure:` line directly under the closing fence is required, with no blank line between, as for pictures. Without it the conversion stops. Inside a step, the caption is indented like the fence. The caption gives the diagram a figure number, a place in the List of Figures, and a name for `[@name]`.
+- Alt text comes from Mermaid's own `accDescr` line or `accDescr { … }` block, then `accTitle`, then the caption.
+- This shows the shape only. A real diagram starts from the mermaid-guides template for its type, whose front matter is much longer:
 
   ````markdown
   ```mermaid
   ---
   config:
     theme: base
+    look: classic
+    layout: elk
+    themeVariables: …
   ---
-  flowchart LR
+  flowchart TB
     accDescr: The request moves from intake to review
-    A[Intake] --> B[Review]
+    …
   ```
   Figure: Request handoff
   ````
 
-- **How it draws.**
-  1. The converter collects every Mermaid block, with its file and line, across all parts of a split document.
-  2. It writes one temporary HTML page holding all of them and the local `mermaid.min.js`. The page loads it as a plain script, not a module, because Edge blocks modules loaded from local files.
-  3. It opens that page once in Edge with no window, using `--headless`.
-  4. On the page, Mermaid checks each block. It draws each one as SVG with plain SVG text labels (`htmlLabels: false`), because HTML labels come out blank once the SVG is turned into a picture.
-  5. The page turns each SVG into a PNG on a white background, at twice the size for sharp printing.
-  6. PowerShell reads the PNGs and any errors back. The safer way is Edge's DevTools connection, which PowerShell 7 can open with `System.Net.WebSockets.ClientWebSocket` and nothing else installed. The simpler way is `--dump-dom`, which may report the page before Mermaid finishes. Try both, and keep the one that is reliable.
-  7. From then on, each PNG follows the same path as a picture from a file: the same size limits, the landscape width inside a landscape part, and each identical picture stored once.
-- **Errors.** Each one gives the Markdown file and line:
-  - Mermaid cannot read the diagram. Show Mermaid's message and the line inside the block, counted as a Markdown line.
-  - A diagram has no `Figure:` caption, if captions are required for pictures.
-  - The linter finds a MUST rule broken.
-  - Edge cannot be found or will not start. Say where it was looked for. This is a setup problem, so the check stops at once.
-  - `-Check` draws the diagrams too, because only drawing proves they work. A document with no Mermaid blocks never starts Edge.
-- **Speed.** All the diagrams in a document are drawn in one Edge launch, expected to take 1 to 3 seconds. Saving each PNG under a hash of its source, so unchanged diagrams are not drawn again, is optional.
-- **Fonts.** Mermaid's default font will not match the template. A font name can be passed to Mermaid from the template's JSON. Decide this once a diagram has been compared with the template in Word.
-- **Fallback.** An engineer can still draw a diagram with the mermaid-guides tools and add it as an ordinary PNG picture. That works today.
+**Default: how it draws**
 
-**Until it is built:** a Mermaid block becomes an ordinary code block that shows the diagram's source, with no error. Consider making the converter stop on it instead, so nobody misses a diagram that was never drawn.
+1. **Where.** Mermaid blocks are recognised only in the main parse loop, in the same branch as fenced code, which is where the stop is today. That loop runs after excluded text is removed, links are defined and lists are read. So excluded diagrams are never drawn, and diagrams inside steps work. The loop adds a `figure` block with the source, its line and no picture yet.
+2. **When.** After the loop, and before references are checked and before `-Check` returns, all diagrams still to draw are drawn in one batch. Each block's picture and size are filled in. A document with no Mermaid blocks never starts Edge, so it still checks and converts on a PC without Edge.
+3. **Finding Edge.** In this order: a `-BrowserPath` parameter, an `MDWORD_BROWSER` environment variable, the `App Paths\msedge.exe` registry key (HKCU, then HKLM), `${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe`, then the same under `$env:ProgramFiles`. The error lists every place tried. The parameter and variable also let Brave or Chrome stand in on a Mac.
+4. **Starting Edge.** Use a new, unique profile folder under the temp folder for each run, so two portal jobs cannot collide. Arguments: `--user-data-dir=<that folder> --headless=new --remote-debugging-port=0 --no-first-run --no-default-browser-check --disable-extensions --disable-sync --disable-background-networking --disable-component-update about:blank`. Read the port from line 1 of `DevToolsActivePort` in the profile folder, waiting until the file has two lines, for at most 20 seconds.
+5. **PowerShell traps the prototype hit.**
+   - Start the process with `ProcessStartInfo.ArgumentList`.
+   - Redirect both output streams and drain them with `ReadToEndAsync()`. A scriptblock event handler crashed PowerShell, and an output stream left unredirected kept the caller hanging.
+   - Put `$null =` before every awaited task, or task results leak into the output.
+   - Build the DevTools URL from the port; do not cast a path to `[Uri]`.
+6. **The DevTools connection.** Connect with `System.Net.WebSockets.ClientWebSocket`, which is built into PowerShell 7. Do not write an HTML file: policies often block `file://` pages. Instead:
+   1. Send the whole of `mermaid.min.js` to the blank page with `Runtime.evaluate`. It took about 0.1 seconds.
+   2. Call `mermaid.initialize` with only `startOnLoad: false`, `securityLevel: 'strict'` and `handDrawnSeed: 1`. Everything else comes from each diagram's own front matter, which overrides `initialize` anyway. `securityLevel` is one of the few settings a diagram cannot override, and `strict` removes click actions and HTML in labels. Do not force `htmlLabels: false`: Mermaid's default HTML labels turn into a PNG correctly in a browser. Forcing SVG text labels ran edge lines through their labels, switched off the templates' label styles, and changed the layout from GitHub's.
+   3. Draw one diagram per call, with `awaitPromise` and `returnByValue`. Pass the source as data, through `Runtime.callFunctionOn` arguments or a JSON string with `<` escaped. Never paste it into script text. Give each render its own id, such as `mmd-1`.
+   4. Wait for the reply whose `id` matches, skipping other messages. The `timeout` of `Runtime.evaluate` does not cover the wait, so use a `CancellationTokenSource` on `ReceiveAsync`: 30 seconds a diagram.
+7. **In the page, for each diagram.**
+   1. Run `mermaid.parse`, then `mermaid.render`, catching each separately. Record console errors during the render too, and treat any of them as a failure. Rendering can fail after parsing succeeds, for example in ELK.
+   2. Read the alt text from the SVG's `<desc>`, then its `<title>`.
+   3. Mermaid writes `width="100%"`. Set the SVG's width and height from its `viewBox` and remove `max-width`, or the picture comes out about 300 by 150 pixels.
+   4. Draw it onto a canvas filled white, at twice the size. Mermaid leaves the background see-through. Return the PNG as base64, with the diagram's size in CSS pixels.
+   5. Check that the PNG is not empty. Past about 32,000 pixels a side, Chromium returns an empty picture with no error. Over about 16,000 pixels a side, try 1.5 times, then 1 times. If it is still too big, report that it is too large to print legibly.
+   6. If canvas fails, a DevTools element screenshot (`Page.captureScreenshot` with a `clip` and `scale: 2`) is the fallback. It is what mermaid-guides' `render_check.py` does.
+8. **Stopping.** In `finally`, send `Browser.close`, wait up to 5 seconds, then `Kill($true)`, which stops that process and its helper processes only. Then delete the profile folder, retrying for about 3 seconds while files are still locked.
+9. **Size in Word.** `Add-Image` sizes pictures at 96 pixels an inch. A diagram drawn at twice the size would come out twice as large. So size it from its CSS pixels, by passing the scale with the picture, for example 192 pixels an inch. It then follows the same rules as a picture from a file: the same size limits, the landscape width inside a landscape part, and each identical picture stored once.
+10. **Cache.** The portal checks, then converts, and conversion checks again. So without a cache Edge would start twice. Keep each PNG in a per-user temp folder, named by a SHA-256 of:
+    - the diagram's source
+    - the Mermaid version
+    - the drawing scale
+    - the converter's Mermaid settings
+    - the browser version
 
-**Try first, before building the rest.** These could rule out the approach:
+    Never store a failure. Do not use a hash of the SVG: element ids depend on drawing order.
 
-- Company policy may block Edge running with no window. Test it on a work PC.
-- Edge must not report the page before Mermaid has finished drawing.
-- With plain SVG text labels, long labels wrap differently. Draw the mermaid-guides templates this way and look at them.
-- On the planning Mac, Brave or Chrome can stand in for Edge, because all three are Chromium. Then try it in Edge on Windows.
+**Default: errors**, each with the Markdown file and line:
+
+- **Mermaid cannot read the diagram.** The Markdown line is the fence's line, plus the lines of the diagram's front matter from `---` to `---`, plus `hash.loc.first_line` from the error. That number starts at 1 and counts from after the front matter. Remove Mermaid's own "on line N" from the message, because it misleads. An error with no `hash`, such as an unknown diagram type or bad YAML, is reported at the fence's line.
+- **The diagram has no `Figure:` caption,** or a MUST rule of the standard is broken, if the linter runs.
+- **The diagram is too large to print legibly.**
+- **Edge cannot be found, will not start, or times out.** This is a setup problem: the check stops with exit code 1 and lists where it looked. In the portal, that hides the document's other problems until it is fixed. Mermaid syntax errors and linter findings are document problems, exit code 2.
+
+**Tests**
+
+- All drawing goes through one function, such as `Invoke-MermaidRender`, which takes `{Source, Line}` items and returns `{Png, CssWidth, CssHeight, AltText, Error, ErrorLine}`. Tests replace it with a fake that returns a fixed PNG or a set error.
+- `tests/Mermaid.Tests.ps1`, with the fake, covers:
+  - an excluded diagram that is not drawn
+  - a diagram inside a step, with the numbering kept
+  - one inside a landscape part, at the landscape width
+  - a page break before one
+  - `[@name]` and its List of Figures entry
+  - two identical diagrams stored once
+  - file and line numbers in a split document
+  - an error line inside a block with front matter
+  - a missing caption
+  - an unclosed fence
+  - a 2x PNG getting the same size in Word as a 1x picture
+  - no browser started for a document with no diagrams
+- Tests with a real browser carry `-Tag Browser` and are skipped when no browser is found.
+- `format-tests/all-formatting.md` gains:
+  - a captioned diagram
+  - one inside a step
+  - one inside landscape markers
+  - a `~~~mermaid` block
+  - a Mermaid block shown as code inside a longer fence
+
+  `should-stop.md` gains a syntax error and a missing caption, in place of today's not-drawn-yet case.
+- `../test-matrix.md` gains rows for:
+  - drawing in Edge on Windows, and in Brave or Chrome on the Mac
+  - headless Edge on a work PC, with policies and security software
+  - open Edge windows left alone
+  - labels compared with GitHub
+  - size in Word
+  - check-then-convert time, with and without the cache
+
+**Try first, at work, before building the rest.** These could rule out the approach or need IT's help:
+
+- **Security software.** A script that starts a browser with `--remote-debugging-port` and its own profile looks like cookie-stealing malware, and at least one security product ships a rule for exactly that. Run the prototype with IT security aware. Ask for an allow rule for the script, or expect an alert.
+- **Edge policies.** Record `edge://policy` on a work PC. These can block the approach:
+  - `DeveloperToolsAvailability` set to 2, which also blocks remote debugging
+  - `RemoteDebuggingAllowed`
+  - `HeadlessModeEnabled`
+
+  A forced extension slows start-up but does no harm. On failure, the converter should say which policy is set.
+- **The engineer's own Edge.** Run it with Edge open on several tabs. Check that nothing in it closes, reloads or opens.
+- **The picture.** Compare a template diagram's PNG with GitHub's drawing of it, and time a document with several diagrams.
+
+**Fallbacks.** If Edge cannot be used, the portal page, which already runs in Edge, could draw diagrams with the same `mermaid.min.js` and fill the same cache. The converter would then stop on any diagram with no cached picture. The last resort is today's: the engineer draws the diagram with the mermaid-guides tools and adds a PNG picture.
+
+**Smaller points**
+
+- Mermaid's font inside a picture is part of the drawing, not template formatting, so it does not break "never invent formatting". Templates with `theme: base` use Trebuchet MS, which Windows has. Emoji use Segoe UI Emoji and may look different from GitHub's.
+- A diagram inside a step is not indented under it, as for pictures today.
 
 **Not decided**
 
+- **How the linter runs.** `lint_mermaid.py` needs Python 3.12 or later, because of one f-string; md-portal says 3.9 is enough. PCs at work have 3.12 and older versions, so which `python` comes first is not certain. Options:
+  - make the linter work on older Python in mermaid-guides
+  - find 3.12 or later with the `py` launcher
+  - use `uv`
+
+  Also: does it run in the converter or only in the portal, and is a missing Python a warning ("diagrams not linted") or a stop? Never skip linting silently.
+- **Copying the linter.** Whether `lint_mermaid.py` and the standard are copied in together, from one mermaid-guides commit, recorded with the Mermaid version that commit was tested with. mermaid-guides has no licence file yet. Settle its licence with the user before copying its code into this public repository.
 - Whether the linter's SHOULD findings appear as warnings or not at all.
-- Whether to keep the PNGs in a folder beside the Word file, so they can be reviewed.
+- Whether to keep the PNGs in a folder beside the Word file, for review.
+- Whether a template's own font is passed to Mermaid. Decide once a diagram has been compared with the template in Word.
 
 ## Errors
 
@@ -663,7 +755,7 @@ install-server.md, line 42: No table, figure or heading is named 'required-port'
 | `~~~` fences, double backticks and code indented by four spaces | Convert |
 | Symbols written as `&copy;` or `\*` | Show the symbol |
 | Headings 4 to 6 | Convert as far as the template goes, then stop |
-| ```` ```mermaid ```` blocks | Planned: draw as a numbered figure. See "Mermaid diagrams". |
+| ```` ```mermaid ```` blocks | Stop for now. Planned: draw as a numbered figure. See "Mermaid diagrams". |
 | Horizontal lines, such as `---` | Stop for now. See "Ask the user". |
 | Footnotes, such as `[^1]` | Stop for now. See "Ask the user". |
 | Underlined headings, images inside a sentence, HTML tags | Stop |
@@ -696,7 +788,7 @@ install-server.md, line 42: No table, figure or heading is named 'required-port'
 - Offer a machine-readable result for the portal, such as JSON with `file`, `line` and `message` for each problem. Use a different exit code for "problems found" than for "the check itself failed".
 - The finishing step should also be able to run by itself on an existing Word file, because the portal runs it as a separate step.
 
-**Built in this repository, for comparison.** The converter here has `-Check`. It prints `{"problems": [{"file", "line", "message"}]}` and exits with 0, 2 for problems, or 1 when the check could not run. Document problems are collected with `Add-Problem` instead of thrown; setup problems, such as a broken template, still stop at once. A table whose header is wrong is reported once, not once per row. A conversion with problems lists them all and creates nothing. It checked 80,000 words in 0.3 seconds, against 2 seconds for a full conversion. See `tests/Check.Tests.ps1`. It also stops on underlined headings, horizontal lines, footnotes, HTML tags and unknown comments, in text, headings and table cells, instead of passing them through as text. Web and email addresses in angle brackets, and anything inside backticks, are not mistaken for HTML. On `format-tests/should-stop.md` it finds all 18 listed problems.
+**Built in this repository, for comparison.** The converter here has `-Check`. It prints `{"problems": [{"file", "line", "message"}]}` and exits with 0, 2 for problems, or 1 when the check could not run. Document problems are collected with `Add-Problem` instead of thrown; setup problems, such as a broken template, still stop at once. A table whose header is wrong is reported once, not once per row. A conversion with problems lists them all and creates nothing. It checked 80,000 words in 0.3 seconds, against 2 seconds for a full conversion. See `tests/Check.Tests.ps1`. It also stops on underlined headings, horizontal lines, footnotes, HTML tags and unknown comments, in text, headings and table cells, instead of passing them through as text. Web and email addresses in angle brackets, and anything inside backticks, are not mistaken for HTML. On `format-tests/should-stop.md` it finds all 19 listed problems.
 
 ### Gaps seen in the older snapshot
 
@@ -750,7 +842,7 @@ Start by comparing the development copy with this file. Show the user a short li
 8. Draft watermark
 9. `-Finish`
 10. Templates as posted. **Not ready to build:** it needs more planning conversations first. It comes after items 1 to 4, because it has to find everything they fill in. Until it is built, test with hand-prepared templates.
-11. Mermaid diagrams. **Planned:** build only when the user asks. Start with the "Try first" list in "Mermaid diagrams", because it can rule the approach out.
+11. Mermaid diagrams. **Planned:** build only when the user asks. The stop on Mermaid blocks is built; copy it first if the development copy lacks it. Then start with the "Try first" list in "Mermaid diagrams", because it can rule the approach out.
 
 Build the check mode early, after item 1, and add each new feature's checks to it.
 
