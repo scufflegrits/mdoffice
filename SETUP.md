@@ -37,20 +37,24 @@ Many PCs already have it. Check first:
 
 VS Code is where you write Markdown and see its preview. The portal's **Open in VS Code** button needs it.
 
+Many PCs already have it. Check first:
+
 - [ ] Run:
+
+  ~~~powershell
+  code --version
+  ~~~
+
+  If it prints a version number on its first line, VS Code is ready: go on to step 3. If it says `code` is not recognised, install it.
+- [ ] Install it for your account only:
 
   ~~~powershell
   winget install --id Microsoft.VisualStudioCode --source winget --scope user --accept-package-agreements --accept-source-agreements
   ~~~
 
-  If VS Code is already installed, this updates it, or says "No available upgrade found". Either is fine.
-
+  Do not run this if VS Code is already installed: a copy installed for everyone on the PC may not be recognised, and you would end up with two.
 - [ ] Close PowerShell 7 and open it again, so it finds the `code` command.
-- [ ] **Check:** this prints a version number on its first line.
-
-  ~~~powershell
-  code --version
-  ~~~
+- [ ] **Check:** `code --version` now prints a version number on its first line.
 
 ## 3. Unpack the project
 
