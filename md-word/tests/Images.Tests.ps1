@@ -44,3 +44,44 @@ Describe 'Images' {
         @($ids | Select-Object -Unique).Count | Should -Be 4
     }
 }
+
+Describe 'Page-aware figure limits' {
+    It 'fits wide pictures to each orientation and respects <Mode> limits' -ForEach @(
+        @{ Mode = 'automatic'; Limit = $null; Portrait = 6.7; Landscape = 9.2 }
+        @{ Mode = 'explicit'; Limit = 4.0; Portrait = 4.0; Landscape = 4.0 }
+    ) {
+        $folder = New-Item -ItemType Directory (Join-Path $TestDrive $Mode)
+        $data = Get-Content $Config -Raw | ConvertFrom-Json
+        $data.template = Join-Path (Split-Path $Config) $data.template
+        $data.maxImageWidthInches = $Limit
+        $data | ConvertTo-Json -Depth 8 | Set-Content "$folder/test.json"
+        Copy-Item "$PSScriptRoot/../assets/request-handoff.png" "$folder/wide.png"
+        @'
+---
+title: Sizing
+release: 1
+marking: Test
+---
+# Figures
+
+![Portrait](wide.png)
+
+<!-- landscape-begin -->
+
+![Landscape](wide.png)
+
+<!-- landscape-end -->
+
+![Back](wide.png)
+'@ | Set-Content "$folder/test.md"
+        & $Converter -TemplateConfig "$folder/test.json" -Markdown "$folder/test.md" -Output "$folder/test.docx"
+        $zip = [IO.Compression.ZipFile]::OpenRead("$folder/test.docx")
+        try {
+            $reader = [IO.StreamReader]::new($zip.GetEntry('word/document.xml').Open())
+            try { $document = [xml] $reader.ReadToEnd() } finally { $reader.Dispose() }
+            $sizes = $document.SelectNodes('//*[local-name()="inline"]/*[local-name()="extent"]')
+            @($sizes | ForEach-Object { [Math]::Round([double] $_.cx / 914400, 3) }) | Should -Be @($Portrait,$Landscape,$Portrait)
+            $document.SelectNodes('//*[local-name()="p"][.//*[local-name()="inline"]]/*[local-name()="pPr"]/*[local-name()="keepNext"]').Count | Should -Be 3
+        } finally { $zip.Dispose() }
+    }
+}

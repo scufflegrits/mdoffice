@@ -2,7 +2,7 @@
 
 md-portal, md-word's diagram linter and the future md-powerpoint should all run on one known Python, the one they were tested with, instead of whichever Python a PC happens to have first on its path.
 
-**Built:** the pin file, the fetch script, and `runtime/README.md`, which is the page engineers follow. **Switched over:** md-portal, on 2026-12-13. **Not yet:** md-word's diagram linter, which waits for Mermaid diagrams, and md-powerpoint. Switch each tool over only when the user asks.
+**Built:** the pin file, the fetch script, and `runtime/README.md`, which is the page engineers follow. **Switched over:** md-portal and md-word's diagram linter on 2026-12-13. **Not yet:** md-powerpoint. Switch each tool over only when the user asks.
 
 ## Getting it
 

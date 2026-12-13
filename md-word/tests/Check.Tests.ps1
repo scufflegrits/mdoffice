@@ -110,7 +110,9 @@ Describe 'Converting a document with problems' {
         $run = Invoke-Converter $Messy @()
         $run.Code | Should -Not -Be 0
         $run.Output | Should -Match 'No Word file was created\. Fix these 9 problems'
-        foreach ($line in $MessyLines) { $run.Output | Should -Match "doc\.md, line $line\b" }
+        # PowerShell may wrap the formatted error between 'line' and its number.
+        $message = $run.Output -replace '\r?\n\s*\|\s*', ' '
+        foreach ($line in $MessyLines) { $message | Should -Match "doc\.md, line $line\b" }
         @(Get-ChildItem $run.Folder -Filter '*.docx').Count | Should -Be 0
     }
 }

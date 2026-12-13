@@ -6,6 +6,8 @@ Setting up a work PC for the first time? Record each result in [`work-pc-checks.
 
 You need about 15 minutes and an internet connection. No administrator rights are needed, except possibly for PowerShell 7 in step 1.
 
+For an IT review before installation, see [How conversion works on Windows](#how-conversion-works-on-windows).
+
 ## 1. Install PowerShell 7
 
 PowerShell 7 runs the converter and the setup scripts. It is not the "Windows PowerShell" that comes with Windows. Both are on the approved software list, along with VS Code.
@@ -160,6 +162,45 @@ md-portal runs on its own copy of Python, 3.12.16, which this script downloads i
 - [ ] Click **Quit** on the page when you are done. Closing the browser does not stop the portal: double-clicking the shortcut again brings the page back, and **Quit** there stops it.
 
 If the portal will not start from the shortcut, double-click `md-portal\start-portal.cmd` instead. It shows the portal's messages in a window, which helps when something goes wrong.
+
+## How conversion works on Windows
+
+**PowerShell creates the DOCX locally.** You can start the same converter from the portal or the command line. Microsoft Word is optional for conversion. Use it afterward to update fields and check pagination. Setup downloads dependencies, but conversion uses local files and sends no document or diagram content to an external rendering service.
+
+| Component | Responsibility |
+| --- | --- |
+| Project Python | Runs the optional portal and checks diagram source against the Mermaid standard when the converter calls the linter. |
+| PowerShell 7 | Reads Markdown, resolves references and coordinates diagram rendering. |
+| Microsoft Edge | Runs the diagram code headlessly in a separate temporary profile. |
+| Mermaid 12.3.0, bundled with md-word | Lays out each diagram and produces an SVG drawing. |
+| HTML Canvas in Edge | Renders the SVG as a high-resolution PNG on a white background. |
+| PowerShell and .NET | Copy the Word template, embed the PNGs and write captions, references and lists directly into the DOCX using Office Open XML. |
+
+### Workflow for a document with diagrams
+
+```text
+Markdown
+    ↓
+PowerShell converter
+    ↓
+Python linter
+    ↓
+Headless Microsoft Edge
+    ├── Mermaid → SVG
+    └── Canvas → PNG
+    ↓
+PowerShell and .NET → Word template
+    ↓
+Finished DOCX
+```
+
+Documents without included Mermaid blocks skip diagram linting and rendering. If the project Python is missing, the command-line converter warns and skips linting. The portal itself needs Python. The rendering step uses the installed Edge browser and the bundled JavaScript. It requires no Node.js, npm, Puppeteer, Mermaid CLI or separate browser installation.
+
+### What IT should check
+
+PowerShell connects to the temporary Edge process through the DevTools protocol on the local loopback address (`127.0.0.1`). The converter closes its browser and removes its temporary profile after drawing. The portal keeps rendered pictures for one conversion job, including any overwrite prompt, then removes them. Abandoned jobs expire after 15 minutes.
+
+On a managed PC, coordinate with IT security before the first diagram test. Edge policies or endpoint protection may restrict headless operation or remote debugging. The sample in step 6 tests the basic converter. Use the [working Mermaid example](md-word/README.md#how-mermaid-diagrams-become-word-figures) to test the browser path and record the result in [work-PC checks](work-pc-checks.md).
 
 ## If something goes wrong
 

@@ -116,6 +116,8 @@ templates/
 
 ### Running the converter
 
+**Built in this repository, for comparison.** When the converter advertises `DiagramFolder`, a conversion check can return an opaque `diagramId`. The server binds it to the document, template, output folder and supplement choice. Keep the ID through overwrite confirmation. Release it on completion or cancellation. Idle jobs expire after 15 minutes. Standalone checks keep no pictures. Show optional check warnings even when the document passes.
+
 - The PowerShell step checks that PowerShell 7 (`pwsh`), the `powershell-yaml` module, the converter script and the template can be found. If not, say what is missing.
 - Pass arguments as a list, never as one command string. File names contain spaces and symbols.
 - The Markdown step needs a check mode in the converter that lists every problem without creating a file. `../md-word/CLAUDE.md` describes it. Never write those checks in Python, or the two will disagree. Until it exists, show the first problem the converter reports.

@@ -7,6 +7,8 @@ param(
     [string] $Metadata,
     [string] $Output,
     [switch] $Force,
+    [string] $BrowserPath,
+    [string] $DiagramFolder,
     # Reports every problem as JSON and creates nothing. Exit code 0: no problems, 2: problems, 1: the check failed.
     [switch] $Check,
     # Adds a DRAFT watermark to every page. It can add the watermark, but never remove one that status: draft asks for.
@@ -302,9 +304,10 @@ function Format-WordTextRun([string] $Text, [string] $Properties = '') {
     '<w:r>{0}<w:t xml:space="preserve">{1}</w:t></w:r>' -f $Properties, (ConvertTo-XmlText $Text)
 }
 
-function Format-WordParagraph([string] $Style, [string] $Runs, [switch] $NewPage, [string] $Alignment, [string] $Numbering, [int] $Indent) {
+function Format-WordParagraph([string] $Style, [string] $Runs, [switch] $NewPage, [string] $Alignment, [string] $Numbering, [int] $Indent, [switch] $KeepNext) {
     $properties = ''
-    if ($NewPage) { $properties = '<w:pageBreakBefore/>' }
+    if ($KeepNext) { $properties += '<w:keepNext/>' }
+    if ($NewPage) { $properties += '<w:pageBreakBefore/>' }
     if ($Numbering) { $properties += $Numbering }
     if ($Indent -gt 0) { $properties += '<w:ind w:left="{0}"/>' -f $Indent }
     if ($Alignment) { $properties += '<w:jc w:val="{0}"/>' -f $Alignment }
@@ -428,7 +431,7 @@ function Format-WordIndex([string] $Instruction, [object[]] $Entries, [string] $
     }
 }
 
-function Format-WordCaption($Entry, [string] $Label, [int] $Number, [string] $Text, [string] $Style, [switch] $NewPage, $Reference) {
+function Format-WordCaption($Entry, [string] $Label, [int] $Number, [string] $Text, [string] $Style, [switch] $NewPage, $Reference, [switch] $KeepNext) {
     $runs = Format-BookmarkStart $Entry
     # A reference shows "Table 3", so its bookmark covers only the label and number, not the caption text.
     if ($Reference) { $runs += Format-BookmarkStart $Reference }
@@ -436,7 +439,7 @@ function Format-WordCaption($Entry, [string] $Label, [int] $Number, [string] $Te
     $runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
     if ($Reference) { $runs += Format-BookmarkEnd $Reference }
     $runs += (Format-WordTextRun ". $Text") + (Format-BookmarkEnd $Entry)
-    Format-WordParagraph $Style $runs -NewPage:$NewPage
+    Format-WordParagraph $Style $runs -NewPage:$NewPage -KeepNext:$KeepNext
 }
 
 function Split-TableRow([string] $Line) {
@@ -503,13 +506,43 @@ function Get-PngSize([byte[]] $Bytes) {
     throw 'The PNG is incomplete or has no image data.'
 }
 
+# Reserve 0.93 inches for caption lines and paragraph spacing. The same margins
+# apply when the paper rotates. Explicit template limits can reduce either bound.
+function Get-PageConfig($Config, $Section, $Ns, [switch] $Landscape) {
+    $page = $Config.PSObject.Copy()
+    $size = if ($Section) { $Section.SelectSingleNode('w:pgSz', $Ns) }
+    $margins = if ($Section) { $Section.SelectSingleNode('w:pgMar', $Ns) }
+    if (!$size -or !$margins) {
+        if (!$Landscape -and $Config.maxImageWidthInches -and $Config.maxImageHeightInches) { return $page }
+        throw 'Automatic figure sizing and landscape pages need a page size and margins in the body section.'
+    }
+    $width = [int] $size.GetAttribute('w', $script:wordNs)
+    $height = [int] $size.GetAttribute('h', $script:wordNs)
+    if ($Landscape -and $width -lt $height) { $width, $height = $height, $width }
+    foreach ($side in 'left','right','gutter') { $width -= [int] $margins.GetAttribute($side, $script:wordNs) }
+    foreach ($side in 'top','bottom') { $height -= [Math]::Abs([int] $margins.GetAttribute($side, $script:wordNs)) }
+    $availableWidth = $width / 1440.0
+    $availableHeight = $height / 1440.0 - 0.93
+    if ($availableWidth -le 0 -or $availableHeight -le 0) { throw 'The page margins leave no room for a figure and caption.' }
+    if ($Landscape) { $page.pageWidthInches = $availableWidth }
+    $page.maxImageWidthInches = $availableWidth
+    $page.maxImageHeightInches = $availableHeight
+    foreach ($key in 'maxImageWidthInches','maxImageHeightInches') {
+        if ($null -ne $Config.$key) {
+            if ([double] $Config.$key -le 0) { throw "$key must be positive or null." }
+            $page.$key = [Math]::Min([double] $Config.$key, [double] $page.$key)
+        }
+    }
+    return $page
+}
+
 # Stores each different picture once. $Stored maps a picture's SHA-256 hash to its relationship ID,
 # so every later use of the same picture points at the copy already in the file.
 function Add-Image($Image, $Relations, $Zip, $Config, [hashtable] $Stored) {
     $size = $Image.Size
     $widthLimit = [double] $Config.maxImageWidthInches * 914400
     $heightLimit = [double] $Config.maxImageHeightInches * 914400
-    $scale = [Math]::Min(9525, [Math]::Min($widthLimit / $size.Width, $heightLimit / $size.Height))
+    $scale = [Math]::Min(9525.0, [Math]::Min($widthLimit / $size.Width, $heightLimit / $size.Height))
     $width = [long] ($size.Width * $scale)
     $height = [long] ($size.Height * $scale)
     $hash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([byte[]] $Image.Bytes))
@@ -1356,8 +1389,8 @@ function Test-TemplateStyle([string] $Key, [string] $What, [int] $Line) {
 
 $blocks = [Collections.Generic.List[object]]::new()
 $references = [Collections.Generic.List[object]]::new()
-# Reference names of figures whose picture is a Mermaid diagram, which is not drawn yet. See "Mermaid diagrams" in CLAUDE.md.
-$undrawnFigures = [Collections.Generic.HashSet[string]]::new()
+$diagrams = [Collections.Generic.List[object]]::new()
+$diagramWarnings = @()
 # The line of an open <!-- landscape-begin -->, and how many blocks came before it.
 $landscapeBegin = -1
 $landscapeBlocks = 0
@@ -1423,16 +1456,27 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
             $i--
             continue
         }
-        # Mermaid diagrams are planned, not built. Until then a diagram must not appear as its source code.
         $info = $lines[$start].Trim().Substring($mark.Length).Trim()
         if (($info -split '\s+')[0] -eq 'mermaid') {
-            Add-Problem ($start + 1) ('Mermaid diagrams are not drawn yet. Draw this one with a Mermaid tool, such as the mermaid-guides ' +
-                'tools or the Mermaid Live Editor, save it as a PNG, and add it as a picture with its Figure: caption.')
-            # Its caption, and references to it, would only repeat the same problem.
-            if ($i + 1 -lt $lines.Length -and -not $fileStarts.Contains($i + 1) -and $lines[$i + 1] -match '^\s*Figure:\s*(?<caption>\S.*)$') {
-                [void] $undrawnFigures.Add((ConvertTo-ReferenceName $Matches['caption']))
+            $caption = ''
+            $indentation = $lines[$start].Length - $lines[$start].TrimStart().Length
+            if ($i + 1 -lt $lines.Length -and -not $fileStarts.Contains($i + 1) -and
+                $listDepth[$i + 1] -eq $listDepth[$start] -and
+                $lines[$i + 1] -match "^ {$indentation}Figure:\s*(\S.*)$") {
+                $caption = $Matches[1].Trim()
                 $i++
+                if (@(Find-Reference $caption).Count -gt 0) {
+                    Add-Problem ($i + 1) 'A caption cannot refer to anything. Move the reference into the text.'
+                }
+            } else {
+                Add-Problem ($start + 1) 'Add a Figure: caption directly below the closing Mermaid fence, at the same indentation.'
             }
+            $figure = @{
+                Kind = 'figure'; Text = (Get-InlinePlainText $caption); Name = ConvertTo-ReferenceName $caption
+                Source = $code -join "`n"; Index = $start; Line = $start + 1
+            }
+            $diagrams.Add($figure)
+            $blocks.Add($figure)
             continue
         }
         if (Test-TemplateStyle -Key 'code' -What 'code blocks' -Line ($start + 1)) {
@@ -1638,6 +1682,13 @@ if ($problems.Count -eq 0 -and -not ($blocks | Where-Object { $_.Kind -notin 'br
     Add-Problem $null 'The Markdown file has no document content.'
 }
 
+if ($diagrams.Count) {
+    . (Join-Path $PSScriptRoot MermaidFigures.ps1)
+    $diagramWarnings = @(Test-DiagramRules $diagrams)
+    if (!$Check) { foreach ($warning in $diagramWarnings) { Write-Warning $warning } }
+    Set-DiagramFigures $diagrams $DiagramFolder $BrowserPath $Check
+}
+
 # Every reference must name exactly one table, figure or heading. Two items may share a name if nothing refers to it.
 $targets = @{}
 foreach ($block in $blocks) {
@@ -1648,7 +1699,6 @@ foreach ($block in $blocks) {
 }
 foreach ($reference in $references) {
     $name = $reference.Name.ToLowerInvariant()
-    if ($undrawnFigures.Contains($name) -and -not $targets.ContainsKey($name)) { continue }
     if (-not $targets.ContainsKey($name)) {
         $message = "No table, figure or heading is named '$($reference.Name)'."
         $closest = $targets.Keys | Sort-Object { Get-EditDistance $name $_ }, { $_ } | Select-Object -First 1
@@ -1669,6 +1719,7 @@ for ($k = 0; $k -lt $sources.Count; $k++) { $fileOrder[$sources[$k].File] = $k }
 $problems = @($problems | Sort-Object -Stable -Property @{ Expression = { $fileOrder[$_.file] } }, @{ Expression = { if ($null -eq $_.line) { 0 } else { [int] $_.line } } })
 if ($Check) {
     $result = [ordered] @{ problems = @($problems) }
+    if ($diagramWarnings.Count) { $result.warnings = $diagramWarnings }
     if ($supplement) { $result.supplement = $supplement.Summary }
     [pscustomobject] $result | ConvertTo-Json -Depth 3 -Compress
     if ($problems.Count -gt 0) { exit 2 }
@@ -1823,17 +1874,14 @@ try {
         # its section settings, which are filled in once the body is in place, from the section the body sits in.
         $bodySection = $markers.body.SelectSingleNode('following-sibling::w:p/w:pPr/w:sectPr', $ns)
         if (-not $bodySection) { $bodySection = $doc.SelectSingleNode('/w:document/w:body/w:sectPr', $ns) }
-        $pageConfig = $config
-        $landscapeConfig = $config
-        if ($blocks | Where-Object { $_.Kind -eq 'landscape' } | Select-Object -First 1) {
-            $size = if ($bodySection) { $bodySection.SelectSingleNode('w:pgSz', $ns) }
-            $margins = if ($bodySection) { $bodySection.SelectSingleNode('w:pgMar', $ns) }
-            if (-not $size -or -not $margins) { throw 'The template has no page size for its body, so landscape pages cannot be made.' }
-            $long = [Math]::Max([int] $size.GetAttribute('w', $wordNs), [int] $size.GetAttribute('h', $wordNs))
-            $landscapeWidth = ($long - [int] $margins.GetAttribute('left', $wordNs) - [int] $margins.GetAttribute('right', $wordNs)) / 1440
-            $landscapeConfig = $config.PSObject.Copy()
-            $landscapeConfig.pageWidthInches = $landscapeWidth
-            $landscapeConfig.maxImageWidthInches = [Math]::Max([double] $config.maxImageWidthInches, $landscapeWidth)
+        $hasFigures = $blocks.Kind -contains 'figure'
+        $portraitConfig = $config
+        if ($hasFigures) {
+            $portraitConfig = Get-PageConfig $config $bodySection $ns
+        }
+        $pageConfig = $portraitConfig
+        if ($blocks.Kind -contains 'landscape') {
+            $landscapeConfig = Get-PageConfig $config $bodySection $ns -Landscape
         }
         $lastContent = -1
         for ($k = 0; $k -lt $blocks.Count; $k++) { if ($blocks[$k].Kind -notin 'break', 'landscape') { $lastContent = $k } }
@@ -1864,7 +1912,7 @@ try {
                         $sectionBreaks.Add($landscape)
                         $afterSectionBreak = $true
                     }
-                    $pageConfig = if ($block.Begin) { $landscapeConfig } else { $config }
+                    $pageConfig = if ($block.Begin) { $landscapeConfig } else { $portraitConfig }
                     $sectionContent = $false
                     $newPage = $false
                     continue
@@ -1904,6 +1952,7 @@ try {
                         Number = $number
                         Text = $block.Text
                         Style = $captionStyle
+                        KeepNext = $above -and $kind -eq 'figure'
                         NewPage = $above -and $newPage
                         Reference = if ($block.ContainsKey('Reference')) { $block.Reference } else { $null }
                     }
@@ -1915,7 +1964,7 @@ try {
                     } else {
                         $image = @{ Id = $nextId++; Bytes = $block.Bytes; Alt = $block.Alt; Size = $block.Size }
                         $drawing = Add-Image -Image $image -Relations $rels -Zip $zip -Config $pageConfig -Stored $storedImages
-                        [void] $body.Append((Format-WordParagraph $config.styles.image $drawing -NewPage:($newPage -and -not $above)))
+                        [void] $body.Append((Format-WordParagraph $config.styles.image $drawing -KeepNext:(!$above) -NewPage:($newPage -and -not $above)))
                     }
                     if (-not $above) { [void] $body.Append($captionXml) }
                 }

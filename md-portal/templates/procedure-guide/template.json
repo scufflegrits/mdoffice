@@ -65,6 +65,6 @@
     }
   },
   "pageWidthInches": 6.7,
-  "maxImageWidthInches": 6.35,
-  "maxImageHeightInches": 2.4
+  "maxImageWidthInches": null,
+  "maxImageHeightInches": null
 }

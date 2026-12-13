@@ -44,6 +44,7 @@ if (location.protocol === 'file:') {
     chooseFolder: () => call('chooseFolder'),
     checkSetup: () => step('checkSetup'),
     checkMarkdown: (job) => step('checkMarkdown', job),
+    releaseDiagrams: (diagramId) => step('releaseDiagrams', { diagramId }),
     createWord: (job) => step('createWord', job),
     updatePages: () => step('updatePages'),
     openInWord: () => call('openInWord'),

@@ -574,9 +574,13 @@ A version number means PowerShell can start Word. It does not prove that updatin
 
 ### 13. Mermaid diagrams
 
-**Planned. Build only when the user asks.** Engineers write diagrams as Mermaid blocks in the Markdown. The converter draws each one as a picture and puts it in the Word file as a numbered figure. Ideas come from the user's `mermaid-guides` repository (`scufflegrits/mermaid-guides` on GitHub), which has a diagram standard, templates, a linter and render tools. The plan below was reviewed on 2026-12-13 by four separate reviews. Two of them drew Mermaid 12.3.0 diagrams in headless Brave, a Chromium browser like Edge, driven over the DevTools connection: one from plain PowerShell 7, one from a short Python script.
+**Built in this repository, for comparison.** Engineers write diagrams as Mermaid blocks in the Markdown. The converter draws each one as a picture and puts it in the Word file as a numbered figure. Ideas come from the user's `mermaid-guides` repository (`scufflegrits/mermaid-guides` on GitHub), which has a diagram standard, templates, a linter and render tools. The plan below was reviewed on 2026-12-13 by four separate reviews. Two of them drew Mermaid 12.3.0 diagrams in headless Brave, a Chromium browser like Edge, driven over the DevTools connection: one from plain PowerShell 7, one from a short Python script.
 
-**Built now: Mermaid blocks stop the conversion.** Until diagrams are drawn, a fenced block whose info string starts with `mermaid`, in any case, is reported at its opening line. The message tells the engineer to draw the diagram with a Mermaid tool and add it as a PNG picture. Its `Figure:` caption, and `[@name]` references to that caption, are not reported again. A Mermaid block shown as an example inside a longer fence, and an indented one, stay code. See `tests/Mermaid.Tests.ps1` and the last case in `format-tests/should-stop.md`. Check whether the development copy does this; if not, copy it first, on its own.
+[SETUP.md](../SETUP.md#how-conversion-works-on-windows) describes the runtime components and plain-text workflow. The [README example](README.md#how-mermaid-diagrams-become-word-figures) exercises that same workflow. When changing the pipeline, check the example with the vendored linter and convert the fenced block with its caption.
+
+Both the portal and CLI enter `Convert-MarkdownToWord.ps1`. Only the converter edits the DOCX. It uses .NET to update the template’s Open XML parts and image relationships directly, without Word automation. The portal passes a job folder between check and conversion. A cache hit skips rendering for that source while preserving lint checks and the current caption.
+
+The parser collects included figures and calls `MermaidFigures.ps1` for linting and job-local reuse. `MermaidRender.ps1` drives the browser and `MermaidRender.js` renders each unique source. The converter passes CSS dimensions into the existing 96 dpi image path. The renderer also limits each canvas to 64 million pixels. A browser timeout stops the batch. The Mac and lab VM can be tested before the managed PC, as agreed on 2026-12-13. Record the work-PC outcome before deployment.
 
 **Decided**
 
@@ -667,11 +671,11 @@ A version number means PowerShell can start Word. It does not prove that updatin
    1. Run `mermaid.parse`, then `mermaid.render`, catching each separately. Record console errors during the render too, and treat any of them as a failure. Rendering can fail after parsing succeeds, for example in ELK.
    2. Read the alt text from the SVG's `<desc>`, then its `<title>`.
    3. Mermaid writes `width="100%"`. Set the SVG's width and height from its `viewBox` and remove `max-width`, or the picture comes out about 300 by 150 pixels.
-   4. Draw it onto a canvas filled white, at twice the size. Mermaid leaves the background see-through. Return the PNG as base64, with the diagram's size in CSS pixels.
-   5. Check that the PNG is not empty. Past about 32,000 pixels a side, Chromium returns an empty picture with no error. Over about 16,000 pixels a side, try 1.5 times, then 1 times. If it is still too big, report that it is too large to print legibly.
+   4. Rasterize the SVG on white at the larger of 2× or 4,800 pixels on the long edge, subject to canvas limits. Mermaid leaves the background see-through. Return the PNG as base64, with the diagram's size in CSS pixels.
+   5. Check that the PNG is not empty. Past about 32,000 pixels a side, Chromium returns an empty picture with no error. Skip scales above 16,000 pixels a side or 64 million total pixels. Retry at 2×, 1.5× and 1× as needed. If it is still too big, report that it is too large to print legibly.
    6. If canvas fails, a DevTools element screenshot (`Page.captureScreenshot` with a `clip` and `scale: 2`) is the fallback. It is what mermaid-guides' `render_check.py` does.
 8. **Stopping.** In `finally`, send `Browser.close`, wait up to 5 seconds, then `Kill($true)`, which stops that process and its helper processes only. Then delete the profile folder, retrying for about 3 seconds while files are still locked.
-9. **Size in Word.** `Add-Image` sizes pictures at 96 pixels an inch. A diagram drawn at twice the size would come out twice as large. So size it from its CSS pixels, by passing the scale with the picture, for example 192 pixels an inch. It then follows the same rules as a picture from a file: the same size limits, the landscape width inside a landscape part, and each identical picture stored once.
+9. **Size in Word.** Pass CSS dimensions at 96 pixels per inch to `Add-Image`. Retain the high-resolution PNG for later enlargement in Word. Use actual section dimensions minus margins, gutter and 0.93 inches for caption spacing. Numeric template limits further restrict the available area. Keep the caption with the picture, preserve aspect ratio, avoid enlarging small pictures and store identical bytes only once.
 10. **Pictures last for one portal job only.** Decided by the user on 2026-12-13. The portal checks, then converts, and conversion checks again, so without this Edge would start twice.
     - **What happens.** The check draws the pictures into a new folder for that job. The conversion that follows uses them, and the folder is deleted when the job ends, whether it succeeded or not.
     - **No lasting cache.** Nothing carries over between jobs. A lasting cache could reuse a picture after something it depends on changed, or use a picture someone else put there, in a signed document with no error.
@@ -753,12 +757,9 @@ A work PC can still differ, with its policies, its security software and a signe
 - Mermaid's font inside a picture is part of the drawing, not template formatting, so it does not break "never invent formatting". Templates with `theme: base` use Trebuchet MS, which Windows has. Emoji use Segoe UI Emoji and may look different from GitHub's.
 - A diagram inside a step is not indented under it, as for pictures today.
 
-**Not decided**
+**Implementation choices for this version**
 
-- Whether the converter runs the linter itself, or only the portal does. With the project's Python on every PC, the converter can run it, so command-line users are checked too.
-- Whether the linter's SHOULD findings appear as warnings or not at all.
-- Whether to keep the PNGs in a folder beside the Word file, for review.
-- Whether a template's own font is passed to Mermaid. Decide once a diagram has been compared with the template in Word.
+The converter runs the linter on extracted sources. It reports MUST findings and warns when project Python is absent. It omits SHOULD findings. No PNG folder is kept beside the output. Revisit Mermaid fonts after comparing the result in desktop Word.
 
 ### 14. Template supplements
 
@@ -828,7 +829,7 @@ install-server.md, line 42: No table, figure or heading is named 'required-port'
 | `~~~` fences, double backticks and code indented by four spaces | Convert |
 | Symbols written as `&copy;` or `\*` | Show the symbol |
 | Headings 4 to 6 | Convert as far as the template goes, then stop |
-| ```` ```mermaid ```` blocks | Stop for now. Planned: draw as a numbered figure. See "Mermaid diagrams". |
+| ```` ```mermaid ```` blocks | Draw as a numbered figure. See "Mermaid diagrams". |
 | Horizontal lines, such as `---` | Stop, unless a template supplement maps a style for them. See "Ask the user". **Decided:** `---` straight under a line of text or a list item is reported as an underlined heading, on that line; after a blank line it is reported as a horizontal line, on its own line. Built: a template supplement that maps `horizontalLine` turns the second into a line in its style. See "Template supplements". |
 | Footnotes, such as `[^1]` | Stop for now. See "Ask the user". |
 | Underlined headings, images inside a sentence, HTML tags | Stop |
@@ -861,7 +862,7 @@ install-server.md, line 42: No table, figure or heading is named 'required-port'
 - Offer a machine-readable result for the portal, such as JSON with `file`, `line` and `message` for each problem. Use a different exit code for "problems found" than for "the check itself failed".
 - The finishing step should also be able to run by itself on an existing Word file, because the portal runs it as a separate step.
 
-**Built in this repository, for comparison.** The converter here has `-Check`. It prints `{"problems": [{"file", "line", "message"}]}` and exits with 0, 2 for problems, or 1 when the check could not run. Document problems are collected with `Add-Problem` instead of thrown; setup problems, such as a broken template, still stop at once. A table whose header is wrong is reported once, not once per row. A conversion with problems lists them all and creates nothing. It checked 80,000 words in 0.3 seconds, against 2 seconds for a full conversion. See `tests/Check.Tests.ps1`. It also stops on underlined headings, horizontal lines, footnotes, HTML tags and unknown comments, in text, headings and table cells, instead of passing them through as text. Web and email addresses in angle brackets, and anything inside backticks, are not mistaken for HTML. On `format-tests/should-stop.md` it finds all 19 listed problems.
+**Built in this repository, for comparison.** The converter here has `-Check`. It prints `{"problems": [{"file", "line", "message"}]}` and exits with 0, 2 for problems, or 1 when the check could not run. Document problems are collected with `Add-Problem` instead of thrown; setup problems, such as a broken template, still stop at once. A table whose header is wrong is reported once, not once per row. A conversion with problems lists them all and creates nothing. It checked 80,000 words in 0.3 seconds, against 2 seconds for a full conversion. See `tests/Check.Tests.ps1`. It also stops on underlined headings, horizontal lines, footnotes, HTML tags and unknown comments, in text, headings and table cells, instead of passing them through as text. Web and email addresses in angle brackets, and anything inside backticks, are not mistaken for HTML. See `format-tests/README.md` for expected cases.
 
 ### Gaps seen in the older snapshot
 
@@ -915,7 +916,7 @@ Start by comparing the development copy with this file. Show the user a short li
 8. Draft watermark
 9. `-Finish`
 10. Templates as posted. **Not ready to build:** it needs more planning conversations first. It comes after items 1 to 4, because it has to find everything they fill in. Until it is built, test with hand-prepared templates.
-11. Mermaid diagrams. **Planned:** build only when the user asks. The stop on Mermaid blocks is built; copy it first if the development copy lacks it. Then start with the "Try first" list in "Mermaid diagrams", because it can rule the approach out.
+11. Mermaid diagrams. **Built in this repository, for comparison.** Managed-PC validation is still pending.
 12. Template supplements. **Built in this repository, for comparison.** Paragraph and character styles only, so far.
 
 Build the check mode early, after item 1, and add each new feature's checks to it.

@@ -121,7 +121,7 @@ sections:
 - Indent anything that belongs to a step or bullet, such as sub-steps, bullets, commands, notes, code and extra paragraphs, so it lines up with the item's text. This is three spaces under `1.` and two under `-`, as in the VS Code preview. Text that is not indented ends the list.
 - Write a checklist item as `- [ ] Backup completed`, or `- [x]` for one already done. Word shows a plain box symbol, not a clickable control.
 - Put command output or file contents in a code block between ` ``` ` or `~~~` lines, or indent each line by four spaces. Every line is kept exactly as typed, and nothing inside is read as Markdown.
-- Mermaid diagrams are not drawn yet, so a ` ```mermaid ` block stops the conversion. For now, draw the diagram with a Mermaid tool, such as the mermaid-guides tools or the Mermaid Live Editor, save it as a PNG, and add it as a picture with a `Figure:` caption.
+- For a Mermaid figure, copy the complete fenced block from a [template](vendor/mermaid-guides/templates/), including its YAML settings. Put `Figure: Request review` directly below the closing fence at the same indentation. Refer to it with `[@request-review]`. Use `accDescr` for alt text. The converter falls back to `accTitle`, then the caption. See the [examples](format-tests/all-formatting.md#mermaid-figures).
 - Start a line with `>` for a command, such as `> systemctl stop example`. Each `>` line stays on its own line, and everything after `> ` is kept exactly as typed.
 - Start a paragraph with `Note:`, `Caution:` or `Warning:` to use the template's style for it. If the template has no such style, the converter says so, and names it as a template gap, not a mistake in the document.
 
@@ -168,7 +168,9 @@ This creates `templates/Operations-Report.config.json` beside the template. The 
 | `pageWidthInches` | Width of the page containing `BodyStart`, minus its left and right margins | Sizes the generated tables |
 | `tocDepth`, `captions`, `repeatTableHeader`, and image limits | Pilot defaults that you can override | Controls TOC levels, caption labels and placement, repeated table headers, and image sizing |
 
-The defaults use heading levels 1–3, table captions above, figure captions below, repeated table headers, and image limits of up to 6.35 inches wide and 2.4 inches high. Review those settings against your office template.
+The defaults use heading levels 1–3, table captions above, figure captions below and repeated table headers. Leave `maxImageWidthInches` and `maxImageHeightInches` at `null` to fit figures to the section’s paper size and margins. The converter reserves 0.93 inches for caption and paragraph spacing. The three sample templates allow approximately 6.7 × 8.5 inches in portrait and 9.2 × 6 inches in landscape. A positive number caps that dimension in both orientations. Existing numeric limits remain in effect until changed.
+
+Pictures keep their proportions. Smaller pictures retain their natural size. Word can move a figure and caption together to the next page. Check unusually long captions in print layout.
 
 ### Prepare a custom template
 
@@ -213,3 +215,74 @@ Install-Module -Name PSScriptAnalyzer -MinimumVersion 1.25.0 -Scope CurrentUser
 ~~~
 
 The runner exits with an error when a test fails or the analyzer reports a finding. All 23 tests passed with PowerShell 7.4, and PSScriptAnalyzer reported zero findings. The automated checks inspect the generated Word files. Field refresh and final pagination still need verification in desktop Word.
+
+## How Mermaid diagrams become Word figures
+
+Keep the diagram source and its caption in the Markdown file. When you change the diagram, convert the document again. The converter draws the updated picture, embeds it in the DOCX and adds the caption to the List of Figures. You can skip the manual PNG export and the separate image file.
+
+The diagram below is itself a working example. Copy the entire fenced block and the `Figure:` line into a document under a heading. Use `[@from-markdown-to-a-word-figure]` to refer to it. For a plain-text workflow and a table of component responsibilities, see [How conversion works on Windows](../SETUP.md#how-conversion-works-on-windows).
+
+```mermaid
+---
+config:
+  theme: base
+  look: classic
+  layout: elk
+  themeVariables:
+    darkMode: false
+    background: "#ffffff"
+    primaryColor: "#eff6ff"
+    primaryTextColor: "#0f172a"
+    primaryBorderColor: "#2563eb"
+    secondaryColor: "#f1f5f9"
+    tertiaryColor: "#f8fafc"
+    mainBkg: "#eff6ff"
+    nodeBorder: "#2563eb"
+    textColor: "#0f172a"
+    titleColor: "#0f172a"
+    lineColor: "#64748b"
+    edgeLabelBackground: "#ffffff"
+    clusterBkg: "#f8fafc"
+    clusterBorder: "#64748b"
+    noteBkgColor: "#fefce8"
+    noteTextColor: "#0f172a"
+    noteBorderColor: "#a16207"
+  flowchart:
+    nodeSpacing: 35
+    rankSpacing: 55
+---
+flowchart TB
+  accTitle: From Markdown to a Word figure
+  accDescr: PowerShell extracts a diagram from Markdown. Python checks it. Edge runs Mermaid and Canvas to produce a PNG. PowerShell and .NET embed the PNG in a copy of the Word template.
+  subgraph SG_CARD[" "]
+    direction TB
+    SOURCE["Markdown with a Mermaid block"]
+    PARSE["PowerShell extracts the diagram"]
+    LINT["Python checks the diagram"]
+    subgraph SG_EDGE["Headless Microsoft Edge"]
+      RENDER["Mermaid draws an SVG"]
+      RASTER["Canvas produces a PNG"]
+    end
+    WRITE["PowerShell and .NET embed the PNG"]
+    OUTPUT["Finished DOCX"]
+    SOURCE --> PARSE
+    PARSE --> LINT
+    LINT --> RENDER
+    RENDER --> RASTER
+    RASTER --> WRITE
+    WRITE --> OUTPUT
+  end
+  classDef groupCard fill:#ffffff,stroke:none
+  class SG_CARD groupCard
+```
+Figure: From Markdown to a Word figure
+
+## Running Mermaid checks
+
+Use the repository checkout for this feature. Keep `MermaidFigures.ps1`, `MermaidRender.ps1`, `MermaidRender.js` and `vendor/` beside the converter. Both `-Check` and conversion draw included diagrams locally using the [bundled Mermaid release](vendor/mermaid-guides/SOURCE.md). No Node installation is required.
+
+Windows uses Edge in a separate temporary profile. On macOS set `$env:MDWORD_BROWSER` to the executable inside Brave or Chrome, or supply `-BrowserPath`. On managed PCs check with IT before running a headless browser with remote debugging. Documents without included diagrams skip the browser and diagram linter.
+
+The [project Python](../runtime/README.md) runs the [diagram standard](vendor/mermaid-guides/mermaid-standard-r2.5.1.md) checks. MUST findings stop conversion. Without that Python, conversion continues with a warning. Check JSON may include a `warnings` array. A syntax error or missing caption is a document problem (check exit 2). A browser failure or timeout is a setup problem (exit 1).
+
+The portal can reuse renders between checking and saving a single job. Direct runs draw fresh. Mermaid renders from SVG to a white PNG with a target of at least 4,800 pixels along the long edge, subject to browser size and memory limits. The initial Word dimensions use the diagram’s CSS size at 96 pixels per inch, scaled down to fit. If you change one section to a larger sheet in Word, resize the picture proportionally. A 4,800-pixel edge provides 300 pixels per inch at 16 inches. All three sample templates disable automatic image compression. Check this setting in custom templates. Imported PNGs retain their original pixels.

@@ -7,7 +7,7 @@ The rule they test: **every kind of Markdown either converts correctly or stops 
 | File | Must |
 | --- | --- |
 | [`all-formatting.md`](all-formatting.md) | Convert with no problems |
-| [`should-stop.md`](should-stop.md) | Report all 19 problems below and create nothing |
+| [`should-stop.md`](should-stop.md) | Report all 20 problems below and create nothing |
 
 They describe the finished converter, so expect failures until each feature exists. If the template has no level 4 heading or no style for something, that is a gap in the template, not in the converter.
 
@@ -17,6 +17,7 @@ The VS Code preview shows the expected result for most of it. These parts are di
 
 | Part | Expected in Word |
 | --- | --- |
+| Mermaid figures | Three numbered diagrams, including one in a step and one in landscape. The example inside the longer fence stays code. |
 | Text that stays as typed | No italics in `snake_case_name` or `2 * 3 * 4`. The dollar signs stay. VS Code may show some of this line as math. |
 | Entities | Shown as &, <, © and ° |
 | Line breaks | Two breaks. The last two source lines are joined with a space. |
@@ -64,6 +65,7 @@ The wording may differ, but the line and the meaning must match. No other proble
 | 94 | Begin without an end | There is no matching end. |
 | 98 | Landscape end without a begin | There is no matching begin. |
 | 102 | Landscape begin without an end | There is no matching end. |
-| 106 | Mermaid diagram | Diagrams are not drawn yet. Draw it with a Mermaid tool and add it as a picture. |
+| 144 | Mermaid syntax | The reply has no destination. |
+| 151 | Missing caption | Add a Figure line immediately below the fence. |
 
 If a line is added to the file, update the numbers here.

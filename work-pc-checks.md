@@ -111,7 +111,7 @@ Then try the sample template supplement. Copy `supplement.json` and `supplement.
 
 ## 5. Edge settings
 
-These decide whether a later feature, drawing Mermaid diagrams with a hidden Edge, can work on this PC, and confirm that the portal's page is never sent through the proxy.
+These decide whether Edge can draw Mermaid diagrams in a separate headless profile on this PC, and confirm that the portal's page is never sent through the proxy.
 
 - [ ] Run this and paste what it prints. An empty result means no such policy is set.
 
@@ -129,6 +129,14 @@ These decide whether a later feature, drawing Mermaid diagrams with a hidden Edg
   ~~~
 
 - [ ] Also open `edge://policy` in Edge, and note anything about proxies, developer tools, remote debugging or headless mode:
+
+### Mermaid trial
+
+- [ ] Coordinate with IT security before the trial. Record any policy restrictions or alerts. If blocked, stop and consult IT.
+- [ ] Leave Edge open with several tabs. From a scratch directory run the [prototype](md-word/research/mermaid-prototype.md) and confirm the existing tabs are unchanged afterward.
+- [ ] Compare a template diagram with its GitHub preview. Use only the public template for this comparison.
+- [ ] Time a multi-diagram document through the portal and command line. Confirm the temporary profile and job files are gone.
+- [ ] Open the result in desktop Word. Check for repair prompts, update fields, and verify references, figure numbering, the List of Figures and legibility at print size.
 
 ## 6. Questions to answer
 

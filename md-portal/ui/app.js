@@ -260,7 +260,7 @@ function inTurn(work) {
 }
 
 // Returns true if the document can be converted.
-async function checkDocument(job, isLatest) {
+async function checkDocument(job, isLatest, forConversion = false) {
   const setup = await ensureSetup();
   if (!isLatest()) return false;
   if (!setup.ok) {
@@ -271,7 +271,8 @@ async function checkDocument(job, isLatest) {
   startStep('markdown');
   let markdown;
   try {
-    markdown = await portal.checkMarkdown(job);
+    markdown = await portal.checkMarkdown({ ...job, forConversion });
+    if (markdown.diagramId) job.diagramId = markdown.diagramId;
   } catch (error) {
     markdown = { ok: false, message: explain(error) };
   }
@@ -281,7 +282,8 @@ async function checkDocument(job, isLatest) {
     fail('markdown', count === 0 ? 'Could not check' : count === 1 ? '1 problem' : `${count} problems`, markdown);
     return false;
   }
-  setStep('markdown', 'good', 'No problems');
+  if (markdown.warnings?.length) setStep('markdown', 'warn', markdown.warnings.join(' '));
+  else setStep('markdown', 'good', 'No problems');
   state.passed = true;
   state.supplement = markdown.supplement || null;
   return true;
@@ -321,7 +323,11 @@ async function convert() {
   const job = currentJob();
   try {
     await inTurn(async (isLatest) => {
-      if (await checkDocument(job, isLatest)) await createWord(job);
+      try {
+        if (await checkDocument(job, isLatest, true)) await createWord(job);
+      } finally {
+        if (job.diagramId) await portal.releaseDiagrams(job.diagramId);
+      }
     });
   } finally {
     state.busy = '';
@@ -332,6 +338,7 @@ async function convert() {
 
 async function createWord(job) {
   let word = await runStep('word', () => portal.createWord({ ...job, replace: false }));
+  if (word.diagramId) job.diagramId = word.diagramId;
   if (word.exists) {
     setStep('word', 'warn', 'Waiting for your answer');
     if (!await askToReplace(word)) {

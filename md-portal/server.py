@@ -327,7 +327,7 @@ class Portal:
     """One method for each function the page calls. See ui/README.md."""
 
     ACTIONS = ('start', 'rememberTemplate', 'chooseFile', 'useExample', 'chooseFolder', 'checkSetup', 'checkMarkdown',
-               'createWord', 'updatePages', 'openInWord', 'openFolder', 'openProblem')
+               'releaseDiagrams', 'createWord', 'updatePages', 'openInWord', 'openFolder', 'openProblem')
 
     def __init__(self, converter, templates_folder, example, settings):
         self.converter = Path(converter)
@@ -341,7 +341,31 @@ class Portal:
         self.problems = []
         self.result = None
         self.window_open = threading.Lock()
-        self.converting = threading.Lock()
+        self.converting = threading.RLock()
+        self.diagram_jobs = {}
+        self.diagram_root = Path(settings) / 'temporary-diagrams'
+
+    def releaseDiagrams(self, diagramId):
+        with self.converting:
+            entry = self.diagram_jobs.pop(diagramId, None)
+            if entry:
+                _, directory, timer = entry
+                timer.cancel()
+                directory.cleanup()
+        return {'ok': True}
+
+    def close_diagrams(self):
+        with self.converting:
+            for key in list(self.diagram_jobs):
+                self.releaseDiagrams(key)
+
+    def hold_diagrams(self, directory, identity):
+        key = secrets.token_urlsafe(24)
+        timer = threading.Timer(15 * 60, self.releaseDiagrams, args=(key,))
+        timer.daemon = True
+        self.diagram_jobs[key] = (identity, directory, timer)
+        timer.start()
+        return key
 
     def remember(self, **values):
         self.settings.update(values)
@@ -438,8 +462,28 @@ class Portal:
         return {'Markdown': file, 'TemplateConfig': str(self.templates[templateId]['config']),
                 **({'NoSupplement': True} if leave_out else {})}
 
-    def checkMarkdown(self, templateId, file, folder, supplement=True):
+    def checkMarkdown(self, templateId, file, folder, supplement=True, forConversion=False):
+        with self.converting:
+            directory = None
+            try:
+                if forConversion and 'DiagramFolder' in self.parameters and 'Check' in self.parameters:
+                    self.diagram_root.mkdir(mode=0o700, parents=True, exist_ok=True)
+                    directory = tempfile.TemporaryDirectory(dir=self.diagram_root, prefix='job-')
+                result = self._check(templateId, file, folder, supplement, directory)
+                if directory and result['ok'] and any(Path(directory.name).glob('*.json')):
+                    identity = (templateId, file, folder, supplement)
+                    result['diagramId'] = self.hold_diagrams(directory, identity)
+                    directory = None
+                return result
+            finally:
+                if directory:
+                    directory.cleanup()
+
+    def _check(self, templateId, file, folder, supplement, directory):
         job = self.job(templateId, file, folder, supplement)
+        if directory:
+            job['DiagramFolder'] = directory.name
+        notes = {}
         self.problems, name, supplement = [], Path(file).name, None
         with self.converting:
             if 'Check' in self.parameters:
@@ -447,6 +491,9 @@ class Portal:
                 found = listed_problems(result['output'])
                 supplement = supplement_note(result['output'])
                 if found is not None:
+                    report = json.loads(result['output'])
+                    if isinstance(report, dict) and report.get('warnings'):
+                        notes['warnings'] = report['warnings']
                     self.problems = found
                 elif result['ok']:
                     raise Problem('The converter\'s check did not return a list the portal can read.')
@@ -457,17 +504,45 @@ class Portal:
                     result = run_powershell(self.converter, {**job, 'Output': str(Path(trial) / 'check.docx')})
                 if not result['ok'] and line_in(result['message']):
                     self.problems = [{'file': name, 'line': line_in(result['message']), 'message': result['message']}]
+        if supplement:
+            notes['supplement'] = supplement
         if self.problems:
             for problem in self.problems:
                 problem['path'] = os.path.abspath(Path(file).parent / (problem['file'] or name))
             found = {'ok': False, 'problems': [{k: p[k] for k in ('file', 'line', 'message')} for p in self.problems]}
-            return {**found, 'supplement': supplement} if supplement else found
+            return {**found, **notes}
         if not result['ok']:
             raise Problem(result['message'] or 'The converter stopped without giving a reason.')
-        return {'ok': True, 'supplement': supplement} if supplement else {'ok': True}
+        return {'ok': True, **notes}
 
-    def createWord(self, templateId, file, folder, replace=False, supplement=True):
+    def createWord(self, templateId, file, folder, replace=False, supplement=True, diagramId=None):
+        with self.converting:
+            identity = (templateId, file, folder, supplement)
+            entry = self.diagram_jobs.get(diagramId)
+            if entry and entry[0] != identity:
+                raise Problem('The selected document changed. Check it again.')
+            if diagramId and not entry:
+                # The overwrite prompt may have outlived its temporary directory.
+                checked = self.checkMarkdown(*identity, forConversion=True)
+                if not checked['ok']:
+                    raise Problem('The document changed. Check it again to see the problems.')
+                diagramId = checked.get('diagramId')
+                entry = self.diagram_jobs.get(diagramId)
+            waiting = False
+            try:
+                result = self._create(templateId, file, folder, replace, supplement, entry)
+                waiting = result.get('exists', False)
+                if waiting and entry:
+                    result['diagramId'] = diagramId
+                return result
+            finally:
+                if entry and not waiting:
+                    self.releaseDiagrams(diagramId)
+
+    def _create(self, templateId, file, folder, replace, supplement, entry):
         job = self.job(templateId, file, folder, supplement)
+        if entry:
+            job['DiagramFolder'] = entry[1].name
         target = Path(folder) / (Path(file).stem + '.docx')
         about = {'name': target.name, 'folder': folder}
         if target.exists():
@@ -657,6 +732,10 @@ def main():
 
     # Relative paths start from this folder, wherever the portal is started from.
     portal = Portal(HERE / options.converter, HERE / options.templates, HERE / options.example, settings_folder())
+    # The single-instance check above excludes a live portal using this settings directory.
+    for stale in portal.diagram_root.glob('job-*'):
+        if stale.is_dir() and not stale.is_symlink():
+            shutil.rmtree(stale, ignore_errors=True)
     server = Server(portal)
     write_private_json(running, {'host': server.host, 'key': server.key})
     say('The portal is running. Click Quit on the page, or press Ctrl+C here, to stop it.')
@@ -667,6 +746,7 @@ def main():
         pass
     finally:
         server.server_close()
+        portal.close_diagrams()
         running.unlink(missing_ok=True)
 
 

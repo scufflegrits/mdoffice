@@ -101,9 +101,91 @@ Landscape begin without an end:
 
 <!-- landscape-begin -->
 
-Mermaid diagram, not drawn yet:
+Mermaid diagram with a syntax error:
 
 ```mermaid
-flowchart TD
-  A --> B
+---
+config:
+  # The only built-in theme meant to be customized.
+  theme: base
+  # Stabilize the shape contract; Mermaid 12 defaults to neo.
+  look: classic
+  # No layout key: sequence diagrams do not use the layout engines.
+  # A white halo behind message and fragment text, so a lifeline passing behind
+  # a label mostly disappears there (it can still show in a gap between letters).
+  themeCSS: ".messageText, .loopText, .loopText tspan { paint-order: stroke; stroke: #ffffff; stroke-width: 8px; stroke-linejoin: round; }"
+  # Full light set for actors, lifelines, messages, boxes, and notes.
+  themeVariables:
+    darkMode: false
+    background: "#ffffff"
+    primaryTextColor: "#0f172a"
+    textColor: "#0f172a"
+    actorBkg: "#eff6ff"
+    actorTextColor: "#0f172a"
+    actorBorder: "#2563eb"
+    actorLineColor: "#64748b"
+    signalColor: "#64748b"
+    signalTextColor: "#0f172a"
+    labelBoxBkgColor: "#f8fafc"
+    labelBoxBorderColor: "#64748b"
+    labelTextColor: "#0f172a"
+    loopTextColor: "#0f172a"
+    noteBkgColor: "#fefce8"
+    noteTextColor: "#0f172a"
+    noteBorderColor: "#a16207"
+---
+sequenceDiagram
+  box rgb(255,255,255)
+    participant USER as Reader
+    participant TEAM as Team
+  end
+  rect rgb(255,255,255)
+    USER->>TEAM: Request review
+    TEAM-->>
+  end
 ```
+Figure: Broken reply
+
+Mermaid diagram without a caption:
+
+~~~mermaid
+---
+config:
+  # The only built-in theme meant to be customized.
+  theme: base
+  # Stabilize the shape contract; Mermaid 12 defaults to neo.
+  look: classic
+  # No layout key: sequence diagrams do not use the layout engines.
+  # A white halo behind message and fragment text, so a lifeline passing behind
+  # a label mostly disappears there (it can still show in a gap between letters).
+  themeCSS: ".messageText, .loopText, .loopText tspan { paint-order: stroke; stroke: #ffffff; stroke-width: 8px; stroke-linejoin: round; }"
+  # Full light set for actors, lifelines, messages, boxes, and notes.
+  themeVariables:
+    darkMode: false
+    background: "#ffffff"
+    primaryTextColor: "#0f172a"
+    textColor: "#0f172a"
+    actorBkg: "#eff6ff"
+    actorTextColor: "#0f172a"
+    actorBorder: "#2563eb"
+    actorLineColor: "#64748b"
+    signalColor: "#64748b"
+    signalTextColor: "#0f172a"
+    labelBoxBkgColor: "#f8fafc"
+    labelBoxBorderColor: "#64748b"
+    labelTextColor: "#0f172a"
+    loopTextColor: "#0f172a"
+    noteBkgColor: "#fefce8"
+    noteTextColor: "#0f172a"
+    noteBorderColor: "#a16207"
+---
+sequenceDiagram
+  box rgb(255,255,255)
+    participant USER as Reader
+    participant TEAM as Team
+  end
+  rect rgb(255,255,255)
+    USER->>TEAM: Missing caption
+    TEAM-->>USER: Confirm
+  end
+~~~

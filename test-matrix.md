@@ -30,7 +30,7 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | Signature page and revision history | Not built | Not built |  |  |  |
 | Page numbers: roman opening pages, body restarts at 1 | Not built | Not built |  |  |  |
 | Appendices | Not built | Fail |  |  | Not built. With a numbered template, "Appendix A" is numbered as section 5, and references say "Section 5", with no error |
-| Check mode, every problem listed | Pass | Cannot |  |  | `format-tests/should-stop.md` reports all 19 problems |
+| Check mode, every problem listed | Pass | Cannot |  |  | The updated `should-stop.md` reports the 20 expected cases plus four existing front matter errors with the operations-report template. |
 | Headings 1 to 3 | Pass | Pass |  |  |  |
 | Typed section numbers removed, numbered template | Pass | Pass |  |  | Tried with a made-up numbered copy of a sample template. Numbers appear once in headings and contents. |
 | Headings 4 to 6 | Not built | Not built |  |  | Stops. The sample templates have no level 4 style. |
@@ -54,8 +54,14 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | Pictures: relative paths, spaces, angle brackets, defined elsewhere | Pass | Pass |  |  |  |
 | Pictures: very tall, very wide, tiny | Pass | Pass |  |  | Scaled to the limits in the JSON |
 | Same picture stored once | Pass | Cannot |  |  |  |
-| Mermaid blocks stop until diagrams are drawn | Pass | Cannot |  |  | Reported at the opening fence. Its caption and references are not reported again. A Mermaid block shown inside a longer fence stays code. |
-| Mermaid diagrams drawn as figures | Not built | Not built |  |  | Planned. See "Mermaid diagrams" in `md-word/CLAUDE.md`. A prototype drew diagrams in headless Brave from PowerShell 7. |
+| Mermaid figures and references | Pass | Pass (Brave) |  | Pass (lab VM) | 2026-12-13. Six embedded PNGs at 4,800 pixels on the long edge. Pages exported 21 pages, with Figure 2 and its caption together on page 9. Review in desktop Word after field updates. |
+| Automatic image sizing and print quality | Pass | Pass |  | Pass (lab VM) | Portrait 6.7 × 8.5 inches, landscape 9.2 × 6, with optional tighter template limits. Reusing Figure 2 on 11 × 17 paper at 14.5 inches high kept the PNG byte-identical at 331 ppi. Mac 212 Pester and 36 portal tests passed. Lab VM 25 focused tests passed. Five-template portal cache test passed in Brave and Edge with 4,800 pixels per long edge. |
+| Mermaid templates and errors | Pass | Pass (Brave) |  | Pass (lab VM) | All five templates rendered. A parse failure with YAML did not prevent the next diagram. Simulated layout failure, fallback scales and hung renderer tested separately. |
+| Mermaid lint | Pass | Cannot |  | Pass (lab VM) | Six diagrams passed with Python 3.12.16. Mac CLI reported two MUST findings at part.md line 4 for a mixed-case tilde block, exit 2. Missing Python gives a warning. |
+| Portal diagram reuse | Pass | Cannot |  | Pass (lab VM) | 2026-12-13, six-diagram job through the portal server. Withheld the bundle after check and verified six pictures on conversion and folder removal. Mac 1.27 s check, 1.81 s total. Lab 11.31 s check, 15.05 s total. All eight pre-existing Edge processes remained, no new processes or profiles left. |
+| Managed Edge, tab state and GitHub comparison |  |  |  |  | Pending on a work PC with IT aware. Compare the public template only. Check actual tabs and label layout visually. |
+| Mermaid regression runs, 2026-12-13 | Pass | Cannot |  | Pass (lab VM) | Mac Pester 209/209. Lab Pester 205/206 on first run. One console-wrapping assertion fixed, then 37/37 check and Mermaid tests passed, including the new cases. Lab direct CLI embedded six pictures. Portal unittests 36/36 on both. |
+| Formatting fixture baseline | Partly |  |  |  | With the operations-report template, all-formatting.md retains four existing front matter problems and the existing level-four heading error. The new Mermaid section converts alone. The negative fixture reports the intended Mermaid problems at lines 144 and 151. |
 | Mermaid prototype: headless Edge from PowerShell 7 | Not built | Pass (Brave) |  | Pass (lab VM) | Windows 11 lab VM, Edge 159, no policies: drew the flowchart template, reported a broken diagram, left the user's open Edge window and tabs alone (screenshots before and after), about 7 seconds. A managed work PC is not tried yet. |
 | Pictures: JPG, GIF, absolute or file share paths | Not built | Not built |  |  | PNG at relative paths only |
 | Captions, List of Tables, List of Figures | Pass | Partly |  |  | Pages leaves the two lists without page numbers |
@@ -90,7 +96,7 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 
 | Feature | Automated | Mac | Word | Windows | Notes |
 | --- | --- | --- | --- | --- | --- |
-| Page, server and four steps | Pass | Pass |  | Pass (lab VM) | 35 unittests. On the VM: started from the desktop shortcut on the project's Python, checked as soon as a template was picked, and converted. |
+| Page, server and four steps | Pass | Pass |  | Pass (lab VM) | 36 unittests. On the VM: started from the desktop shortcut on the project's Python, checked as soon as a template was picked, and converted. |
 | Template supplement on the page | Pass | Pass |  | Pass (lab VM) | **Use supplement** under the cover, ticked at first. Cleared, the check leaves it out. What it changes shows when a check passes. |
 | Every problem listed, with Open in VS Code | Pass | Pass |  | Pass (lab VM) | Opens the right part of a split document. On the VM VS Code opened the file at the problem's line, in front of Edge, after the fix that brings it to the front. |
 | Browse windows (tkinter) | Pass | Pass |  | Pass (lab VM) | On the VM both opened in front of Edge, filtered to Markdown files, and Cancel changed nothing. A path with spaces and brackets came back intact; an accented letter was not tried there. After the fixes, with nothing remembered, the file window starts in Documents and shows the portal's icon, also when the portal runs on `pythonw.exe`. |

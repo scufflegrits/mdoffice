@@ -4,7 +4,7 @@ A small web page that turns a Markdown file into a Word document matching an app
 
 It is the front end for [md-word](../md-word/README.md), the PowerShell converter that does the actual work.
 
-**Status:** proof of concept. The page converts real documents on a Mac with the older md-word converter in this repository. It has not been run on Windows yet.
+**Status:** proof of concept. The portal server and converter have been tested together on a Mac and a Windows 11 lab VM. Managed Windows validation is pending.
 
 ## Why
 
@@ -32,6 +32,10 @@ md-portal removes that step.
 Behind the page, a Python server running only on your PC opens the file windows and runs the converter. It runs on the project's own Python, 3.12.16, which is set up once per PC; see the next section. It also needs PowerShell 7 with the `powershell-yaml` module, and md-word. See [md-word's requirements](../md-word/README.md#requirements) for the install command. Word is needed to open the result and update its page numbers.
 
 The server accepts connections only from your own PC, and only from the page it opened.
+
+### Mermaid diagrams
+
+Use the [converter templates and instructions](../md-word/README.md#running-mermaid-checks). A standalone check discards the pictures. During conversion the portal holds them for the save step, including the overwrite prompt. The converter redraws changed diagrams. Cancelling releases the job, and abandoned jobs expire after 15 minutes. A warning about missing project Python means the diagram style rules were skipped.
 
 ## Start it
 

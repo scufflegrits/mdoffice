@@ -68,6 +68,44 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(self.call('checkSetup')['result'], {'ok': True})
         return {'templateId': 'operations-report', 'file': file['path'], 'folder': file['folder']}
 
+    def test_diagram_jobs(self):
+        job = self.choose()
+        self.addCleanup(self.portal.close_diagrams)
+        folders = []
+
+        def convert(script, params):
+            directory = params.get('DiagramFolder')
+            if params.get('Check'):
+                if directory:
+                    folders.append(Path(directory))
+                    (folders[-1] / 'sample.json').write_text('{}')
+                return {'ok': True, 'output': '{"problems":[],"warnings":["Skipped lint"]}'}
+            self.assertEqual(directory, str(folders[0]))
+            Path(params['Output']).touch()
+            return {'ok': True}
+
+        with unittest.mock.patch.object(portal_server, 'run_powershell', convert):
+            self.assertEqual(self.portal.checkMarkdown(**job)['warnings'], ['Skipped lint'])
+            self.assertFalse(folders)
+            first, second = [self.portal.checkMarkdown(**job, forConversion=True)['diagramId'] for _ in range(2)]
+            self.assertNotEqual(first, second)
+            self.assertNotEqual(*folders)
+            self.word.touch()
+            self.assertTrue(self.portal.createWord(**job, diagramId=first)['exists'])
+            self.assertTrue(folders[0].exists())
+            self.assertTrue(self.portal.createWord(**job, diagramId=first, replace=True)['ok'])
+            self.assertFalse(folders[0].exists())
+            self.assertTrue(folders[1].exists())
+            self.portal.releaseDiagrams(second)
+            self.assertFalse(folders[1].exists())
+            failed = self.portal.checkMarkdown(**job, forConversion=True)['diagramId']
+            with unittest.mock.patch.object(portal_server, 'run_powershell', side_effect=portal_server.Problem('failed')):
+                with self.assertRaises(portal_server.Problem):
+                    self.portal.createWord(**job, diagramId=failed, replace=True)
+            self.assertFalse(folders[-1].exists())
+            self.portal.parameters.remove('DiagramFolder')
+            self.assertNotIn('diagramId', self.portal.checkMarkdown(**job, forConversion=True))
+
     def test_converts_with_every_template(self):
         job = self.choose()
         for template in ('operations-report', 'procedure-guide', 'technical-memo'):

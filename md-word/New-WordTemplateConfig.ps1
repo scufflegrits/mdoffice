@@ -141,7 +141,7 @@ $config = [ordered] @{
     }
     pageWidthInches = $null
     maxImageWidthInches = $null
-    maxImageHeightInches = 2.4
+    maxImageHeightInches = $null
 }
 if ($Overrides) {
     $overridePath = (Resolve-Path -LiteralPath $Overrides).ProviderPath
@@ -291,11 +291,10 @@ if ($config.repeatTableHeader -isnot [bool]) { throw 'repeatTableHeader must be 
 if ($null -eq $config.pageWidthInches) {
     $config.pageWidthInches = Get-BodyWidth -Marker $markers.body -Namespace $namespace
 }
-if ($null -eq $config.maxImageWidthInches) {
-    $config.maxImageWidthInches = [math]::Min(6.35, [double] $config.pageWidthInches)
-}
+# Null limits follow the actual page and margins of each section at conversion time.
 foreach ($key in 'pageWidthInches', 'maxImageWidthInches', 'maxImageHeightInches') {
     $value = $config[$key]
+    if ($null -eq $value -and $key -ne 'pageWidthInches') { continue }
     if ($value -isnot [ValueType] -or $value -is [bool] -or -not [double]::IsFinite($value) -or $value -le 0) {
         throw "$key must be a positive number."
     }
