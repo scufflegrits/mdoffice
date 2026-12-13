@@ -100,6 +100,8 @@ Describe 'Documents without frontmatter' {
     }
 
     It 'do not mistake a --- line further down for frontmatter' {
-        (Convert-Test ("# Heading`n`n---`n" + $Body) '{ "title": "A", "release": "1", "marking": "B" }').Error | Should -BeNullOrEmpty
+        $result = Convert-Test ("# Heading`n`n---`n" + $Body) '{ "title": "A", "release": "1", "marking": "B" }'
+        $result.Error | Should -Match 'line 3: Horizontal lines are not supported'
+        $result.Error | Should -Not -Match 'frontmatter'
     }
 }

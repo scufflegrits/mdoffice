@@ -500,14 +500,14 @@ install-server.md, line 42: No table, figure or heading is named 'required-port'
 - Offer a machine-readable result for the portal, such as JSON with `file`, `line` and `message` for each problem. Use a different exit code for "problems found" than for "the check itself failed".
 - The finishing step should also be able to run by itself on an existing Word file, because the portal runs it as a separate step.
 
-**Built in this repository, for comparison.** The converter here has `-Check`. It prints `{"problems": [{"file", "line", "message"}]}` and exits with 0, 2 for problems, or 1 when the check could not run. Document problems are collected with `Add-Problem` instead of thrown; setup problems, such as a broken template, still stop at once. A table whose header is wrong is reported once, not once per row. A conversion with problems lists them all and creates nothing. It checked 80,000 words in 0.3 seconds, against 2 seconds for a full conversion. See `tests/Check.Tests.ps1`. On `format-tests/should-stop.md` it finds 10 of the 16 listed problems. It misses underlined headings, horizontal lines, footnotes and HTML tags, which it still passes through as text, and names, which it does not support yet.
+**Built in this repository, for comparison.** The converter here has `-Check`. It prints `{"problems": [{"file", "line", "message"}]}` and exits with 0, 2 for problems, or 1 when the check could not run. Document problems are collected with `Add-Problem` instead of thrown; setup problems, such as a broken template, still stop at once. A table whose header is wrong is reported once, not once per row. A conversion with problems lists them all and creates nothing. It checked 80,000 words in 0.3 seconds, against 2 seconds for a full conversion. See `tests/Check.Tests.ps1`. It also stops on underlined headings, horizontal lines, footnotes, HTML tags and unknown comments, in text, headings and table cells, instead of passing them through as text. Web and email addresses in angle brackets, and anything inside backticks, are not mistaken for HTML. On `format-tests/should-stop.md` it finds 14 of the 16 listed problems. It misses the two about names, which it does not support yet.
 
 ### Gaps seen in the older snapshot
 
 Check whether the development copy still has these. Each one produced a wrong document with no error, or could:
 
 - Links and `~~strikethrough~~` appeared as literal text.
-- `---` appeared as literal text. Frontmatter handling must not hide a stray `---` later in the file.
+- `---` appeared as literal text. Frontmatter handling must not hide a stray `---` later in the file. The converter in this repository now stops on it.
 - Nested bullets were flattened to one level.
 - An indented continuation line under a bullet became a separate paragraph.
 - `- [ ]` was treated as an ordinary bullet, with the brackets in its text.

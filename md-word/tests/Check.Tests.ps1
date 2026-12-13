@@ -114,3 +114,35 @@ Describe 'Converting a document with problems' {
         @(Get-ChildItem $run.Folder -Filter '*.docx').Count | Should -Be 0
     }
 }
+
+Describe 'Markdown the converter cannot show' {
+    It 'stops on <Case>, on line <Line>' -ForEach @(
+        @{ Case = 'an underlined heading'; Text = "Heading`n======="; Line = 1; Expected = 'Underlined headings' }
+        @{ Case = 'a heading underlined with dashes'; Text = "Heading`n---"; Line = 1; Expected = 'Underlined headings' }
+        @{ Case = 'a horizontal line of dashes'; Text = "Text.`n`n---"; Line = 3; Expected = 'Horizontal lines' }
+        @{ Case = 'a horizontal line of stars'; Text = "* * *"; Line = 1; Expected = 'Horizontal lines' }
+        @{ Case = 'a horizontal line of underscores'; Text = "___"; Line = 1; Expected = 'Horizontal lines' }
+        @{ Case = 'a footnote'; Text = "Text.[^1]"; Line = 1; Expected = 'Footnotes' }
+        @{ Case = 'a footnote definition'; Text = "[^1]: The note."; Line = 1; Expected = 'Footnotes' }
+        @{ Case = 'an HTML tag'; Text = "This is <u>underlined</u>."; Line = 1; Expected = 'HTML is not supported: <u>' }
+        @{ Case = 'an HTML line break'; Text = "One<br>two"; Line = 1; Expected = 'HTML is not supported: <br>' }
+        @{ Case = 'a misspelled comment'; Text = "<!-- pagebrake -->"; Line = 1; Expected = 'does not know the comment <!-- pagebrake -->' }
+        @{ Case = 'HTML in a table cell'; Text = "| A | B |`n| --- | --- |`n| <b>1</b> | 2 |`nTable: Cells"; Line = 3; Expected = 'HTML is not supported: <b>' }
+        @{ Case = 'a footnote in a heading'; Text = "## Results[^2]"; Line = 1; Expected = 'Footnotes' }
+    ) {
+        $run = Invoke-Check ($Header + $Text + "`n`nMore text.`n")
+        $run.Code | Should -Be 2
+        @($run.Problems).Count | Should -Be 1
+        $run.Problems[0].line | Should -Be ($Line + 5)
+        $run.Problems[0].message | Should -Match ([regex]::Escape($Expected))
+    }
+
+    It 'allows <Case>' -ForEach @(
+        @{ Case = 'web and email addresses in angle brackets'; Text = "See <https://example.com> or <help@example.com>." }
+        @{ Case = 'tags and footnotes inside code'; Text = 'Type `<br>` or `[^1]` exactly.' }
+        @{ Case = 'a page break'; Text = "Before.`n`n<!-- pagebreak -->`n`nAfter." }
+        @{ Case = 'a less-than sign in text'; Text = 'Use a value of 1 < 2 and 3 > 2.' }
+    ) {
+        (Invoke-Check ($Header + "# Heading`n`n" + $Text + "`n")).Problems.Count | Should -Be 0
+    }
+}

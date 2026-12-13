@@ -464,6 +464,22 @@ $headingPattern = '^(#{1,3})[ \t]+(.+)$'
 $imagePattern = '^!\[(?<alt>[^\]]*)\]\((?:<(?<source>[^>]+)>|(?<source>[^)\s]+))(?:[ \t]+(?:"[^"]*"|''[^'']*''))?\)$'
 $imageStartPattern = '(?<!\\)!\[[^\]]*\]\('
 $bulletPattern = '^[-*+][ \t]+(.+)$'
+# Markdown that this converter cannot show in Word. Each one stops the conversion, so it never appears as stray text.
+$horizontalLinePattern = '^([-*_])(?:[ \t]*\1){2,}[ \t]*$'
+$underlinePattern = '^(?:=+|-+)[ \t]*$'
+$footnotePattern = '\[\^[^\]]+\]'
+# A tag such as <u> or </span>. Web and email addresses in angle brackets are Markdown, not HTML.
+$htmlPattern = '</?[A-Za-z][A-Za-z0-9-]*(?:[ \t][^<>]*)?/?>'
+
+# Returns the message for Markdown in a line of text that cannot be converted, or nothing.
+function Get-UnsupportedText([string] $Text) {
+    $plain = $Text -replace '\x60[^\x60]+\x60', ''
+    if ($plain -match $footnotePattern) { return 'Footnotes are not supported yet. Put the note in the text instead.' }
+    if ($plain -match '<!--.*?(?:-->|$)') {
+        return "The converter does not know the comment $($Matches[0].Trim()). The only comment it knows is <!-- pagebreak -->."
+    }
+    if ($plain -match $htmlPattern) { return "HTML is not supported: $($Matches[0]). Use Markdown instead." }
+}
 $paragraph = [Collections.Generic.List[string]]::new()
 $blocks = [Collections.Generic.List[object]]::new()
 for ($i = 0; $i -lt $lines.Length; $i++) {
@@ -481,6 +497,27 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
         $paragraph.Clear()
     }
     if ($line -eq '') { continue }
+    if ($line -match $underlinePattern -and $paragraph.Count -gt 0) {
+        # The line above would become a heading in the VS Code preview, but not in Word.
+        Add-Problem $i 'Underlined headings are not supported. Put # at the start of the heading instead, and remove the line under it.'
+        $paragraph.Clear()
+        continue
+    }
+    if ($line -match $horizontalLinePattern) {
+        if ($paragraph.Count -gt 0) {
+            $blocks.Add(@{ Kind = 'body'; Text = $paragraph -join ' ' })
+            $paragraph.Clear()
+        }
+        Add-Problem ($i + 1) 'Horizontal lines are not supported. Remove the line, or use <!-- pagebreak --> to start a new page.'
+        continue
+    }
+    if ($line -ne '<!-- pagebreak -->') {
+        $unsupported = Get-UnsupportedText $line
+        if ($unsupported) {
+            Add-Problem ($i + 1) $unsupported
+            continue
+        }
+    }
     if (-not $isImage -and ($line -replace '\x60[^\x60]+\x60', '') -match $imageStartPattern) {
         Add-Problem ($i + 1) 'Put the image on its own line.'
         continue
@@ -544,6 +581,11 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
         while ($i -lt $lines.Length -and $lines[$i].Contains('|') -and $lines[$i] -notmatch '^Table:') {
             if (($lines[$i] -replace '\x60[^\x60]+\x60', '') -match $imageStartPattern) {
                 Add-Problem ($i + 1) 'An image is inside a table row. Put the image on its own line.'
+                $tableOk = $false
+            }
+            $unsupported = Get-UnsupportedText $lines[$i]
+            if ($unsupported) {
+                Add-Problem ($i + 1) $unsupported
                 $tableOk = $false
             }
             $cells = @(Split-TableRow $lines[$i])
