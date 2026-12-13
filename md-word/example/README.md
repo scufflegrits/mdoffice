@@ -21,6 +21,8 @@ It describes the finished converter in [`../CLAUDE.md`](../CLAUDE.md), so it wil
 
 The numbers are typed in the Markdown so it reads well in VS Code. The converter removes them and Word adds its own, so each number must appear **once**, both on the heading and in the table of contents.
 
+Section 4.1 is the exception. Its Markdown heading is `## 2026 request volumes`, with no section number typed. The year is part of the heading and must stay, so Word shows "4.1 2026 request volumes".
+
 | Number | Heading |
 | --- | --- |
 | 1 | Introduction |
@@ -36,6 +38,7 @@ The numbers are typed in the Markdown so it reads well in VS Code. The converter
 | 3.2.1 | Change the port |
 | 3.2.2 | Check the result |
 | 4 | How requests move |
+| 4.1 | 2026 request volumes |
 | Appendix A | Error Codes |
 | A.1 | Codes and fixes |
 | A.2 | Codes by type |

@@ -36,6 +36,7 @@ revisions:
   - [3.1 Install the software](#31-install-the-software)
   - [3.2 Configure the service](#32-configure-the-service)
 - [4 How requests move](#4-how-requests-move)
+  - [2026 request volumes](#2026-request-volumes)
 - [Appendix A: Error Codes](#appendix-a-error-codes)
   - [A.1 Codes and fixes](#a1-codes-and-fixes)
   - [A.2 Codes by type](#a2-codes-by-type)
@@ -175,6 +176,10 @@ Each request follows the route in [@normal-route].
 Figure: Normal route
 
 When details are missing, the reviewer follows [@missing-details-route] instead.
+
+## 2026 request volumes
+
+This heading starts with a year, not a section number, so the year stays in Word.
 
 # Appendix A: Error Codes
 

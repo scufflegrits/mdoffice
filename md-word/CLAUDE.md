@@ -170,7 +170,7 @@ The footer shows a total that counts only its own part:
 **Default**
 
 - Support as many heading levels as the template defines. Stop on anything deeper.
-- If the development copy already removes typed numbers, keep its rule. Otherwise remove a number only when it has as many parts as the heading has levels: `3` for `#`, `3.2` for `##`, `3.2.1` for `###`. An optional final period is fine. This keeps the year in `## 2026 results`.
+- If the development copy already removes typed numbers, keep its rule. Otherwise remove a number only when it has as many parts as the heading has levels: `3` for `#`, `3.2` for `##`, `3.2.1` for `###`. An optional final period is fine. This keeps the year in `## 2026 results`. `example/example.md` has a heading that tests this.
 - Treat appendix numbers the same way: `A.1` for `##`, `A.2.1` for `###`, and the letter in `# Appendix A: Error Codes`.
 - Typed numbers may be out of date. Word's number wins. Warn when they differ, without stopping, because it can also mean a real number was removed, as in `# 3 ways to install`.
 - Appendix tables and figures appear in the main lists after the body entries.
