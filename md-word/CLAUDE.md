@@ -285,7 +285,7 @@ Check how file share paths must be written to show up in the VS Code preview. Ma
 
 `<!-- pagebreak -->` on its own line starts a new page. The older snapshot already supports this. Keep it.
 
-**Notes, cautions and warnings** each map to a template style. If the template has no matching style, tell the user and let them choose a substitute for the JSON. Never invent formatting in the script.
+**Notes, cautions and warnings** each map to a template style. If the template has no matching style, follow "When something has no match in the template".
 
 **Default**
 
@@ -397,6 +397,20 @@ Messages should say what is wrong and how to fix it, for example:
 ~~~text
 install-server.md, line 42: No table, figure or heading is named 'required-port'. Did you mean 'required-ports'?
 ~~~
+
+### When something has no match in the template
+
+**Decided.** There are two different gaps, and each has its own fix:
+
+| Gap | Example | Fix |
+| --- | --- | --- |
+| The converter does not support the Markdown | A kind of list it has never handled | Update the converter, its tests and `example/example.md` |
+| The template has no style for it | `Warning:` is supported, but the template has no warning style | Ask the group that owns the templates to add the style, then update the JSON |
+
+- The message must say which gap it is, so the engineer knows it is not a mistake in their document. For example: "The template 'misc' has no style for warnings. Ask the template owners to add one."
+- Never invent formatting in the script to cover a missing style. The document would no longer match the template, which is the problem this tool exists to solve.
+
+**Default:** while waiting for a template update, the user may choose an existing style as a stand-in. Record it in the JSON, where it is easy to find and remove, and never choose one silently.
 
 ### Check mode
 
