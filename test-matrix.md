@@ -25,6 +25,7 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | Feature | Automated | Pages (Mac) | Word | Windows | Notes |
 | --- | --- | --- | --- | --- | --- |
 | Frontmatter: title, release, marking | Pass |  Pass |  |  | Cover, header and footer show the values |
+| Each sample template: operations report, procedure guide, technical memo | Pass | Pass |  |  | `all-formatting.md` through all three. Each keeps its own fonts, colours, cover, header and footer. |
 | Frontmatter: document number, signatures, revisions | Not built | Not built |  |  | Waits for the real template's fields |
 | Signature page and revision history | Not built | Not built |  |  |  |
 | Page numbers: roman opening pages, body restarts at 1 | Not built | Not built |  |  |  |
@@ -38,7 +39,7 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | Escapes and entities | Pass | Pass |  |  |  |
 | Code in a sentence, single and double backticks | Pass | Pass |  |  |  |
 | Line breaks, backslash or two spaces | Pass | Pass |  |  |  |
-| Links: inline, angle brackets, bare, defined elsewhere | Pass | Pass |  |  | Blue and underlined in Pages. Clicking them not tried. |
+| Links: inline, angle brackets, bare, defined elsewhere | Pass | Pass |  |  | Blue and underlined in Pages. In the PDF that Pages saves, every link opens its address, email links included. |
 | Bad links reported: files, #headings, undefined names | Pass | Cannot |  |  |  |
 | Bullets, three levels | Pass | Pass |  |  |  |
 | Steps: Word numbers, restart, start at another number | Pass | Pass |  |  |  |
@@ -55,7 +56,7 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | Same picture stored once | Pass | Cannot |  |  |  |
 | Pictures: JPG, GIF, absolute or file share paths | Not built | Not built |  |  | PNG at relative paths only |
 | Captions, List of Tables, List of Figures | Pass | Partly |  |  | Pages leaves the two lists without page numbers |
-| Table of contents | Pass | Pass |  |  | Pages builds its own. Word builds it with F9. |
+| Table of contents | Pass | Pass |  |  | Pages builds its own, and its entries link to their pages in the PDF. Word builds it with F9. |
 | References to tables, figures and headings | Pass | Pass |  |  | Pages shows the text the converter wrote. Updating with F9 needs Word. |
 | References across split files | Pass | Pass |  |  |  |
 | Escaped reference stays as text | Pass | Pass |  |  |  |
