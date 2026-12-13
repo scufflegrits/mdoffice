@@ -1,0 +1,92 @@
+# Test matrix
+
+What has been tested, how, and what is left. Update a row whenever a feature or a test changes.
+
+| Column | Meaning |
+| --- | --- |
+| Automated | Pester tests for md-word, or unittest for md-portal. They check the Word XML or the server, not how a page looks. |
+| Pages (Mac) | Converted, saved as a PDF by Pages and checked by eye, with `md-word/tools/pages-preview.sh`. Close to Word, but not the same. |
+| Word | Opened in desktop Word, fields updated with Ctrl+A then F9, and compared with the template |
+| Windows | Run on a Windows PC, as engineers will |
+
+| Result | Meaning |
+| --- | --- |
+| Pass | Works as `md-word/CLAUDE.md` says it should |
+| Partly | Works, with a difference given in Notes |
+| Fail | Wrong. Notes say what is wrong. |
+| Cannot | This kind of test cannot show it. Notes say why. |
+| Not built | The feature does not exist yet |
+| (blank) | Not tested yet |
+
+Pages results in this file are from 2026-12-13, with the converter as of that day. Word and Windows testing happens at work. This repository does not receive results from there, so the user copies them in when they want to record them here.
+
+## md-word converter
+
+| Feature | Automated | Pages (Mac) | Word | Windows | Notes |
+| --- | --- | --- | --- | --- | --- |
+| Frontmatter: title, release, marking | Pass |  Pass |  |  | Cover, header and footer show the values |
+| Frontmatter: document number, signatures, revisions | Not built | Not built |  |  | Waits for the real template's fields |
+| Signature page and revision history | Not built | Not built |  |  |  |
+| Page numbers: roman opening pages, body restarts at 1 | Not built | Not built |  |  |  |
+| Appendices | Not built | Fail |  |  | Not built. With a numbered template, "Appendix A" is numbered as section 5, and references say "Section 5", with no error |
+| Check mode, every problem listed | Pass | Cannot |  |  | `format-tests/should-stop.md` reports all 18 problems |
+| Headings 1 to 3 | Pass | Pass |  |  |  |
+| Typed section numbers removed, numbered template | Pass | Pass |  |  | Tried with a made-up numbered copy of a sample template. Numbers appear once in headings and contents. |
+| Headings 4 to 6 | Not built | Not built |  |  | Stops. The sample templates have no level 4 style. |
+| Paragraphs joined from several lines | Pass | Pass |  |  |  |
+| Bold, italics, strikethrough, with stars or underscores | Pass | Pass |  |  | `2 * 3 * 4` and `snake_case_name` stay as typed |
+| Escapes and entities | Pass | Pass |  |  |  |
+| Code in a sentence, single and double backticks | Pass | Pass |  |  |  |
+| Line breaks, backslash or two spaces | Pass | Pass |  |  |  |
+| Links: inline, angle brackets, bare, defined elsewhere | Pass | Pass |  |  | Blue and underlined in Pages. Clicking them not tried. |
+| Bad links reported: files, #headings, undefined names | Pass | Cannot |  |  |  |
+| Bullets, three levels | Pass | Pass |  |  |  |
+| Steps: Word numbers, restart, start at another number | Pass | Pass |  |  |  |
+| Commands (`>` lines) | Pass | Pass |  |  | Every character kept |
+| Code blocks, fenced and indented | Pass | Pass |  |  | Shaded as one block |
+| Notes, cautions, warnings | Pass | Pass |  |  | Sample templates have made-up styles |
+| Checklists | Pass | Pass |  |  |  |
+| Content inside list items, three levels deep | Pass | Partly |  |  | A table or picture inside a step is not indented under it |
+| Tables: alignment, formatting in cells, escaped bars | Pass | Pass |  |  |  |
+| Long table, header row repeats | Pass | Partly |  |  | Header repeats on each page. Pages put the caption alone on one page and the table on the next. Check in Word. |
+| Wide table, eight columns | Pass | Partly |  |  | Every column gets the same width, so long words break mid-word. Check in Word. |
+| Pictures: relative paths, spaces, angle brackets, defined elsewhere | Pass | Pass |  |  |  |
+| Pictures: very tall, very wide, tiny | Pass | Pass |  |  | Scaled to the limits in the JSON |
+| Same picture stored once | Pass | Cannot |  |  |  |
+| Pictures: JPG, GIF, absolute or file share paths | Not built | Not built |  |  | PNG at relative paths only |
+| Captions, List of Tables, List of Figures | Pass | Partly |  |  | Pages leaves the two lists without page numbers |
+| Table of contents | Pass | Pass |  |  | Pages builds its own. Word builds it with F9. |
+| References to tables, figures and headings | Pass | Pass |  |  | Pages shows the text the converter wrote. Updating with F9 needs Word. |
+| References across split files | Pass | Pass |  |  |  |
+| Escaped reference stays as text | Pass | Pass |  |  |  |
+| Excluded text (`word-exclude` markers) | Pass | Pass |  |  |  |
+| Page breaks before every kind of paragraph, table and picture | Pass | Pass |  |  | Several in a row make one new page. One at the end does nothing. Step numbers carry on across one inside a list. |
+| Page break markers in the wrong place | Pass | Cannot |  |  | In a sentence: reported. In code: ordinary text. Misspelled: reported. |
+| Landscape pages between portrait pages | Pass | Cannot |  |  | Pages draws every page in one orientation. Needs Word: check the landscape page, its header and footer, and the page numbers either side. |
+| Landscape markers in the wrong place | Pass | Cannot |  |  | Unpaired, empty, inside a list, or running into the next file: reported |
+| Split documents, parts in subfolders | Pass | Pass |  |  | Picture paths relative to each part. Links defined in one part work in another. |
+| Draft watermark on every page | Pass | Partly |  |  | Shown on every page, including the cover. Pages draws it smaller and left of centre. |
+| Other languages and emoji | Pass | Pass |  |  | Accents, Greek, Cyrillic, Chinese, Japanese, Arabic, Hebrew and emoji |
+| Template gaps reported, not invented | Pass | Cannot |  |  |  |
+| `-Finish`: fields and page numbers updated by Word | Not built | Cannot |  |  |  |
+| 80,000 words | Pass | Pass |  |  | About 3 seconds on a Mac |
+
+## md-word config generator
+
+| Feature | Automated | Pages (Mac) | Word | Windows | Notes |
+| --- | --- | --- | --- | --- | --- |
+| Config from a prepared template | Pass | Cannot |  |  | Matches the sample configs |
+| Optional styles: lists, commands, code, notes, checklists, links | Pass | Cannot |  |  |  |
+| Templates as posted, with no tags or bookmarks | Not built | Not built |  |  | Planned. See "Templates as posted" in `md-word/CLAUDE.md`. |
+
+## md-portal
+
+| Feature | Automated | Mac | Word | Windows | Notes |
+| --- | --- | --- | --- | --- | --- |
+| Page, server and four steps | Pass | Pass |  |  | 19 unittests |
+| Every problem listed, with Open in VS Code | Pass | Pass |  |  | Opens the right part of a split document |
+| Browse windows (tkinter) | Cannot | Pass |  |  | Must be checked on Windows |
+| Open in Word, Open folder | Cannot | Pass |  |  |  |
+| Existing Word file: ask before replacing | Pass | Pass |  |  | A file open in Word not tried |
+| Page numbers step | Not built | Not built |  |  | Shows the manual steps |
+| Add or replace a template | Not built | Not built |  |  | On the roadmap |
