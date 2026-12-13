@@ -7,7 +7,7 @@ The rule they test: **every kind of Markdown either converts correctly or stops 
 | File | Must |
 | --- | --- |
 | [`all-formatting.md`](all-formatting.md) | Convert with no problems |
-| [`should-stop.md`](should-stop.md) | Report all 16 problems below and create nothing |
+| [`should-stop.md`](should-stop.md) | Report all 18 problems below and create nothing |
 
 They describe the finished converter, so expect failures until each feature exists. If the template has no level 4 heading or no style for something, that is a gap in the template, not in the converter.
 
@@ -31,9 +31,10 @@ The VS Code preview shows the expected result for most of it. These parts are di
 | Four-space block | Keeps the extra indent and the empty line |
 | Cells | `a \| b` and `x \| y` each show one bar. The last cell is empty. |
 | Excluded text | Only "Before.", "Between." and "After." appear |
+| Landscape pages | Table 5 is alone on a landscape page. The pages before and after it are portrait, the page numbers run on, and there is no blank page before "New page". |
 | Last two lines of the file | Not shown |
 
-**List of Tables:** Table inside a step, Alignment and formatting, No outer bars, One column. These are Tables 1 to 4.
+**List of Tables:** Table inside a step, Alignment and formatting, No outer bars, One column, Landscape table. These are Tables 1 to 5.
 
 **List of Figures:** Figure inside a step, The alt text becomes the caption, Path in angle brackets, Path defined elsewhere. These are Figures 1 to 4.
 
@@ -61,5 +62,7 @@ The wording may differ, but the line and the meaning must match. No other proble
 | 86 | Misspelled marker | The comment is not one the converter knows. |
 | 90 | End without a begin | There is no matching begin. |
 | 94 | Begin without an end | There is no matching end. |
+| 98 | Landscape end without a begin | There is no matching begin. |
+| 102 | Landscape begin without an end | There is no matching end. |
 
 If a line is added to the file, update the numbers here.

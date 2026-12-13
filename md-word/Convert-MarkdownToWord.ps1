@@ -653,6 +653,29 @@ function Find-BodyMarker([xml] $Document, $Ns, [string] $Name) {
     }
 }
 
+# Turns a copy of the body's section settings into those of a later section: it does not restart the page
+# numbers, starts on a new page and has no different first page, so numbering runs on through landscape pages.
+function ConvertTo-FollowingSection([Xml.XmlElement] $Section, $Ns) {
+    $numbering = $Section.SelectSingleNode('w:pgNumType', $Ns)
+    if ($numbering) { [void] $numbering.RemoveAttribute('start', $script:wordNs) }
+    foreach ($name in 'w:titlePg', 'w:type') {
+        $node = $Section.SelectSingleNode($name, $Ns)
+        if ($node) { [void] $Section.RemoveChild($node) }
+    }
+}
+
+# Turns section settings sideways. The margins stay as they are, so the header and footer keep their distance from the edge.
+function ConvertTo-LandscapeSection([Xml.XmlElement] $Section, $Ns) {
+    $size = $Section.SelectSingleNode('w:pgSz', $Ns)
+    $width = $size.GetAttribute('w', $script:wordNs)
+    $height = $size.GetAttribute('h', $script:wordNs)
+    if ([int] $width -lt [int] $height) {
+        [void] $size.SetAttribute('w', $script:wordNs, $height)
+        [void] $size.SetAttribute('h', $script:wordNs, $width)
+    }
+    [void] $size.SetAttribute('orient', $script:wordNs, 'landscape')
+}
+
 function Set-BodyMarkerContent {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
         Justification = 'This helper only updates the in-memory document XML.')]
@@ -918,7 +941,11 @@ function Get-UnsupportedText([string] $Text) {
     $plain = $Text -replace '\x60[^\x60]+\x60', ''
     if ($plain -match $footnotePattern) { return 'Footnotes are not supported yet. Put the note in the text instead.' }
     if ($plain -match '<!--.*?(?:-->|$)') {
-        return "The converter does not know the comment $($Matches[0].Trim()). The only comment it knows is <!-- pagebreak -->."
+        $comment = $Matches[0].Trim()
+        if ($comment -match '^<!--\s*(?:pagebreak|landscape-begin|landscape-end|word-exclude-begin|word-exclude-end)\s*-->$') {
+            return "Put $comment on a line of its own, with nothing else on the line."
+        }
+        return "The converter does not know the comment $comment. The comments it knows are <!-- pagebreak -->, <!-- landscape-begin --> and <!-- landscape-end -->."
     }
     if ($plain -match $htmlPattern) { return "HTML is not supported: $($Matches[0]). Use Markdown instead." }
     Get-LinkProblem $plain
@@ -1198,8 +1225,17 @@ function Test-TemplateStyle([string] $Key, [string] $What, [int] $Line) {
 
 $blocks = [Collections.Generic.List[object]]::new()
 $references = [Collections.Generic.List[object]]::new()
+# The line of an open <!-- landscape-begin -->, and how many blocks came before it.
+$landscapeBegin = -1
+$landscapeBlocks = 0
+function Get-LandscapeEndMessage([int] $Index, [switch] $Before) {
+    $where = if ($Before) { 'before the next begin line' } else { 'after it in the same file' }
+    "This <!-- landscape-begin --> line has no <!-- landscape-end --> line $where. Add one where the landscape pages end."
+}
 for ($i = 0; $i -lt $lines.Length; $i++) {
     $line = $lines[$i].Trim()
+    # The markers work with or without spaces inside the comment, like the exclude markers.
+    if ($line -match '^<!--\s*(?<name>pagebreak|landscape-begin|landscape-end)\s*-->$') { $line = "<!-- $($Matches['name'].ToLowerInvariant()) -->" }
     $delimiter = @()
     if ($line.Contains('|') -and $i + 1 -lt $lines.Length -and $lines[$i + 1].Contains('|')) {
         $delimiter = @(Split-TableRow $lines[$i + 1])
@@ -1210,10 +1246,16 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
     $isFence = $lines[$i] -match $fencePattern -and -not $itemAt.ContainsKey($i)
     # Four spaces at the start of a line make a code block, unless the line continues a paragraph.
     $isIndentedCode = $paragraph.Count -eq 0 -and $line -ne '' -and $lines[$i] -match '^ {4}' -and -not $itemAt.ContainsKey($i)
-    $isBlock = $line -eq '' -or $line -eq '<!-- pagebreak -->' -or $line -match $headingPattern -or
+    $isMarker = $line -in '<!-- pagebreak -->', '<!-- landscape-begin -->', '<!-- landscape-end -->'
+    $isBlock = $line -eq '' -or $isMarker -or $line -match $headingPattern -or
         $isImage -or $isTable -or $itemAt.ContainsKey($i) -or $isCommand -or $isFence -or $fileStarts.Contains($i) -or
         $line -match $notePattern -or $listDepth[$i] -ne $paragraphInfo.Depth
     if ($isBlock) { Close-Paragraph }
+    # Landscape pages begin and end in the same file, so a part can be moved without breaking the next one.
+    if ($fileStarts.Contains($i) -and $landscapeBegin -ge 0) {
+        Add-Problem ($landscapeBegin + 1) (Get-LandscapeEndMessage $landscapeBegin)
+        $landscapeBegin = -1
+    }
     if ($itemAt.ContainsKey($i)) {
         $item = $itemAt[$i]
         $kindName = @{ step = 'steps'; bullet = 'bullets'; check = 'checklist items' }[$item.Kind]
@@ -1289,7 +1331,7 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
         Add-Problem ($i + 1) 'Horizontal lines are not supported. Remove the line, or use <!-- pagebreak --> to start a new page.'
         continue
     }
-    if ($line -ne '<!-- pagebreak -->') {
+    if (-not $isMarker) {
         $unsupported = Get-UnsupportedText $line
         if ($unsupported) {
             Add-Problem ($i + 1) $unsupported
@@ -1308,6 +1350,30 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
     foreach ($name in $lineReferences) { $references.Add(@{ Name = $name; Index = $i }) }
     if ($line -eq '<!-- pagebreak -->') {
         $blocks.Add(@{ Kind = 'break' })
+    } elseif ($line -eq '<!-- landscape-begin -->') {
+        if ($listDepth[$i] -gt 0) {
+            Add-Problem ($i + 1) 'Landscape pages cannot start inside a list. Put <!-- landscape-begin --> on a line of its own, not indented under a list item.'
+        } elseif ($landscapeBegin -ge 0) {
+            Add-Problem ($landscapeBegin + 1) (Get-LandscapeEndMessage $landscapeBegin -Before)
+            $landscapeBegin = $i
+            $landscapeBlocks = $blocks.Count
+        } else {
+            $landscapeBegin = $i
+            $landscapeBlocks = $blocks.Count
+            $blocks.Add(@{ Kind = 'landscape'; Begin = $true })
+        }
+    } elseif ($line -eq '<!-- landscape-end -->') {
+        if ($landscapeBegin -lt 0) {
+            Add-Problem ($i + 1) 'This <!-- landscape-end --> line has no <!-- landscape-begin --> line above it.'
+        } elseif ($listDepth[$i] -gt 0) {
+            Add-Problem ($i + 1) 'Landscape pages cannot end inside a list. Put <!-- landscape-end --> on a line of its own, not indented under a list item.'
+        } else {
+            if (-not ($blocks.GetRange($landscapeBlocks, $blocks.Count - $landscapeBlocks) | Where-Object { $_.Kind -notin 'break', 'landscape' })) {
+                Add-Problem ($landscapeBegin + 1) 'There is nothing between <!-- landscape-begin --> and <!-- landscape-end -->. Remove both lines, or put the wide content between them.'
+            }
+            $blocks.Add(@{ Kind = 'landscape'; Begin = $false })
+            $landscapeBegin = -1
+        }
     } elseif ($line -match $headingPattern) {
         $headingText = $Matches[2].Trim() -replace '[ \t]+#+$', ''
         $level = $Matches[1].Length
@@ -1417,7 +1483,8 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
     }
 }
 Close-Paragraph
-if ($problems.Count -eq 0 -and -not ($blocks | Where-Object { $_.Kind -ne 'break' } | Select-Object -First 1)) {
+if ($landscapeBegin -ge 0) { Add-Problem ($landscapeBegin + 1) (Get-LandscapeEndMessage $landscapeBegin) }
+if ($problems.Count -eq 0 -and -not ($blocks | Where-Object { $_.Kind -notin 'break', 'landscape' } | Select-Object -First 1)) {
     Add-Problem $null 'The Markdown file has no document content.'
 }
 
@@ -1589,12 +1656,56 @@ try {
             }
             $script:referenceFields[$block.Name] = $field
         }
+        # Landscape pages are sections of their own. Each break is written as a paragraph with an empty placeholder for
+        # its section settings, which are filled in once the body is in place, from the section the body sits in.
+        $bodySection = $markers.body.SelectSingleNode('following-sibling::w:p/w:pPr/w:sectPr', $ns)
+        if (-not $bodySection) { $bodySection = $doc.SelectSingleNode('/w:document/w:body/w:sectPr', $ns) }
+        $pageConfig = $config
+        $landscapeConfig = $config
+        if ($blocks | Where-Object { $_.Kind -eq 'landscape' } | Select-Object -First 1) {
+            $size = if ($bodySection) { $bodySection.SelectSingleNode('w:pgSz', $ns) }
+            $margins = if ($bodySection) { $bodySection.SelectSingleNode('w:pgMar', $ns) }
+            if (-not $size -or -not $margins) { throw 'The template has no page size for its body, so landscape pages cannot be made.' }
+            $long = [Math]::Max([int] $size.GetAttribute('w', $wordNs), [int] $size.GetAttribute('h', $wordNs))
+            $landscapeWidth = ($long - [int] $margins.GetAttribute('left', $wordNs) - [int] $margins.GetAttribute('right', $wordNs)) / 1440
+            $landscapeConfig = $config.PSObject.Copy()
+            $landscapeConfig.pageWidthInches = $landscapeWidth
+            $landscapeConfig.maxImageWidthInches = [Math]::Max([double] $config.maxImageWidthInches, $landscapeWidth)
+        }
+        $lastContent = -1
+        for ($k = 0; $k -lt $blocks.Count; $k++) { if ($blocks[$k].Kind -notin 'break', 'landscape') { $lastContent = $k } }
+        $sectionBreaks = [Collections.Generic.List[bool]]::new()
+        $sectionContent = $false
+        $afterSectionBreak = $false
+        $landscapeLast = $false
+        $blockIndex = -1
         $body = [Text.StringBuilder]::new()
         $bodyBreak = $markers.body.SelectSingleNode('w:pPr/w:pageBreakBefore', $ns)
         $newPage = $null -ne $bodyBreak -and $bodyBreak.GetAttribute('val', $wordNs) -notin 'false', '0', 'off'
         foreach ($block in $blocks) {
+            $blockIndex++
             switch ($block.Kind) {
-                'break' { $newPage = $true; continue }
+                # A section break already starts a new page, so a page break straight after one would leave a blank page.
+                'break' { if (-not $afterSectionBreak) { $newPage = $true }; continue }
+                'landscape' {
+                    # A section break is needed only where there is something before it and something after it.
+                    $landscape = -not $block.Begin
+                    if ($block.Begin -and -not $sectionContent) {
+                        # Nothing comes before, so the landscape pages start the body.
+                    } elseif (-not $block.Begin -and $blockIndex -gt $lastContent) {
+                        # Nothing comes after, so the body's own section is the landscape one.
+                        $landscapeLast = $true
+                    } else {
+                        [void] $body.Append(('<w:p><w:pPr><w:pStyle w:val="{0}"/><w:sectPr w:rsidR="MarkdownSection{1}"/></w:pPr></w:p>' -f
+                            (ConvertTo-XmlText $config.styles.body), $sectionBreaks.Count))
+                        $sectionBreaks.Add($landscape)
+                        $afterSectionBreak = $true
+                    }
+                    $pageConfig = if ($block.Begin) { $landscapeConfig } else { $config }
+                    $sectionContent = $false
+                    $newPage = $false
+                    continue
+                }
                 'heading' {
                     # A template that numbers its headings shows Word's number, so a typed one would appear twice.
                     $shown = if ($headingsNumbered -and $block.Parts.Kind -eq 'number') { $block.Parts.Rest } else { $block.Text }
@@ -1637,10 +1748,10 @@ try {
                     if ($above) { [void] $body.Append($captionXml) }
                     if ($kind -eq 'table') {
                         if ($newPage -and -not $above) { [void] $body.Append((Format-WordParagraph $config.styles.body '' -NewPage)) }
-                        [void] $body.Append((Format-WordTable -Rows $block.Rows -Alignments $block.Alignments -Config $config))
+                        [void] $body.Append((Format-WordTable -Rows $block.Rows -Alignments $block.Alignments -Config $pageConfig))
                     } else {
                         $image = @{ Id = $nextId++; Bytes = $block.Bytes; Alt = $block.Alt; Size = $block.Size }
-                        $drawing = Add-Image -Image $image -Relations $rels -Zip $zip -Config $config -Stored $storedImages
+                        $drawing = Add-Image -Image $image -Relations $rels -Zip $zip -Config $pageConfig -Stored $storedImages
                         [void] $body.Append((Format-WordParagraph $config.styles.image $drawing -NewPage:($newPage -and -not $above)))
                     }
                     if (-not $above) { [void] $body.Append($captionXml) }
@@ -1697,8 +1808,18 @@ try {
                 }
             }
             if ($block.Kind -ne 'break') { $newPage = $false }
+            if ($block.Kind -notin 'break', 'landscape') { $sectionContent = $true; $afterSectionBreak = $false }
         }
         Set-BodyMarkerContent -Marker $markers.body -Markup $body.ToString()
+        for ($k = 0; $k -lt $sectionBreaks.Count; $k++) {
+            $placeholder = $doc.SelectSingleNode("//w:sectPr[@w:rsidR='MarkdownSection$k']", $ns)
+            $section = $bodySection.CloneNode($true)
+            if ($k -gt 0) { ConvertTo-FollowingSection $section $ns }
+            if ($sectionBreaks[$k]) { ConvertTo-LandscapeSection $section $ns }
+            [void] $placeholder.ParentNode.ReplaceChild($section, $placeholder)
+        }
+        if ($sectionBreaks.Count -gt 0) { ConvertTo-FollowingSection $bodySection $ns }
+        if ($landscapeLast) { ConvertTo-LandscapeSection $bodySection $ns }
         $toc = Format-WordIndex -Instruction (Get-TocInstruction $config $styleNames) -Entries ($allIndexes.contents.ToArray()) -FallbackStyle $config.styles.tocEntries[0]
         $listTables = Format-WordIndex -Instruction ('TOC \h \z \c "{0}"' -f $config.captions.table.label) -Entries ($allIndexes.tables.ToArray()) -FallbackStyle $config.styles.exhibitEntries
         $listFigures = Format-WordIndex -Instruction ('TOC \h \z \c "{0}"' -f $config.captions.figure.label) -Entries ($allIndexes.figures.ToArray()) -FallbackStyle $config.styles.exhibitEntries

@@ -92,3 +92,11 @@ End without a begin:
 Begin without an end:
 
 <!-- word-exclude-begin -->
+
+Landscape end without a begin:
+
+<!-- landscape-end -->
+
+Landscape begin without an end:
+
+<!-- landscape-begin -->

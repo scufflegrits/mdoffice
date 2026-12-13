@@ -377,6 +377,42 @@ See `tests/Exclude.Tests.ps1`.
 
 `<!-- pagebreak -->` on its own line starts a new page. The older snapshot already supports this. Keep it.
 
+**Built in this repository, for comparison.** The paragraph after the marker gets `w:pageBreakBefore`, whatever kind it is. For a table with its caption above, the caption gets it. For a picture with its caption below, the picture does.
+- **Several in a row** make one new page, and a marker at the end of the document does nothing, so neither leaves a blank page.
+- **Spacing.** The marker works with or without spaces inside the comment, as `<!--pagebreak-->` or `<!-- pagebreak -->`. The landscape markers work the same way.
+- **Inside a list** it starts a new page without ending the list, so step numbers carry on.
+- **In the wrong place.** In a code block it is ordinary text. In a sentence it stops the conversion with "Put <!-- pagebreak --> on a line of its own".
+
+See `tests/PageBreaks.Tests.ps1`.
+
+**Landscape pages**
+
+The user asked for landscape pages between portrait ones, and left the Markdown for it to the planner. **Default**, to confirm with the user if the development copy already has another way:
+
+~~~markdown
+<!-- landscape-begin -->
+
+| A wide table | ... |
+Table: Wide table
+
+<!-- landscape-end -->
+~~~
+
+- Everything between the markers goes on landscape pages, and the pages after them are portrait again. The markers are hidden in the VS Code preview, like the exclude markers.
+- Page numbers run on through the landscape pages. See "Document structure and page numbers".
+- A begin without an end, an end without a begin, a second begin before the end, nothing between the markers, a marker indented inside a list, and a landscape part that runs into the next file of a split document each stop the conversion.
+
+**Word details.** Each change of orientation is a new section. Copy the section settings of the section the body is in, with the page width and height swapped and `w:orient="landscape"`. Keep the margins and the header and footer references, so the same header and footer appear. Only the first body section may restart page numbers or have a different first page. Every later one continues.
+
+**Built in this repository, for comparison.**
+- **Sections.** Each break is an empty paragraph holding the section settings. A break is added only where there is content on both sides: landscape pages at the very start of the body need no portrait section before them, and at the very end the body's own section becomes landscape.
+- **Page numbers.** The `w:start` of `w:pgNumType`, `w:titlePg` and `w:type` are kept only on the first body section.
+- **Width.** Tables and images inside the markers use the landscape text width. The image height limit stays the same.
+- **Page breaks.** A `<!-- pagebreak -->` straight after a section break is ignored, because the section already starts a new page.
+- **Not yet confirmed in Word.** Pages on a Mac draws every page in one orientation, so it cannot show this. It has been checked only in the XML. Open `format-tests/all-formatting.md` converted, and check the landscape page, its header and footer, and the page numbers either side.
+
+See `tests/Landscape.Tests.ps1`.
+
 **Notes, cautions and warnings** each map to a template style. If the template has no matching style, follow "When something has no match in the template".
 
 **Default**
@@ -599,7 +635,7 @@ install-server.md, line 42: No table, figure or heading is named 'required-port'
 - Offer a machine-readable result for the portal, such as JSON with `file`, `line` and `message` for each problem. Use a different exit code for "problems found" than for "the check itself failed".
 - The finishing step should also be able to run by itself on an existing Word file, because the portal runs it as a separate step.
 
-**Built in this repository, for comparison.** The converter here has `-Check`. It prints `{"problems": [{"file", "line", "message"}]}` and exits with 0, 2 for problems, or 1 when the check could not run. Document problems are collected with `Add-Problem` instead of thrown; setup problems, such as a broken template, still stop at once. A table whose header is wrong is reported once, not once per row. A conversion with problems lists them all and creates nothing. It checked 80,000 words in 0.3 seconds, against 2 seconds for a full conversion. See `tests/Check.Tests.ps1`. It also stops on underlined headings, horizontal lines, footnotes, HTML tags and unknown comments, in text, headings and table cells, instead of passing them through as text. Web and email addresses in angle brackets, and anything inside backticks, are not mistaken for HTML. On `format-tests/should-stop.md` it finds all 16 listed problems.
+**Built in this repository, for comparison.** The converter here has `-Check`. It prints `{"problems": [{"file", "line", "message"}]}` and exits with 0, 2 for problems, or 1 when the check could not run. Document problems are collected with `Add-Problem` instead of thrown; setup problems, such as a broken template, still stop at once. A table whose header is wrong is reported once, not once per row. A conversion with problems lists them all and creates nothing. It checked 80,000 words in 0.3 seconds, against 2 seconds for a full conversion. See `tests/Check.Tests.ps1`. It also stops on underlined headings, horizontal lines, footnotes, HTML tags and unknown comments, in text, headings and table cells, instead of passing them through as text. Web and email addresses in angle brackets, and anything inside backticks, are not mistaken for HTML. On `format-tests/should-stop.md` it finds all 18 listed problems.
 
 ### Gaps seen in the older snapshot
 
@@ -666,6 +702,7 @@ Try the appendix page numbers early. They depend most on how the template is bui
 - On a Mac, `tools/pages-preview.sh` turns a converted file into page pictures through Pages. It is closer to Word than reading the XML, but not the same. See `tools/README.md`.
 - `example/example.md` uses the formatting engineers need most, and `example/README.md` lists what the Word file should show. Use it as the main end-to-end test. `format-tests/` covers every other variation, plus mistakes that must be reported. Parts will fail until their features exist, so use the list to track progress. Keep both up to date as features are added.
 - Use made-up content in tests and samples.
+- Record what was tested, and how, in `../test-matrix.md`.
 - Keep the README in step with the syntax engineers use.
 - Keep progress notes in a separate file, not here. New versions of this file will be pulled from the public repository, and local edits would conflict.
 

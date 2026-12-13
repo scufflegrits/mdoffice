@@ -218,6 +218,19 @@ A second block.
 
 After.
 
+# Landscape pages
+
+The table below is on a landscape page of its own. The pages before and after it are portrait.
+
+<!-- landscape-begin -->
+
+| Region | Primary site | Backup site | Failover time | Owner | Contact | Queue | Notes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| North | Hall 7 | Hall 2 | 15 minutes | Operations | duty@example.com | NORTH-1 | Needs approval before a test |
+Table: Landscape table
+
+<!-- landscape-end -->
+
 <!-- pagebreak -->
 
 # New page
