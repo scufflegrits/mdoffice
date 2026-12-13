@@ -65,6 +65,7 @@ The tool separates content from formatting:
 - The JSON is a map: style names, locations and settings. The template `.docx` travels with it, and the converter copies that file so the cover, headers and footers stay exact.
 - Template details, such as style names, belong in the JSON and never in the script. Extend the JSON when a new feature needs a new style or location.
 - Steps 1 and 2 read and write the `.docx` XML directly. Do not build the document through Word COM automation. It is slower, can hang on a dialog, and Word may add its own formatting.
+- Do not switch to a Word-building library such as OfficeIMO or PSWriteOffice. One was tried and could not number appendix pages A-1 without the same direct XML editing. See `research/officeimo-trial.md`.
 
 ## Requirements
 

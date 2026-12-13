@@ -61,6 +61,8 @@ The portal is named and structured so that another converter can sit behind it. 
 
 Slides need their own Markdown rules, such as a new slide at each heading. A long document will not turn into a good slide deck by itself.
 
+Before building it, review OfficeIMO's PowerPoint library. It was rejected for Word, but its PowerPoint support was not tested. See `../md-word/research/officeimo-trial.md`.
+
 ### Run on a server
 
 - Choosing a file becomes an upload, so images and split documents need a folder or ZIP.
