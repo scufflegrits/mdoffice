@@ -1225,6 +1225,8 @@ function Test-TemplateStyle([string] $Key, [string] $What, [int] $Line) {
 
 $blocks = [Collections.Generic.List[object]]::new()
 $references = [Collections.Generic.List[object]]::new()
+# Reference names of figures whose picture is a Mermaid diagram, which is not drawn yet. See "Mermaid diagrams" in CLAUDE.md.
+$undrawnFigures = [Collections.Generic.HashSet[string]]::new()
 # The line of an open <!-- landscape-begin -->, and how many blocks came before it.
 $landscapeBegin = -1
 $landscapeBlocks = 0
@@ -1288,6 +1290,18 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
             # Everything after an unclosed fence is code, so nothing more in this file can be checked sensibly.
             Add-Problem ($start + 1) "The code block has no closing $mark line. Add one after the last line of code."
             $i--
+            continue
+        }
+        # Mermaid diagrams are planned, not built. Until then a diagram must not appear as its source code.
+        $info = $lines[$start].Trim().Substring($mark.Length).Trim()
+        if (($info -split '\s+')[0] -eq 'mermaid') {
+            Add-Problem ($start + 1) ('Mermaid diagrams are not drawn yet. Draw this one with the mermaid-guides tools, save it as a ' +
+                'PNG, and add it as a picture with its Figure: caption.')
+            # Its caption, and references to it, would only repeat the same problem.
+            if ($i + 1 -lt $lines.Length -and -not $fileStarts.Contains($i + 1) -and $lines[$i + 1] -match '^\s*Figure:\s*(?<caption>\S.*)$') {
+                [void] $undrawnFigures.Add((ConvertTo-ReferenceName $Matches['caption']))
+                $i++
+            }
             continue
         }
         if (Test-TemplateStyle -Key 'code' -What 'code blocks' -Line ($start + 1)) {
@@ -1498,6 +1512,7 @@ foreach ($block in $blocks) {
 }
 foreach ($reference in $references) {
     $name = $reference.Name.ToLowerInvariant()
+    if ($undrawnFigures.Contains($name) -and -not $targets.ContainsKey($name)) { continue }
     if (-not $targets.ContainsKey($name)) {
         $message = "No table, figure or heading is named '$($reference.Name)'."
         $closest = $targets.Keys | Sort-Object { Get-EditDistance $name $_ }, { $_ } | Select-Object -First 1

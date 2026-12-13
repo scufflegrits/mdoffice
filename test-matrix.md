@@ -30,7 +30,7 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | Signature page and revision history | Not built | Not built |  |  |  |
 | Page numbers: roman opening pages, body restarts at 1 | Not built | Not built |  |  |  |
 | Appendices | Not built | Fail |  |  | Not built. With a numbered template, "Appendix A" is numbered as section 5, and references say "Section 5", with no error |
-| Check mode, every problem listed | Pass | Cannot |  |  | `format-tests/should-stop.md` reports all 18 problems |
+| Check mode, every problem listed | Pass | Cannot |  |  | `format-tests/should-stop.md` reports all 19 problems |
 | Headings 1 to 3 | Pass | Pass |  |  |  |
 | Typed section numbers removed, numbered template | Pass | Pass |  |  | Tried with a made-up numbered copy of a sample template. Numbers appear once in headings and contents. |
 | Headings 4 to 6 | Not built | Not built |  |  | Stops. The sample templates have no level 4 style. |
@@ -54,7 +54,8 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | Pictures: relative paths, spaces, angle brackets, defined elsewhere | Pass | Pass |  |  |  |
 | Pictures: very tall, very wide, tiny | Pass | Pass |  |  | Scaled to the limits in the JSON |
 | Same picture stored once | Pass | Cannot |  |  |  |
-| Mermaid diagrams drawn as figures | Not built | Not built |  |  | Planned. See "Mermaid diagrams" in `md-word/CLAUDE.md`. Today a Mermaid block shows its source as code. |
+| Mermaid blocks stop until diagrams are drawn | Pass | Cannot |  |  | Reported at the opening fence. Its caption and references are not reported again. A Mermaid block shown inside a longer fence stays code. |
+| Mermaid diagrams drawn as figures | Not built | Not built |  |  | Planned. See "Mermaid diagrams" in `md-word/CLAUDE.md`. A prototype drew diagrams in headless Brave from PowerShell 7. |
 | Pictures: JPG, GIF, absolute or file share paths | Not built | Not built |  |  | PNG at relative paths only |
 | Captions, List of Tables, List of Figures | Pass | Partly |  |  | Pages leaves the two lists without page numbers |
 | Table of contents | Pass | Pass |  |  | Pages builds its own, and its entries link to their pages in the PDF. Word builds it with F9. |

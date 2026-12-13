@@ -7,7 +7,7 @@ The rule they test: **every kind of Markdown either converts correctly or stops 
 | File | Must |
 | --- | --- |
 | [`all-formatting.md`](all-formatting.md) | Convert with no problems |
-| [`should-stop.md`](should-stop.md) | Report all 18 problems below and create nothing |
+| [`should-stop.md`](should-stop.md) | Report all 19 problems below and create nothing |
 
 They describe the finished converter, so expect failures until each feature exists. If the template has no level 4 heading or no style for something, that is a gap in the template, not in the converter.
 
@@ -64,5 +64,6 @@ The wording may differ, but the line and the meaning must match. No other proble
 | 94 | Begin without an end | There is no matching end. |
 | 98 | Landscape end without a begin | There is no matching begin. |
 | 102 | Landscape begin without an end | There is no matching end. |
+| 106 | Mermaid diagram | Diagrams are not drawn yet. Draw it with the mermaid-guides tools and add it as a picture. |
 
 If a line is added to the file, update the numbers here.

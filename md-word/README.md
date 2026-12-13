@@ -115,6 +115,7 @@ sections:
 - Indent anything that belongs to a step or bullet, such as sub-steps, bullets, commands, notes, code and extra paragraphs, so it lines up with the item's text. This is three spaces under `1.` and two under `-`, as in the VS Code preview. Text that is not indented ends the list.
 - Write a checklist item as `- [ ] Backup completed`, or `- [x]` for one already done. Word shows a plain box symbol, not a clickable control.
 - Put command output or file contents in a code block between ` ``` ` or `~~~` lines, or indent each line by four spaces. Every line is kept exactly as typed, and nothing inside is read as Markdown.
+- Mermaid diagrams are not drawn yet, so a ` ```mermaid ` block stops the conversion. For now, draw the diagram with the mermaid-guides tools, save it as a PNG, and add it as a picture with a `Figure:` caption.
 - Start a line with `>` for a command, such as `> systemctl stop example`. Each `>` line stays on its own line, and everything after `> ` is kept exactly as typed.
 - Start a paragraph with `Note:`, `Caution:` or `Warning:` to use the template's style for it. If the template has no such style, the converter says so, and names it as a template gap, not a mistake in the document.
 

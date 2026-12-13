@@ -100,3 +100,10 @@ Landscape end without a begin:
 Landscape begin without an end:
 
 <!-- landscape-begin -->
+
+Mermaid diagram, not drawn yet:
+
+```mermaid
+flowchart TD
+  A --> B
+```
