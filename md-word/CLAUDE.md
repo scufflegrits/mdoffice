@@ -704,6 +704,21 @@ A version number means PowerShell can start Word. It does not prove that updatin
 - **The engineer's own Edge.** Run it with Edge open on several tabs. Check that nothing in it closes, reloads or opens.
 - **The picture.** Compare a template diagram's PNG with GitHub's drawing of it, and time a document with several diagrams.
 
+**Tried in a Windows 11 lab VM on 2026-12-13.** The prototype ran from PowerShell 7.7.1 over SSH, with Edge 159, no Edge policies set, and Microsoft Defender only. Results:
+
+- It found Edge at `${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe`.
+- It drew the full mermaid-guides flowchart template and a small diagram. Both pictures matched the Mac's, with HTML labels on white backgrounds. It also reported a broken diagram. The diagram line in that error's `hash.loc` (2) and the line in Mermaid's own message ("line 4") differed, which is another reason to use `hash.loc` and remove Mermaid's message line.
+- It took 6 to 7 seconds in all:
+  - about 3 to 4 seconds to start Edge
+  - 1.2 seconds to load Mermaid
+  - 0.7 seconds to draw
+  - the rest to stop Edge
+
+  On the Mac with Brave the whole job took 1 second. Expect a few seconds on a work PC. That is one more reason for the cache.
+- A normal Edge window was open on the VM's desktop with 10 processes. All 10 were still running afterwards. Nothing from the test was left running, its profile folder was deleted, and Defender reported nothing.
+
+A work PC can still differ, with its policies, its security software and a signed-in work profile. So the "Try first" list still applies there.
+
 **Fallbacks.** If Edge cannot be used, the portal page, which already runs in Edge, could draw diagrams with the same `mermaid.min.js` and fill the same cache. The converter would then stop on any diagram with no cached picture. The last resort is today's: the engineer draws the diagram with the mermaid-guides tools and adds a PNG picture.
 
 **Smaller points**
