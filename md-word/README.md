@@ -93,6 +93,10 @@ It prints JSON, with the file, line and message of each problem, and exits with 
 
 Add `status: draft` to the frontmatter, or `-Draft` to the command, to put a faint diagonal DRAFT on every page, including the cover. Leave `status` out for a finished document. Any other value stops the conversion. `-Draft` can add the watermark, but cannot remove one that the frontmatter asks for.
 
+## Table widths
+
+Tables span the text area in portrait and landscape. The converter estimates each column’s width from its longest displayed cell, including the header. A description can get up to about four times as much space as a short identifier. Adding spaces to the Markdown separator row has no effect.
+
 ## Split a long document
 
 Maintain sections and appendices in separate Markdown files and convert them into one DOCX. Select the main file in the portal. Its YAML lists the files in reading order.

@@ -218,11 +218,16 @@ function ConvertFrom-InlineMarkdown([string] $Text) {
 }
 
 # The text a reader sees, without formatting. Used for names, captions and the table of contents.
-function Get-InlinePlainText([string] $Text) {
+function Get-InlinePlainText([string] $Text, [switch] $IncludeReferences) {
     $plain = [Text.StringBuilder]::new()
     foreach ($segment in (ConvertFrom-InlineMarkdown $Text)) {
         if ($segment.Break) { [void] $plain.Append(' ') }
         elseif (-not $segment.Ref) { [void] $plain.Append($segment.Text) }
+        elseif ($IncludeReferences) {
+            $target = $script:referenceFields[$segment.Ref.ToLowerInvariant()]
+            if ($target) { [void] $plain.Append($target.Prefix).Append($target.Result) }
+            else { [void] $plain.Append($segment.Text) }
+        }
     }
     $plain.ToString()
 }
@@ -486,12 +491,33 @@ function Split-TableRow([string] $Line) {
 
 function Format-WordTable([object[]] $Rows, [string[]] $Alignments, $Config) {
     $columns = $Rows[0].Count
-    $width = [int] ($Config.pageWidthInches * 1440 / $columns)
+    # Use the longest visible cell, including the header. The square root and
+    # length bounds keep even very long descriptions within a 4:1 width ratio.
+    $weights = [double[]]::new($columns)
+    $totalWeight = 0.0
+    for ($column = 0; $column -lt $columns; $column++) {
+        $length = 6
+        foreach ($row in $Rows) {
+            $length = [Math]::Max($length, (Get-InlinePlainText $row[$column] -IncludeReferences).Length)
+            if ($length -ge 96) { break }
+        }
+        $weights[$column] = [Math]::Sqrt([Math]::Min(96, $length))
+        $totalWeight += $weights[$column]
+    }
+    $tableWidth = [int] ($Config.pageWidthInches * 1440)
+    $widths = [int[]]::new($columns)
+    $cumulative = 0.0
+    $left = 0
     $style = ConvertTo-XmlText $Config.styles.table
     $xml = [Text.StringBuilder]::new()
-    [void] $xml.Append(('<w:tbl><w:tblPr><w:tblStyle w:val="{0}"/><w:tblW w:w="5000" w:type="pct"/><w:tblLook w:val="04A0" w:firstRow="1" w:noVBand="1"/></w:tblPr><w:tblGrid>' -f $style))
+    [void] $xml.Append(('<w:tbl><w:tblPr><w:tblStyle w:val="{0}"/><w:tblW w:w="5000" w:type="pct"/><w:tblLayout w:type="fixed"/><w:tblLook w:val="04A0" w:firstRow="1" w:noVBand="1"/></w:tblPr><w:tblGrid>' -f $style))
     for ($i = 0; $i -lt $columns; $i++) {
-        [void] $xml.Append(('<w:gridCol w:w="{0}"/>' -f $width))
+        # Round boundaries so column widths sum to the section width in twips.
+        $cumulative += $weights[$i]
+        $right = [int] ($tableWidth * $cumulative / $totalWeight)
+        $widths[$i] = $right - $left
+        $left = $right
+        [void] $xml.Append(('<w:gridCol w:w="{0}"/>' -f $widths[$i]))
     }
     [void] $xml.Append('</w:tblGrid>')
     for ($r = 0; $r -lt $Rows.Count; $r++) {
@@ -500,7 +526,7 @@ function Format-WordTable([object[]] $Rows, [string[]] $Alignments, $Config) {
         [void] $xml.Append('</w:trPr>')
         for ($column = 0; $column -lt $columns; $column++) {
             $runs = ConvertTo-InlineRun $Rows[$r][$column] -Bold:($r -eq 0)
-            [void] $xml.Append(('<w:tc><w:tcPr><w:tcW w:w="{0}" w:type="dxa"/></w:tcPr>' -f $width))
+            [void] $xml.Append(('<w:tc><w:tcPr><w:tcW w:w="{0}" w:type="dxa"/></w:tcPr>' -f $widths[$column]))
             [void] $xml.Append((Format-WordParagraph $Config.styles.cell $runs -Alignment $Alignments[$column]))
             [void] $xml.Append('</w:tc>')
         }

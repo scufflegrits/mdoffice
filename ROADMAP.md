@@ -18,7 +18,7 @@ Use the [work-PC checklist](work-pc-checks.md) on 14 December. Keep machine-spec
 ## Current development
 
 1. **Appendices — implemented, pending Word verification.** The converter assigns letters by order and restarts captions and chapter page numbers. Regression tests cover the former “Section 5” error and swapped appendix files. Check the [appendix example](md-word/format-tests/appendices.md) in Word after updating fields. Verify that the contents and footer both show the chapter prefix.
-2. **Table widths.** Compare a short identifier column with a long description column. Give the description more room while keeping the table within the margins.
+2. **Table widths — implemented, pending Word verification.** Compare a short identifier column with a long description column in portrait and landscape. Check that the description gets more room and the table stays within the margins.
 3. **Draft checkbox.** Expose the converter's `-Draft` option in the portal. A document marked `status: draft` must retain its watermark regardless of the checkbox.
 
 ## Proposed delivery order
