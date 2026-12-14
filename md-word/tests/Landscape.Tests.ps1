@@ -50,9 +50,8 @@ BeforeAll {
         @((& pwsh -NoProfile -File $Converter -Markdown $markdown -TemplateConfig $Config -Check | ConvertFrom-Json).problems)
     }
 
-    # A copy of the sample template whose body restarts its page numbers at 1 and has a different first page.
-    function script:New-RestartingTemplate {
-        $folder = Join-Path $TestDrive 'restarting'
+    function script:New-SectionTemplate([switch] $RemoveCoverBreak) {
+        $folder = Join-Path $TestDrive ([guid]::NewGuid())
         New-Item -ItemType Directory -Force $folder | Out-Null
         $data = Get-Content -Raw $Config | ConvertFrom-Json
         $template = Join-Path $folder 'template.docx'
@@ -62,9 +61,18 @@ BeforeAll {
             $entry = $zip.GetEntry('word/document.xml')
             $reader = [IO.StreamReader]::new($entry.Open())
             try { $xml = $reader.ReadToEnd() } finally { $reader.Dispose() }
-            $last = $xml.LastIndexOf('<w:sectPr')
-            $tail = $xml.Substring($last) -replace '<w:cols ', '<w:pgNumType w:start="1"/><w:cols ' -replace '<w:docGrid ', '<w:titlePg/><w:docGrid '
-            $xml = $xml.Substring(0, $last) + $tail
+            if ($RemoveCoverBreak) {
+                $document = [xml] $xml
+                $ns = [Xml.XmlNamespaceManager]::new($document.NameTable)
+                $ns.AddNamespace('w', $WordNs)
+                $cover = $document.SelectSingleNode('/w:document/w:body/w:p/w:pPr/w:sectPr', $ns)
+                [void] $cover.ParentNode.RemoveChild($cover)
+                $xml = $document.OuterXml
+            } else {
+                $last = $xml.LastIndexOf('<w:sectPr')
+                $tail = $xml.Substring($last) -replace '<w:cols ', '<w:pgNumType w:start="1"/><w:cols ' -replace '<w:docGrid ', '<w:titlePg/><w:docGrid '
+                $xml = $xml.Substring(0, $last) + $tail
+            }
             $entry.Delete()
             $writer = [IO.StreamWriter]::new($zip.CreateEntry('word/document.xml').Open())
             try { $writer.Write($xml) } finally { $writer.Dispose() }
@@ -77,6 +85,24 @@ BeforeAll {
 }
 
 Describe 'Landscape pages' {
+    It 'rejects a shared cover and contents section during checking, conversion and extraction' {
+        $configPath = New-SectionTemplate -RemoveCoverBreak
+        $template = (Get-Content -Raw $configPath | ConvertFrom-Json).template
+        $markdown = New-Markdown 'Body text.'
+        $output = [IO.Path]::ChangeExtension($markdown, '.docx')
+        $extractor = Join-Path $PSScriptRoot '../New-WordTemplateConfig.ps1'
+        $extracted = Join-Path $TestDrive 'extracted.json'
+        $message = '*needs its own section*'
+
+        $check = & pwsh -NoProfile -File $Converter -Markdown $markdown -TemplateConfig $configPath -Check 2>&1
+        $LASTEXITCODE | Should -Be 1
+        ($check | Out-String) | Should -BeLike $message
+        { & $Converter -Markdown $markdown -TemplateConfig $configPath -Output $output } | Should -Throw $message
+        $output | Should -Not -Exist
+        { & $extractor -Template $template -Output $extracted } | Should -Throw $message
+        $extracted | Should -Not -Exist
+    }
+
     It 'numbers opening pages from i and the body from 1 in <_>' -ForEach @('operations-report','procedure-guide','technical-memo') {
         $path = Join-Path $PSScriptRoot "../../md-portal/templates/$_/template.json"
         $sections = @(Get-Section "Body text." $path)
@@ -129,7 +155,7 @@ Table: Details
     }
 
     It 'restarts page numbers only at the start of the body, so they run on through landscape pages' {
-        $template = New-RestartingTemplate
+        $template = New-SectionTemplate
         $sections = @(Get-Section "Before.`n`n<!-- landscape-begin -->`n`n$Table`n<!-- landscape-end -->`n`nAfter.`n" $template)
         $body = $sections[-3..-1]
         @($body.Start) | Should -Be @(1, $null, $null)
