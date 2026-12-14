@@ -114,7 +114,7 @@ window.portal = (() => {
       const name = file.split('\\').pop().replace(/\.md$/i, '.docx');
       if (scenario.value === 'locked') return { ok: false, message: `${name} is open in Word. Close it, then convert again.` };
       if (scenario.value === 'exists' && !replace) return { ok: false, exists: true, name, folder };
-      return { ok: true, name, folder };
+      return { ok: true, name, folder, resultId: 'example' };
     },
     async updatePages() {
       await wait(900);

@@ -134,9 +134,36 @@ class PortalTest(unittest.TestCase):
                 job['templateId'] = template
                 self.assertEqual(self.call('checkMarkdown', **job)['result'], {'ok': True})
                 result = self.call('createWord', **job, replace=True)['result']
+                self.assertTrue(result.pop('resultId'))
                 self.assertEqual(result, {'ok': True, 'name': self.word.name, 'folder': str(self.folder)})
                 with zipfile.ZipFile(self.word) as document:
                     self.assertIn(b'Service Request Intake', document.read('word/document.xml'))
+
+    def test_finishing_the_saved_document(self):
+        job = self.choose()
+        first = self.call('createWord', **job)['result']['resultId']
+        saved = self.word.read_bytes()
+        fallback = self.call('updatePages', resultId=first)['result']
+        self.assertFalse(fallback['ok'])
+        self.assertIn('not enabled', fallback['message'])
+        self.assertEqual(self.word.read_bytes(), saved)
+        second = self.call('createWord', **job, replace=True)['result']['resultId']
+        with unittest.mock.patch.object(portal_server, 'run_powershell') as run:
+            self.assertTrue(self.portal.updatePages(first)['unavailable'])
+            run.assert_not_called()
+            run.return_value = {'ok': True, 'output': '{"status":"updated","issues":[]}'}
+            self.assertTrue(self.portal.updatePages(second)['ok'])
+            run.assert_called_once_with(self.portal.converter, {'Finish': True, 'Document': str(self.word)})
+            run.return_value['output'] = '{"status":"review","issues":["Broken bookmark"]}'
+            self.assertEqual(self.portal.updatePages(second)['message'], 'Broken bookmark')
+            run.return_value['output'] = 'bad JSON'
+            with self.assertRaisesRegex(portal_server.Problem, 'unreadable'):
+                self.portal.updatePages(second)
+            self.portal.parameters.remove('Finish')
+            with self.assertRaisesRegex(portal_server.Problem, 'cannot finish'):
+                self.portal.updatePages(second)
+            self.word.unlink()
+            self.assertTrue(self.portal.updatePages(second)['unavailable'])
 
     def test_check_creates_nothing_beside_the_document(self):
         before = sorted(self.folder.rglob('*'))

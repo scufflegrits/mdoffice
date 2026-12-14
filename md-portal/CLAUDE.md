@@ -65,7 +65,7 @@ The page, the server and the sample templates are built and work on a Mac with t
 
   Still to check on a work PC: **Open in Word** with Word installed, and a Word file that is already open.
 - **Proxy.** Work PCs use a proxy with a PAC file. The portal needs no proxy setting. Edge never sends `127.0.0.1` through a proxy, whatever the PAC file says, and the server's one request of its own, in `already_running`, skips the proxy on purpose. Only an IT policy that adds `<-loopback>` to `ProxyBypassList` could change that: check `edge://policy` on a work PC. If it is there, the page will not load, and IT has to allow `127.0.0.1`.
-- **Page numbers.** `updatePages` in `server.py` always shows the manual steps. Connect it when the converter can finish an existing Word file.
+- **Page numbers.** `updatePages(resultId)` calls the converter on the saved file. It returns manual steps pending desktop Word validation.
 - **Full check.** The portal uses the converter's `-Check` parameter if it has one, and expects JSON: `{"problems": [{"file": "...", "line": 1, "message": "..."}]}`. The converter in this repository has it. If the development copy does not, the portal does a trial conversion in a temporary folder, which finds only the first problem.
 - **Template supplements.** Built on 2026-12-13. A template with a `supplement.json` beside its JSON shows a **Use supplement** tick box under its cover, ticked each time the page opens. Clearing it passes the converter's `-NoSupplement`; a converter without that parameter gets a clear message instead. A passed check says what the supplement changes. The portal only reads that from the converter's `-Check` JSON. See "Template supplements" in `../md-word/CLAUDE.md`.
 - **Real templates.** The covers and templates here are samples. Keep real ones outside the repository and point `config.json` at them.
@@ -124,7 +124,7 @@ templates/
 - Use the exit code to decide whether it worked. Show the converter's message, without PowerShell's formatting noise.
 - Run one conversion at a time, and show that it is working. Long documents take time.
 - If the output file exists, ask first, then pass `-Force`. If it is open in Word, say so and ask the engineer to close it.
-- The page numbers step runs the converter's `-Finish` work on the file just saved. If that is missing or fails, the step turns amber, not red, and shows the manual instructions: press Ctrl+A then F9 in Word, and save.
+- The page numbers step runs the converter's `-Finish` work on the file just saved. If that is missing or fails, the step turns amber, not red, and shows the manual instructions: press Ctrl+A then F9 in Word, update each list and the fields in each header and footer, and save.
 
 ### VS Code and the example
 

@@ -1,6 +1,6 @@
 # Finish a converted document in Word
 
-Design for the next milestone. The commands below are proposed. Today, use the [manual steps](#manual-steps).
+Both commands below are available. They currently report that manual updating is needed and leave the saved document in place. Follow the [manual steps](#manual-steps). The working-copy and replacement logic is exercised with a simulated worker. The live Word worker, timeout enforcement and field checks are pending the Windows trial.
 
 ## First Windows trial
 
@@ -24,7 +24,7 @@ Repeat during normal work. Record total attempts, successful runs, startup confl
 
 Use a second fresh copy with visibly stale header and footer fields. Record expected values and current results, including totals in landscape and appendix sections. Note the original **File → Options → Display → Update fields before printing** setting. Enable it, open **File → Print**, wait for preview and return without printing. Save and reopen. Compare each distinct header and footer against the expected values, including first and even pages. Restore the original setting. If no stale fields were present, mark the result inconclusive. Keep the manual steps below until this works reliably on the target templates.
 
-## Proposed commands
+## Commands
 
 ~~~powershell
 # Convert and then finish the new output.
@@ -36,7 +36,7 @@ Use a second fresh copy with visibly stale header and footer fields. Record expe
 
 Use separate PowerShell parameter sets. Keep Markdown and template mandatory for conversion. Keep `-Finish` a switch in both sets. Bind the positional path to `-Document` in finish-only mode. The portal passes `Finish = $true` and `Document = $savedPath` explicitly. Require an existing DOCX for finish-only mode and reject conversion options such as `-Draft`, `-Force` and `-Check` in that mode. Reject `-Check -Finish` in every mode. Both paths call the same finishing function after all ZIP streams have closed.
 
-## Protect the saved file and the user's Word session
+## Design for the desktop Word worker
 
 1. Record the output hash and create a unique sibling copy. Work on that copy so a failed update cannot damage the converted file. Never open the template for editing.
 2. Run Word in a dedicated PowerShell worker on Windows. Record existing Word process IDs before activation. Verify that the new application window belongs to a newly created process with no user documents (only the initial blank document when using `/w`) before changing settings or opening the copy. If ownership is uncertain, release the reference and stop. Never attach to the active Word session or quit an unverified instance.
@@ -48,11 +48,11 @@ Use separate PowerShell parameter sets. Keep Markdown and template mandatory for
 
 ## Portal and failure handling
 
-Keep the existing four steps. After `createWord` succeeds, `updatePages()` acquires the conversion lock and uses the server's latest saved path. Accept no path from the browser. If multiple tabs can convert concurrently, bind the call to the specific saved result with a job ID before enabling automatic finishing. Reject stale results. Check for `Finish` in the converter's advertised parameters before calling it.
+After `createWord` succeeds, the page calls `updatePages(resultId)`. The server holds the conversion lock, checks that the ID still matches the latest saved file and passes its own path to the converter. The browser cannot supply a path. The saved-file buttons use the same ID. Older converters without both `Finish` and `Document` fall back to the manual steps.
 
-The finish-only command writes one JSON object to the success stream. The portal wrapper discards PowerShell warning and information streams, so carry diagnostics in the result. Parse the wrapper's `output` and check the inner status even when the process succeeds.
+Manual and review results also include an `instructions` string. The finish-only command writes one JSON object to the success stream. The portal wrapper discards PowerShell warning and information streams, so carry diagnostics in the result. Parse the wrapper's `output` and check the inner status even when the process succeeds.
 
-| Outcome | Proposed finish-only result | Portal action |
+| Outcome | Finish-only result | Portal action |
 | --- | --- | --- |
 | Saved and verified | `{"status":"updated","issues":[]}` | Mark page numbers updated. |
 | Word missing, COM blocked, timeout, lock or save failure | `{"status":"manual","issues":["reason"]}` | Keep the saved file available. Show an amber warning, reason and manual steps. |

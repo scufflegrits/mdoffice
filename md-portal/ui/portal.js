@@ -46,9 +46,9 @@ if (location.protocol === 'file:') {
     checkMarkdown: (job) => step('checkMarkdown', job),
     releaseDiagrams: (diagramId) => step('releaseDiagrams', { diagramId }),
     createWord: (job) => step('createWord', job),
-    updatePages: () => step('updatePages'),
-    openInWord: () => call('openInWord'),
-    openFolder: () => call('openFolder'),
+    updatePages: (resultId) => step('updatePages', { resultId }),
+    openInWord: (resultId) => call('openInWord', { resultId }),
+    openFolder: (resultId) => call('openFolder', { resultId }),
     openProblem: (index) => call('openProblem', { index }),
     quit: () => call('quit'),
   };

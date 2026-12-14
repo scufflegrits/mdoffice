@@ -82,6 +82,7 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | Draft watermark on every page | Pass | Partly |  |  | Shown on every page, including the cover. Pages draws it smaller and left of centre. |
 | Other languages and emoji | Pass | Pass |  |  | Accents, Greek, Cyrillic, Chinese, Japanese, Arabic, Hebrew and emoji |
 | Template gaps reported, not invented | Pass | Cannot |  |  |  |
+| `-Finish` command and portal fallback | Pass | | | | Simulated replacement, review, timeout exception, damaged copy, concurrent edits and stale portal results. |
 | `-Finish`: fields and page numbers updated by Word | Not built | Cannot |  |  |  |
 | 80,000 words | Pass | Pass |  |  | About 3 seconds on a Mac |
 | `---` under a list item | Pass |  |  | Pass (lab VM) | Straight under the item, it is reported as an underlined heading on the item's line; after a blank line, as a horizontal line on its own line. Both as the user decided on 2026-12-13. |

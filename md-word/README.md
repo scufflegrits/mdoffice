@@ -220,6 +220,8 @@ pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ./sample.md -Templa
 
 The sample templates leave the cover unnumbered. The contents and exhibit lists use lowercase Roman numerals starting at i. The body restarts at 1 and continues across landscape sections. Each appendix restarts at 1 with its own letter (A-1, A-2, then B-1, B-2). The converter keeps the template’s footer fields and wording.
 
+The [finishing commands](docs/finish.md#commands) currently give manual instructions. Adding `-Finish` to conversion preserves the generated DOCX. Running `./Convert-MarkdownToWord.ps1 -Finish ./review.docx` checks the saved DOCX and returns JSON. Automatic Word updates await desktop validation.
+
 Open the result in desktop Word and use **Update Field** on the three lists to recalculate page numbers. Select **Update entire table** when prompted.
 
 ## Run the checks

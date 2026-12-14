@@ -198,15 +198,16 @@ function showReady() {
     ...(state.supplement ? [el('p', { className: 'hint', textContent: state.supplement })] : []));
 }
 
-function showSaved(saved, pagesUpdated) {
+function showSaved(saved, pages) {
   const open = el('button', { type: 'button', className: 'primary', textContent: 'Open in Word' });
   const folder = el('button', { type: 'button', textContent: 'Open folder' });
-  open.addEventListener('click', () => attempt(() => portal.openInWord()));
-  folder.addEventListener('click', () => attempt(() => portal.openFolder()));
+  open.addEventListener('click', () => attempt(() => portal.openInWord(saved.resultId)));
+  folder.addEventListener('click', () => attempt(() => portal.openFolder(saved.resultId)));
   showOutcome('good',
     el('h2', { textContent: `Saved ${saved.name}` }),
     el('p', { className: 'where', textContent: saved.folder }),
-    ...(pagesUpdated ? [] : [el('p', { textContent: 'The page numbers still need updating. In Word, press Ctrl+A, then F9, and save.' })]),
+    ...(pages.message ? [el('p', { textContent: pages.message })] : []),
+    ...(pages.ok ? [] : [el('p', { textContent: 'In Word, press Ctrl+A then F9. Update each entire list. Select the fields in each header and footer, press F9, then save.' })]),
     el('div', { className: 'actions' }, open, folder));
 }
 
@@ -354,10 +355,11 @@ async function createWord(job) {
   setStep('word', 'good', 'Saved');
 
   // The Word file is already usable, so a failure here is a warning.
-  const pages = await runStep('pages', () => portal.updatePages());
+  const pages = await runStep('pages', () => portal.updatePages(word.resultId));
   if (pages.ok) setStep('pages', 'good', 'Updated');
   else setStep('pages', 'warn', 'Update in Word');
-  return showSaved(word, pages.ok);
+  if (pages.unavailable) return showOutcome('warn', el('p', { textContent: pages.message }));
+  return showSaved(word, pages);
 }
 
 // Runs something that opens a file or folder window. Nothing else can start until it closes.

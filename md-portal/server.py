@@ -340,6 +340,7 @@ class Portal:
         self.files, self.folders = set(), set()  # Only what the person picked in a window may be used.
         self.problems = []
         self.result = None
+        self.result_id = None
         self.window_open = threading.Lock()
         self.converting = threading.RLock()
         self.diagram_jobs = {}
@@ -565,25 +566,45 @@ class Portal:
         if not target.is_file():
             raise Problem('The converter finished, but the Word file is not there.')
         self.result = target
-        return {'ok': True, **about}
+        self.result_id = secrets.token_urlsafe(24)
+        return {'ok': True, 'resultId': self.result_id, **about}
 
-    def updatePages(self):
-        # The converter cannot finish an existing Word file yet. When it can, run that here on
-        # self.result. Until then the page shows the manual steps.
-        raise Problem('The converter cannot update page numbers yet.')
+    def updatePages(self, resultId):
+        with self.converting:
+            try:
+                path = self.latest(resultId)
+            except Problem as error:
+                return {'ok': False, 'unavailable': True, 'message': str(error)}
+            if not {'Finish', 'Document'}.issubset(self.parameters):
+                raise Problem('This converter cannot finish an existing Word file.')
+            reply = run_powershell(self.converter, {'Finish': True, 'Document': str(path)})
+            if not reply['ok']:
+                raise Problem(reply.get('message') or 'Word finishing failed.')
+            try:
+                report = json.loads(reply['output'])
+            except (KeyError, ValueError, TypeError):
+                report = None
+            if isinstance(report, dict):
+                issues = report.get('issues')
+                if report.get('status') == 'updated' and issues == []:
+                    return {'ok': True}
+                if (report.get('status') in ('manual', 'review') and isinstance(issues, list)
+                        and issues and all(isinstance(issue, str) for issue in issues)):
+                    return {'ok': False, 'message': ' '.join(issues)}
+            raise Problem('The converter returned an unreadable finishing result.')
 
-    # Opening the result
-
-    def latest(self):
+    def latest(self, result_id):
+        if not result_id or result_id != self.result_id:
+            raise Problem('Another conversion has replaced this result. Check the output folder.')
         if not self.result or not self.result.is_file():
             raise Problem('The Word file is no longer there. Convert again.')
         return self.result
 
-    def openInWord(self):
-        open_file(self.latest())
+    def openInWord(self, resultId):
+        open_file(self.latest(resultId))
 
-    def openFolder(self):
-        show_in_folder(self.latest())
+    def openFolder(self, resultId):
+        show_in_folder(self.latest(resultId))
 
     def openProblem(self, index):
         if not isinstance(index, int) or not 0 <= index < len(self.problems):

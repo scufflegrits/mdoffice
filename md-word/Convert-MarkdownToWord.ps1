@@ -1,24 +1,40 @@
 #Requires -Version 7.0
 
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName='FinishOnly')]
 param(
-    [Parameter(Mandatory)] [string] $Markdown,
-    [Parameter(Mandatory)] [string] $TemplateConfig,
-    [string] $Metadata,
-    [string] $Output,
-    [switch] $Force,
-    [string] $BrowserPath,
-    [string] $DiagramFolder,
+    [Parameter(Mandatory, ParameterSetName='Convert', Position=0)] [string] $Markdown,
+    [Parameter(Mandatory, ParameterSetName='Convert', Position=1)] [string] $TemplateConfig,
+    [Parameter(ParameterSetName='Convert', Position=2)] [string] $Metadata,
+    [Parameter(ParameterSetName='Convert', Position=3)] [string] $Output,
+    [Parameter(ParameterSetName='Convert')] [switch] $Force,
+    [Parameter(ParameterSetName='Convert', Position=4)] [string] $BrowserPath,
+    [Parameter(ParameterSetName='Convert', Position=5)] [string] $DiagramFolder,
     # Reports every problem as JSON and creates nothing. Exit code 0: no problems, 2: problems, 1: the check failed.
-    [switch] $Check,
+    [Parameter(ParameterSetName='Convert')] [switch] $Check,
     # Adds a DRAFT watermark to every page. It can add the watermark, but never remove one that status: draft asks for.
-    [switch] $Draft,
+    [Parameter(ParameterSetName='Convert')] [switch] $Draft,
     # Leaves out the template supplement beside the template JSON, so the document has the official template's look.
-    [switch] $NoSupplement
+    [Parameter(ParameterSetName='Convert')] [switch] $NoSupplement,
+    [Parameter(ParameterSetName='Convert')]
+    [Parameter(Mandatory, ParameterSetName='FinishOnly')]
+    [switch] $Finish,
+    [Parameter(Mandatory, Position=0, ParameterSetName='FinishOnly')] [string] $Document
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
+
+$manualSteps = 'In Word press Ctrl+A then F9, update each entire list, update fields in each header and footer with F9, and save.'
+if ($PSCmdlet.ParameterSetName -eq 'FinishOnly') {
+    if (!$Finish) { throw 'Specify -Finish to update an existing document.' }
+    . (Join-Path $PSScriptRoot Finish-WordDocument.ps1)
+    $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Document)
+    $finishResult = Invoke-WordFinish -Path $path
+    if ($finishResult.status -ne 'updated') { $finishResult.instructions = $manualSteps }
+    $finishResult | ConvertTo-Json -Compress
+    return
+}
+if ($Check -and $Finish) { throw 'Use -Check or -Finish separately.' }
 
 $wordNs = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 $relationNs = 'http://schemas.openxmlformats.org/package/2006/relationships'
@@ -2258,3 +2274,16 @@ try {
 
 Write-Information "Created $destination" -InformationAction Continue
 if ($supplement) { Write-Information (Format-SupplementSummary $supplement.Summary) -InformationAction Continue }
+
+if ($Finish) {
+    $finishResult = $null
+    try {
+        . (Join-Path $PSScriptRoot Finish-WordDocument.ps1)
+        $finishResult = Invoke-WordFinish -Path $destination
+        if ($finishResult.status -eq 'updated') { Write-Information 'Updated Word fields.' -InformationAction Continue }
+        else { Write-Warning ($finishResult.issues -join ' ') }
+    } catch { Write-Warning $_.Exception.Message }
+    if (!$finishResult -or $finishResult.status -ne 'updated') {
+        Write-Warning $manualSteps
+    }
+}

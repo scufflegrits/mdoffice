@@ -20,7 +20,7 @@ Served by `../server.py`. Opened straight from disk, it runs without the server 
 | `useExample()` | Selects the example document without opening a window, and returns the same as `chooseFile()` |
 | `openProblem(index)` | Nothing. Opens the file at the line of that problem, counting from 0 in the latest list. |
 | `chooseFolder()` | The folder path, or `null` if cancelled |
-| `openInWord()`, `openFolder()` | Nothing. They act on the latest conversion only. |
+| `openInWord(resultId)`, `openFolder(resultId)` | Nothing. They act on the latest conversion only. |
 | `releaseDiagrams(diagramId)` | `{ ok: true }` even if the pictures have already expired. The browser sends `{ diagramId }` to the server. |
 | `quit()` | Nothing. The server stops. |
 
@@ -34,15 +34,15 @@ Served by `../server.py`. Opened straight from disk, it runs without the server 
 | --- | --- | --- | --- |
 | PowerShell | `checkSetup()` | `{ ok: true }` | `{ ok: false, message }` |
 | Markdown | `checkMarkdown({ templateId, file, folder, supplement, forConversion })` | `{ ok: true, supplement?, warnings?, diagramId? }` | `{ ok: false, problems: [{ file, line, message }], supplement?, warnings? }` or `{ ok: false, message }` |
-| Word file | `createWord({ templateId, file, folder, supplement, draft, diagramId, replace })` | `{ ok: true, name, folder }` | `{ ok: false, message }` or `{ ok: false, exists: true, name, folder, diagramId? }` |
-| Page numbers | `updatePages()` | `{ ok: true }` | `{ ok: false }` |
+| Word file | `createWord({ templateId, file, folder, supplement, draft, diagramId, replace })` | `{ ok: true, name, folder, resultId }` | `{ ok: false, message }` or `{ ok: false, exists: true, name, folder, diagramId? }` |
+| Page numbers | `updatePages(resultId)` | `{ ok: true }` | `{ ok: false, message, unavailable? }` |
 
 - `checkSetup` covers everything the portal needs: PowerShell 7, the converter script and the template folder.
 - `checkMarkdown` lists every problem, not just the first. `file` and `line` can be left out of a problem. In the result, `supplement` says what the template supplement changes, as a sentence. It is left out when there is none. In the job, `supplement: false` means **Use supplement** is cleared; `checkMarkdown` and `createWord` then pass `-NoSupplement` to the converter.
 - Result fields followed by `?` are optional. `warnings` is an array of strings, for example when Mermaid style checks were skipped. The page shows warnings on the Markdown step when the check passes. They do not block conversion.
 - Only `createWord` receives `draft`. Selecting **Add DRAFT watermark** sends `draft: true` and passes `-Draft` to the converter. An older converter without that switch reports an error before writing the file. Clearing the box omits the switch. A document marked `status: draft` still gets the watermark. Choosing another file clears the box.
 - If the Word file is open in Word, `createWord` fails with a message saying so.
-- `updatePages` works on the file just saved. If it fails, the page shows a warning with the manual steps, because the Word file is still usable.
+- `updatePages` uses the saved result ID from `createWord`. The server supplies the path to `-Finish -Document`. A manual or review result keeps the file buttons and shows the reason and instructions. A stale ID or missing file returns `unavailable: true` and hides those buttons.
 
 ### Diagram reuse and replacement
 
