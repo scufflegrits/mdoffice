@@ -183,7 +183,7 @@ This creates `templates/Operations-Report.config.json` beside the template. The 
 | `pageWidthInches` | Width of the page containing `BodyStart`, minus its left and right margins | Sizes the generated tables |
 | `tocDepth`, `captions`, `repeatTableHeader`, and image limits | Pilot defaults that you can override | Controls TOC levels, caption labels and placement, repeated table headers, and image sizing |
 
-The defaults use heading levels 1–3, table captions above, figure captions below and repeated table headers. Leave `maxImageWidthInches` and `maxImageHeightInches` at `null` to fit figures to the section’s paper size and margins. The converter reserves 0.93 inches for caption and paragraph spacing. The three sample templates allow approximately 6.7 × 8.5 inches in portrait and 9.2 × 6 inches in landscape. A positive number caps that dimension in both orientations. Existing numeric limits remain in effect until changed.
+The defaults use heading levels 1–3, table captions above, figure captions below and repeated table headers. Leave `maxImageWidthInches` and `maxImageHeightInches` at `null` to fit figures to the section’s paper size and margins. The converter reserves 0.93 inches for caption and paragraph spacing. The three sample templates allow approximately 6.7 × 8.5 inches in portrait and 9.2 × 6 inches in landscape. A numeric width limit applies only in portrait. Landscape figures can use the full width between the margins. A numeric height limit applies in both orientations.
 
 Pictures keep their proportions. Smaller pictures retain their natural size. Word can move a figure and caption together to the next page. Check unusually long captions in print layout.
 

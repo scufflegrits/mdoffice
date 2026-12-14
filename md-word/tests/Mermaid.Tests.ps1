@@ -12,6 +12,7 @@ BeforeAll {
 function Invoke-MermaidRender($Items, $BrowserPath) {
     foreach ($item in $Items) {
         Add-Content "$PSScriptRoot/calls" $item.Line
+        Add-Content "$PSScriptRoot/locations" "$($item.SourceFile)|$($item.SourceLine)"
         $bytes = [IO.File]::ReadAllBytes("$PSScriptRoot/fake.png")
         $size = Get-PngSize $bytes
         if ($item.Source -eq "tall") { $size = @{ Width = 100; Height = 2400 } }
@@ -29,7 +30,10 @@ function Invoke-MermaidRender($Items, $BrowserPath) {
 }
 
 Describe 'Mermaid blocks with a fake browser' {
-    BeforeEach { [IO.File]::WriteAllText("$Folder/calls", '') }
+    BeforeEach {
+        [IO.File]::WriteAllText("$Folder/calls", '')
+        [IO.File]::WriteAllText("$Folder/locations", '')
+    }
     It 'draws <Fence> and warns when the project Python is absent' -ForEach @(
         @{ Fence = '```mermaid' }, @{ Fence = '~~~Mermaid' }, @{ Fence = '````  mermaid title' }
     ) {
@@ -38,6 +42,13 @@ Describe 'Mermaid blocks with a fake browser' {
         $result.problems.Count | Should -Be 0
         $result.warnings[0] | Should -Match 'skipped'
         Get-Content "$Folder/calls" | Should -Be '9'
+    }
+    It 'passes the source file and line to the renderer for a split part' {
+        $main = Join-Path $Folder main.md
+        [IO.File]::WriteAllText($main, "---`ntitle: A`nrelease: 1`nmarking: B`nsections:`n  - section.md`n---`n")
+        [IO.File]::WriteAllText((Join-Path $Folder section.md), "# Start`n`n~~~mermaid`nflowchart TD`n A --> B`n~~~`nFigure: Flow`n")
+        & $Converter -Markdown $main -TemplateConfig $Config -Check | Out-Null
+        Get-Content "$Folder/locations" | Should -Be 'section.md|3'
     }
     It 'leaves excluded blocks, examples, indented code and unrelated languages alone' {
         $result = Check-Text @'
@@ -198,7 +209,8 @@ window.mermaid = {
         $results[4].AltText | Should -Be Fallback
         $temp = [IO.Path]::GetTempPath()
         $before = @(Get-ChildItem $temp -Filter mdword-edge-* -Directory | ForEach-Object Name)
-        { Invoke-MermaidRender @(@{ Source = 'hang'; Line = 1 }) $Browser } | Should -Throw '*Timed out after 30 seconds*'
+        { Invoke-MermaidRender @(@{ Source = 'hang'; Line = 1; SourceFile = 'section.md'; SourceLine = 4 }) $Browser } |
+            Should -Throw '*drawing diagram 1 at section.md, line 4. Timed out after 30 seconds*'
         @(Get-ChildItem $temp -Filter mdword-edge-* -Directory | Where-Object Name -NotIn $before).Count | Should -Be 0
     }
     It 'renders all templates, isolates errors and preserves accessibility text' {
@@ -231,7 +243,7 @@ Describe 'Mermaid lint integration' {
         . "$PSScriptRoot/../MermaidFigures.ps1"
         $issues = [Collections.Generic.List[string]]::new()
         function Add-Problem($Line, $Message) { $issues.Add("$Line $Message") }
-        Test-DiagramRules @(@{ Source="flowchart TD`nA --> B"; Line=15 }, @{ Source="flowchart TD`nA --> B"; Line=22 })
+        Test-DiagramStyle @(@{ Source="flowchart TD`nA --> B"; Line=15 }, @{ Source="flowchart TD`nA --> B"; Line=22 })
         $issues -match '^16 MMD-FM-01 ' | Should -Not -BeNullOrEmpty
         $issues -match '^23 MMD-FM-01 ' | Should -Not -BeNullOrEmpty
     }

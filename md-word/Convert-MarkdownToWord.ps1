@@ -538,7 +538,7 @@ function Get-PngSize([byte[]] $Bytes) {
 }
 
 # Reserve 0.93 inches for caption lines and paragraph spacing. The same margins
-# apply when the paper rotates. Explicit template limits can reduce either bound.
+# apply when the paper rotates. Width limits apply only in portrait. Height limits apply in both orientations.
 function Get-PageConfig($Config, $Section, $Ns, [switch] $Landscape) {
     $page = $Config.PSObject.Copy()
     $size = if ($Section) { $Section.SelectSingleNode('w:pgSz', $Ns) }
@@ -561,6 +561,7 @@ function Get-PageConfig($Config, $Section, $Ns, [switch] $Landscape) {
     foreach ($key in 'maxImageWidthInches','maxImageHeightInches') {
         if ($null -ne $Config.$key) {
             if ([double] $Config.$key -le 0) { throw "$key must be positive or null." }
+            if ($Landscape -and $key -eq 'maxImageWidthInches') { continue }
             $page.$key = [Math]::Min([double] $Config.$key, [double] $page.$key)
         }
     }
@@ -731,7 +732,7 @@ function ConvertTo-FollowingSection([Xml.XmlElement] $Section, $Ns) {
 }
 
 # Chapter numbering belongs to the section, so Word can use it in page references too.
-function Format-AppendixPages($Section, $Ns, [bool] $Restart) {
+function Format-AppendixPage($Section, $Ns, [bool] $Restart) {
     $page = $Section.SelectSingleNode('w:pgNumType', $Ns)
     if (!$page) {
         $page = $Section.OwnerDocument.CreateElement('w', 'pgNumType', $script:wordNs)
@@ -1533,6 +1534,7 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
             $figure = @{
                 Kind = 'figure'; Text = (Get-InlinePlainText $caption); Name = ConvertTo-ReferenceName $caption
                 Source = $code -join "`n"; Index = $start; Line = $start + 1
+                SourceFile = $sources[$sourceOfLine[$start]].File; SourceLine = $fileLineOf[$start]
             }
             $diagrams.Add($figure)
             $blocks.Add($figure)
@@ -1770,8 +1772,8 @@ if ($problems.Count -eq 0 -and -not ($blocks | Where-Object { $_.Kind -notin 'br
 
 if ($diagrams.Count) {
     . (Join-Path $PSScriptRoot MermaidFigures.ps1)
-    foreach ($warning in @(Test-DiagramRules $diagrams)) { $checkWarnings.Add($warning) }
-    Set-DiagramFigures $diagrams $DiagramFolder $BrowserPath $Check
+    foreach ($warning in @(Test-DiagramStyle $diagrams)) { $checkWarnings.Add($warning) }
+    Resolve-DiagramFigure $diagrams $DiagramFolder $BrowserPath $Check
 }
 
 # Every reference must name exactly one table, figure or heading. Two items may share a name if nothing refers to it.
@@ -1910,7 +1912,7 @@ try {
         }
         if ($appendixCount) {
             $appendixList = $nextNumId++
-            Add-AppendixList $numbering $numberingNs $appendixList
+            Add-AppendixList -Numbering $numbering -Ns $numberingNs -Id $appendixList
             $chapterStyle = if ($config.styles.headings[0] -eq 'Heading1') { '1' } else { '"' + $styleNames[$config.styles.headings[0]] + '"' }
         }
         if ($hasSteps) {
@@ -1976,11 +1978,11 @@ try {
         $hasFigures = $blocks.Kind -contains 'figure'
         $portraitConfig = $config
         if ($hasFigures) {
-            $portraitConfig = Get-PageConfig $config $bodySection $ns
+            $portraitConfig = Get-PageConfig -Config $config -Section $bodySection -Ns $ns
         }
         $pageConfig = $portraitConfig
         if ($blocks.Kind -contains 'landscape') {
-            $landscapeConfig = Get-PageConfig $config $bodySection $ns -Landscape
+            $landscapeConfig = Get-PageConfig -Config $config -Section $bodySection -Ns $ns -Landscape
         }
         $lastContent = -1
         for ($k = 0; $k -lt $blocks.Count; $k++) { if ($blocks[$k].Kind -notin 'break', 'landscape') { $lastContent = $k } }
@@ -2145,7 +2147,7 @@ try {
             $isLandscape = if ($final) { $landscapeLast } else { $sectionBreaks[$k] }
             if ($isLandscape) { ConvertTo-LandscapeSection $section $ns }
             if ($chapterStarts.Contains($k)) { $inAppendix = $true }
-            if ($inAppendix) { Format-AppendixPages $section $ns ($chapterStarts.Contains($k)) }
+            if ($inAppendix) { Format-AppendixPage -Section $section -Ns $ns -Restart ($chapterStarts.Contains($k)) }
             if (!$final) {
                 $placeholder = $doc.SelectSingleNode("//w:sectPr[@w:rsidR='MarkdownSection$k']", $ns)
                 [void] $placeholder.ParentNode.ReplaceChild($section, $placeholder)

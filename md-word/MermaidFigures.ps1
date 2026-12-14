@@ -1,5 +1,5 @@
 # Loaded only when the parser has found an included Mermaid block.
-function Test-DiagramRules($Items) {
+function Test-DiagramStyle($Items) {
     $python = Join-Path $PSScriptRoot $(if ($IsWindows) { '../runtime/python/python.exe' } else { '../runtime/python/bin/python3' })
     $lint = Join-Path $PSScriptRoot 'vendor/mermaid-guides/tools/lint_mermaid.py'
     if (![IO.File]::Exists($lint)) { throw "Missing Mermaid linter at $lint." }
@@ -51,10 +51,11 @@ function Read-DiagramEntry($Path, $Key) {
             [Math]::Abs($size.Height - $entry.CssHeight * $entry.Scale) -le 0.500001) { return $entry }
     } catch {
         # A truncated or unreadable entry is a miss. The original source is authoritative.
+        return
     }
 }
 
-function Set-DiagramFigures($Items, $Folder, $Browser, $Checking) {
+function Resolve-DiagramFigure($Items, $Folder, $Browser, $Checking) {
     $pending = [Collections.Generic.List[object]]::new()
     $results = @{}
     foreach ($item in $Items) {

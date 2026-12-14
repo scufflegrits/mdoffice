@@ -48,7 +48,8 @@ Describe 'Images' {
 Describe 'Page-aware figure limits' {
     It 'fits wide pictures to each orientation and respects <Mode> limits' -ForEach @(
         @{ Mode = 'automatic'; Limit = $null; Portrait = 6.7; Landscape = 9.2 }
-        @{ Mode = 'explicit'; Limit = 4.0; Portrait = 4.0; Landscape = 4.0 }
+        @{ Mode = 'legacy'; Limit = 6.35; Portrait = 6.35; Landscape = 9.2 }
+        @{ Mode = 'explicit'; Limit = 4.0; Portrait = 4.0; Landscape = 9.2 }
     ) {
         $folder = New-Item -ItemType Directory (Join-Path $TestDrive $Mode)
         $data = Get-Content $Config -Raw | ConvertFrom-Json
