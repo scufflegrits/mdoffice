@@ -193,6 +193,8 @@ Pictures keep their proportions. Smaller pictures retain their natural size. Wor
 
 ### Prepare a custom template
 
+Give the cover its own section. In Word, place a **Next Page** section break after the cover and before the Table of Contents heading. Hiding the first page number alone still counts the cover.
+
 On your working copy, add tagged text controls for title, release, and marking. The pilot uses `DocTitle`, `Release`, and `Marking`. Put the insertion bookmarks `ContentsStart`, `TablesStart`, `FiguresStart`, and `BodyStart` in separate placeholder paragraphs in that order. Review any existing TOC or exhibit-list fields so the generated document has one of each.
 
 If two table styles are plausible, choose the exact style ID. If your template uses different bookmark names or tags, supply those names in a partial JSON file with `-Overrides`. Use the same keys as the generated config. This example selects the pilot’s Operations Report table style and limits the TOC to two heading levels.

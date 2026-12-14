@@ -746,6 +746,12 @@ function Find-BodyMarker([xml] $Document, $Ns, [string] $Name) {
     }
 }
 
+function Assert-CoverSection($Contents, $Ns) {
+    if (!$Contents.SelectSingleNode('preceding-sibling::w:p/w:pPr/w:sectPr', $Ns)) {
+        throw 'The template cover needs its own section. Insert a Next Page section break after the cover, before the Table of Contents heading. A page break alone would count the cover as page i.'
+    }
+}
+
 # Turns a copy of the body's section settings into those of a later section: it does not restart the page
 # numbers, starts on a new page and has no different first page, so numbering runs on through landscape pages.
 function ConvertTo-FollowingSection([Xml.XmlElement] $Section, $Ns) {
@@ -1105,6 +1111,16 @@ $config = Get-Content -Raw -LiteralPath $configPath | ConvertFrom-Json
 $templateInput = $config.template
 if (-not [IO.Path]::IsPathRooted($templateInput)) { $templateInput = Join-Path $configDir $templateInput }
 $template = (Resolve-Path -LiteralPath $templateInput).ProviderPath
+if ($Check) {
+    $templateZip = [IO.Compression.ZipFile]::OpenRead($template)
+    try {
+        $templateDoc = Read-Part $templateZip 'word/document.xml'
+        $templateNs = Get-WordNamespace $templateDoc
+        $contents = @(Find-BodyMarker -Document $templateDoc -Ns $templateNs -Name $config.bookmarks.contents)
+        if ($contents.Count -ne 1) { throw "Expected one body paragraph with bookmark '$($config.bookmarks.contents)'." }
+        Assert-CoverSection $contents[0] $templateNs
+    } finally { $templateZip.Dispose() }
+}
 $supplement = if ($NoSupplement) { $null } else { Read-Supplement -ConfigDir $configDir -Template $template -Config $config }
 $mdDir = [IO.Path]::GetDirectoryName($mdPath)
 if (-not $Output) { $Output = [IO.Path]::ChangeExtension($mdPath, '.docx') }
@@ -1910,6 +1926,7 @@ try {
             }
             $markers[$bookmark.Name] = $markerMatches[0]
         }
+        Assert-CoverSection $markers.contents $ns
         $found = @{ title = 0; release = 0; marking = 0 }
         Set-MetadataValue -Part $doc -Config $config -Values $values -Found $found
         $storyNames = @($zip.Entries.FullName -match '^word/(header|footer)\d+\.xml$')

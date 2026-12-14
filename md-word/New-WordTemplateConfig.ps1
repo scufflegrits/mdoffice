@@ -216,6 +216,9 @@ foreach ($role in 'contents', 'tables', 'figures', 'body') {
     $previousIndex = $index
     $markers[$role] = $paragraph
 }
+if (!$markers.contents.SelectSingleNode('preceding-sibling::w:p/w:pPr/w:sectPr', $namespace)) {
+    throw 'The template cover needs its own section. Insert a Next Page section break after the cover, before the Table of Contents heading. A page break alone would count the cover as page i.'
+}
 
 $styleNamespace = Get-TemplateNamespace $styleDocument
 $styleById = [Collections.Generic.Dictionary[string, Xml.XmlElement]]::new([StringComparer]::Ordinal)
