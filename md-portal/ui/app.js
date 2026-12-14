@@ -75,7 +75,7 @@ function refresh() {
   $('check').hidden = missing.length > 0;
   $('convert').textContent = state.busy === 'convert' ? 'Converting…' : 'Convert';
   $('try-example').hidden = Boolean(state.file);
-  for (const control of [$('choose-file'), $('try-example'), $('choose-folder'), $('reset-folder'), ...document.querySelectorAll('.tile input')]) {
+  for (const control of [$('draft'), $('choose-file'), $('try-example'), $('choose-folder'), $('reset-folder'), ...document.querySelectorAll('.tile input')]) {
     control.disabled = Boolean(state.busy);
   }
 }
@@ -324,7 +324,10 @@ async function convert() {
   try {
     await inTurn(async (isLatest) => {
       try {
-        if (await checkDocument(job, isLatest, true)) await createWord(job);
+        if (await checkDocument(job, isLatest, true)) {
+          job.draft = $('draft').checked;
+          await createWord(job);
+        }
       } finally {
         if (job.diagramId) await portal.releaseDiagrams(job.diagramId);
       }
@@ -370,6 +373,7 @@ async function pick(button, action) {
 
 function useFile(file) {
   if (!file) return;
+  if (state.file && state.file.path !== file.path) $('draft').checked = false;
   state.file = file;
   if (!state.folderPicked) state.folder = file.folder;
   changed();

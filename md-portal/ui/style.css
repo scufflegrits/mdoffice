@@ -136,6 +136,8 @@ main {
 .path .name { display: block; }
 .path .where { display: block; color: var(--soft); font-size: .875rem; line-height: 1.4; }
 .none, .hint { color: var(--soft); }
+.draft-option { display: flex; align-items: center; gap: .4rem; cursor: pointer; }
+#draft-note { margin-bottom: 1rem; }
 .buttons { display: flex; gap: .75rem; }
 .buttons button { min-height: 3rem; }
 .buttons .primary { flex: 1; }

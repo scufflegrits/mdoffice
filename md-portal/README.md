@@ -26,8 +26,9 @@ md-portal removes that step.
 2. Browse to your Markdown file, or click **Try the example document** to select the one that comes with the portal. Images are found where they already are.
 3. Click the cover of the template you want. The document is checked as soon as both are chosen.
 4. Choose where to save, or keep the same folder as the Markdown file.
-5. Click Convert. The page shows each step as it happens: PowerShell, Markdown, Word file, page numbers. The Markdown is always checked first, and every problem is listed with a button to open it in VS Code. **Check again** checks your fixes without converting.
-6. Open the result in Word.
+5. For a review copy, select **Add DRAFT watermark**. This leaves the Markdown untouched. Choosing a different file clears the checkbox. A file marked `status: draft` always gets the watermark.
+6. Click Convert. The page shows each step as it happens: PowerShell, Markdown, Word file, page numbers. The Markdown is always checked first, and every problem is listed with a button to open it in VS Code. **Check again** checks your fixes without converting.
+7. Open the result in Word.
 
 Behind the page, a Python server running only on your PC opens the file windows and runs the converter. It runs on the project's own Python, 3.12.16, which is set up once per PC; see the next section. It also needs PowerShell 7 with the `powershell-yaml` module, and md-word. See [md-word's requirements](../md-word/README.md#requirements) for the install command. Word is needed to open the result and update its page numbers.
 

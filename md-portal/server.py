@@ -515,7 +515,7 @@ class Portal:
             raise Problem(result['message'] or 'The converter stopped without giving a reason.')
         return {'ok': True, **notes}
 
-    def createWord(self, templateId, file, folder, replace=False, supplement=True, diagramId=None):
+    def createWord(self, templateId, file, folder, replace=False, supplement=True, diagramId=None, draft=False):
         with self.converting:
             identity = (templateId, file, folder, supplement)
             entry = self.diagram_jobs.get(diagramId)
@@ -530,7 +530,7 @@ class Portal:
                 entry = self.diagram_jobs.get(diagramId)
             waiting = False
             try:
-                result = self._create(templateId, file, folder, replace, supplement, entry)
+                result = self._create(templateId, file, folder, replace, supplement, entry, draft)
                 waiting = result.get('exists', False)
                 if waiting and entry:
                     result['diagramId'] = diagramId
@@ -539,8 +539,12 @@ class Portal:
                 if entry and not waiting:
                     self.releaseDiagrams(diagramId)
 
-    def _create(self, templateId, file, folder, replace, supplement, entry):
+    def _create(self, templateId, file, folder, replace, supplement, entry, draft):
         job = self.job(templateId, file, folder, supplement)
+        if draft:
+            if 'Draft' not in self.parameters:
+                raise Problem('This converter cannot add a DRAFT watermark. Use a converter that supports -Draft.')
+            job['Draft'] = True
         if entry:
             job['DiagramFolder'] = entry[1].name
         target = Path(folder) / (Path(file).stem + '.docx')

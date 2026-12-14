@@ -68,6 +68,27 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(self.call('checkSetup')['result'], {'ok': True})
         return {'templateId': 'operations-report', 'file': file['path'], 'folder': file['folder']}
 
+    def test_draft_watermark(self):
+        job = self.choose()
+        original = self.markdown.read_text(encoding='utf-8')
+        for source_draft in (False, True):
+            text = original.replace('---', '---\nstatus: draft', 1) if source_draft else original
+            self.markdown.write_text(text, encoding='utf-8')
+            for requested in (False, True):
+                with self.subTest(source_draft=source_draft, requested=requested):
+                    result = self.call('createWord', **job, draft=requested, replace=self.word.exists())
+                    self.assertTrue(result['result']['ok'])
+                    with zipfile.ZipFile(self.word) as doc:
+                        headers = [doc.read(name) for name in doc.namelist() if name.startswith('word/header')]
+                        self.assertEqual(any(b'DraftWatermark' in h for h in headers), source_draft or requested)
+
+    def test_unsupported_draft_fails_before_writing(self):
+        job = self.choose()
+        self.portal.parameters.remove('Draft')
+        with self.assertRaisesRegex(portal_server.Problem, 'cannot add a DRAFT watermark'):
+            self.portal.createWord(**job, draft=True)
+        self.assertFalse(self.word.exists())
+
     def test_diagram_jobs(self):
         job = self.choose()
         self.addCleanup(self.portal.close_diagrams)
