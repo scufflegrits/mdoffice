@@ -89,7 +89,9 @@ Start the portal from the **Markdown to Word** desktop shortcut.
 
 ## 4. Word
 
-Open the Word file made in section 3, press **Ctrl+A**, then **F9**, and compare it with the template.
+Open the Word file made in section 3. Follow the [manual field update steps](md-word/docs/finish.md#manual-steps), including the headers and footers, and compare it with the template.
+
+- [ ] Run the [separate Word instance trial](md-word/docs/finish.md#first-windows-trial) on a disposable copy. Record whether the copy saved and reopened correctly, the new process exited and existing documents stayed open and unchanged.
 
 | Check | Expected | Result | Notes |
 | --- | --- | --- | --- |

@@ -1,0 +1,54 @@
+# Finish a converted document in Word
+
+Design for the next milestone. The commands below are proposed. Today, use the [manual steps](#manual-steps).
+
+## First Windows trial
+
+Before enabling automatic finishing, run a small COM trial in the signed-in desktop session. Use a disposable copy of the appendix example with a table, a figure and footer totals. Keep an unrelated, unsaved Word document open. Record the existing Word process IDs and windows. Start a separate Word instance, update the copy, save, close and reopen it. Confirm the existing document stayed open and unchanged and that the new process exited. A successful version query alone is insufficient.
+
+## Proposed commands
+
+~~~powershell
+# Convert and then finish the new output.
+./Convert-MarkdownToWord.ps1 -Markdown ./sample.md -TemplateConfig ../md-portal/templates/operations-report/template.json -Output ./review.docx -Finish
+
+# Finish the existing output without reading Markdown or regenerating figures.
+./Convert-MarkdownToWord.ps1 -Finish -Output ./review.docx
+~~~
+
+Use separate PowerShell parameter sets. Keep Markdown and template mandatory for conversion. Require an existing DOCX for finish-only mode and reject conversion options such as `-Draft`, `-Force` and `-Check` in that mode. Reject `-Check -Finish` in every mode. Both paths call the same finishing function after all ZIP streams have closed.
+
+## Protect the saved file and the user's Word session
+
+1. Record the output hash and create a unique sibling copy. Work on that copy so a failed update cannot damage the converted file. Never open the template for editing.
+2. Run Word in a dedicated PowerShell worker on Windows. Record existing Word process IDs before activation. Verify that the new application window belongs to a newly created process with no open documents before changing settings or opening the copy. If ownership is uncertain, release the reference and stop. Never attach to the active Word session or quit an unverified instance.
+3. Hide the owned instance, suppress alerts, disable macros and automatic external link updates, and open the copy without adding it to recent files. Stop if Word opens it read-only or requests repair. Skip external data and linked-file fields. Report skipped fields that require review.
+4. Update numbering and caption fields before dependent references. Visit the main story and follow each story's linked ranges, including primary, first-page and even-page headers and footers. Refresh the contents, List of Tables and List of Figures. Repaginate, refresh index page numbers and page-dependent fields, including footer totals. Allow one additional pass if pagination changes. Report unstable pagination.
+5. Check REF and PAGEREF targets against bookmarks and inspect field results for errors. Report the story, field type and missing target when known. Avoid matching ordinary prose or relying solely on English error text. Treat an empty exhibit list separately from a broken reference.
+6. Save only after a clean update. In a finally block, close the copy without further saves, quit only the verified instance and release COM references. Bound the worker runtime below the portal's 30-minute timeout. On a hang, stop only the worker and a positively identified, still-owned Word process. Never terminate Word by process name.
+7. Reopen the saved ZIP and check its main document part. If the original changed, is locked, or replacement fails, leave it alone and report the reason. Otherwise replace it atomically on the same volume. Remove job files after cleanup and report any leftovers.
+
+## Portal and failure handling
+
+Keep the existing four steps. After `createWord` succeeds, `updatePages()` acquires the conversion lock and uses the server's latest saved path. Accept no path from the browser. If multiple tabs can convert concurrently, bind the call to the specific saved result with a job ID before enabling automatic finishing. Reject stale results. Check for `Finish` in the converter's advertised parameters before calling it.
+
+The finish-only command writes one JSON object to the success stream. The portal wrapper discards PowerShell warning and information streams, so carry diagnostics in the result. Parse the wrapper's `output` and check the inner status even when the process succeeds.
+
+| Outcome | Proposed finish-only result | Portal action |
+| --- | --- | --- |
+| Saved and verified | `{"status":"updated","issues":[]}` | Mark page numbers updated. |
+| Word missing, COM blocked, timeout, lock or save failure | `{"status":"manual","issues":["reason"]}` | Keep the saved file available. Show an amber warning, reason and manual steps. |
+| Broken references or unstable pagination | `{"status":"review","issues":["details"]}` | Preserve the original. Show the findings and manual steps. |
+| Invalid input or missing output | Nonzero exit with a clear error | Report the missing or invalid file. Do not claim that it is ready to open. |
+
+For combined conversion, a successful conversion stays successful when finishing needs manual work. Print the saved path and diagnostics. Preserve existing conversion failures. In the portal, pass findings through to the saved-file view so users can see more than a generic page-number warning.
+
+## Manual steps
+
+Open the saved file in desktop Word. In the main text press Ctrl+A, then F9. Choose **Update entire table** for the contents and each exhibit list. Open each distinct header and footer, including first-page and even-page variants, and select and update its fields with F9. Check appendix prefixes, page totals and cross-references. Save and reopen the file.
+
+## Acceptance checks
+
+- With a fake Word worker, cover success, unavailable COM, timeout, read-only output, failed save, changed original and broken bookmarks. Compare the original hash on every unsuccessful path. Check cleanup and that an existing Word instance never receives Quit.
+- Exercise both command forms, the incompatible switches, older converters, malformed worker output and two portal tabs. Confirm the portal retains the saved-file buttons after a manual outcome.
+- On Windows with desktop Word, repeat the first trial with reordered appendices, landscape sections and a draft watermark. Verify all three lists, chapter numbers, page totals and watermark persistence after reopening. Remove a referenced bookmark in a disposable copy and confirm the report identifies it. Repeat with the output locked.

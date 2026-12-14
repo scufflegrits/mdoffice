@@ -23,6 +23,8 @@ Use the [work-PC checklist](work-pc-checks.md) on 14 December. Keep machine-spec
 
 ## Proposed delivery order
 
+Start with the [Word finishing design and COM trial](md-word/docs/finish.md). The proposed `-Finish` commands are pending implementation.
+
 The first priority is the finishing step once desktop Word is available. Appendix work can proceed independently while that validation is pending.
 
 | Priority | Work | Acceptance check |
