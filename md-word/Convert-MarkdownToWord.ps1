@@ -758,13 +758,25 @@ function ConvertTo-FollowingSection([Xml.XmlElement] $Section, $Ns) {
 }
 
 # Chapter numbering belongs to the section, so Word can use it in page references too.
-function Format-AppendixPage($Section, $Ns, [bool] $Restart) {
+function Get-PageNumbering($Section, $Ns) {
     $page = $Section.SelectSingleNode('w:pgNumType', $Ns)
     if (!$page) {
         $page = $Section.OwnerDocument.CreateElement('w', 'pgNumType', $script:wordNs)
         $next = $Section.SelectSingleNode('w:cols | w:formProt | w:vAlign | w:noEndnote | w:titlePg | w:textDirection | w:bidi | w:rtlGutter | w:docGrid | w:printerSettings | w:sectPrChange', $Ns)
         [void] $Section.InsertBefore($page, $next)
     }
+    return $page
+}
+
+function Format-SectionPage($Section, $Ns, [string] $Format, [int] $Start) {
+    $page = Get-PageNumbering $Section $Ns
+    [void] $page.SetAttribute('fmt', $script:wordNs, $Format)
+    foreach ($attr in 'start','chapStyle','chapSep') { [void] $page.RemoveAttribute($attr, $script:wordNs) }
+    if ($Start) { [void] $page.SetAttribute('start', $script:wordNs, [string] $Start) }
+}
+
+function Format-AppendixPage($Section, $Ns, [bool] $Restart) {
+    $page = Get-PageNumbering $Section $Ns
     [void] $page.SetAttribute('fmt', $script:wordNs, 'decimal')
     [void] $page.SetAttribute('chapStyle', $script:wordNs, '1')
     [void] $page.SetAttribute('chapSep', $script:wordNs, 'hyphen')
@@ -2002,6 +2014,26 @@ try {
         $bodySection = $markers.body.SelectSingleNode('following-sibling::w:p/w:pPr/w:sectPr', $ns)
         if (-not $bodySection) { $bodySection = $doc.SelectSingleNode('/w:document/w:body/w:sectPr', $ns) }
         $hasFigures = $blocks.Kind -contains 'figure'
+        # Keep the section break outside generated index fields so Word can rebuild them.
+        # Reuse a template break immediately before the body when one exists.
+        $opening = $markers.body.SelectSingleNode('preceding-sibling::*[1]/w:pPr/w:sectPr', $ns)
+        if (!$opening) {
+            $opening = $bodySection.CloneNode($true)
+            $paragraph = $doc.CreateElement('w', 'p', $wordNs)
+            $props = $paragraph.AppendChild($doc.CreateElement('w', 'pPr', $wordNs))
+            [void] $props.AppendChild($opening)
+            [void] $markers.body.ParentNode.InsertBefore($paragraph, $markers.body)
+        }
+        # All sections from the contents through the exhibit lists share Roman numbering.
+        $start = 1
+        foreach ($end in $markers.contents.SelectNodes('following-sibling::w:p/w:pPr/w:sectPr', $ns)) {
+            Format-SectionPage -Section $end -Ns $ns -Format lowerRoman -Start $start
+            $start = 0
+            if ($end -eq $opening) { break }
+        }
+        Format-SectionPage -Section $bodySection -Ns $ns -Format decimal -Start 1
+        $sectionType = $bodySection.SelectSingleNode('w:type', $ns)
+        if ($sectionType) { [void] $sectionType.SetAttribute('val', $wordNs, 'nextPage') }
         $portraitConfig = $config
         if ($hasFigures) {
             $portraitConfig = Get-PageConfig -Config $config -Section $bodySection -Ns $ns
@@ -2014,14 +2046,13 @@ try {
         for ($k = 0; $k -lt $blocks.Count; $k++) { if ($blocks[$k].Kind -notin 'break', 'landscape') { $lastContent = $k } }
         $sectionBreaks = [Collections.Generic.List[bool]]::new()
         $sectionContent = $false
-        $afterSectionBreak = $false
+        $afterSectionBreak = $true
         $inLandscape = $false
         $landscapeLast = $false
         $chapterStarts = [Collections.Generic.HashSet[int]]::new()
         $blockIndex = -1
         $body = [Text.StringBuilder]::new()
-        $bodyBreak = $markers.body.SelectSingleNode('w:pPr/w:pageBreakBefore', $ns)
-        $newPage = $null -ne $bodyBreak -and $bodyBreak.GetAttribute('val', $wordNs) -notin 'false', '0', 'off'
+        $newPage = $false
         foreach ($block in $blocks) {
             $blockIndex++
             $startsChapter = $block.Kind -eq 'heading' -and $block.Level -eq 1 -and $block.Appendix

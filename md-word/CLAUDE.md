@@ -120,10 +120,10 @@ PowerShell has no built-in YAML reader. The user confirmed that extra modules ca
 
 | Part | Header and footer | Page numbers | Filled from |
 | --- | --- | --- | --- |
-| Cover | None | Counts as i, not shown | Frontmatter |
-| Signatures | Yes | ii | Frontmatter |
-| Revision history | Yes | iii | Frontmatter |
-| Table of Contents | Yes | Continues in lowercase roman | Generated |
+| Cover | None | Unnumbered | Frontmatter |
+| Signatures | Yes | To confirm | Frontmatter |
+| Revision history | Yes | To confirm | Frontmatter |
+| Table of Contents | Yes | Starts at i in lowercase Roman | Generated |
 | List of Tables | Yes | Continues | Generated |
 | List of Figures | Yes | Continues | Generated |
 | Body | Yes | Restarts at 1 | Markdown |
@@ -135,7 +135,7 @@ The footer shows a total that counts only its own part:
 
 | Part | Footer text | Total counts |
 | --- | --- | --- |
-| Opening pages | Page ii of vi (**to confirm**, see "Ask the user") | Last roman numeral before the body |
+| Opening pages | Starts at i for the contents. Footer total to confirm | Last roman numeral before the body |
 | Body | Page X of Y | Body pages only |
 | Appendix A | Page A-X of A-Y | Pages in Appendix A |
 
@@ -147,7 +147,7 @@ The footer shows a total that counts only its own part:
 
 **Word details**
 
-- Each change in page numbering needs its own section. The opening pages use `w:pgNumType` with `w:fmt="lowerRoman"` and `w:start="2"`. The body uses decimal with `w:start="1"`. A section that continues the numbering has no `w:start`.
+- Each change in page numbering needs its own section. The opening pages use `w:pgNumType` with `w:fmt="lowerRoman"` and `w:start="1"`. The body uses decimal with `w:start="1"`. A section that continues the numbering has no `w:start`.
 - A section's `w:sectPr` sits in the last paragraph of that section. The final section's `w:sectPr` is the last child of `w:body`. When appendices follow the body, the body needs its own `w:sectPr` before the first appendix.
 - A section with no header or footer references inherits them from the section before it.
 - For the footer total, do not use `NUMPAGES`, which counts the whole document. `SECTIONPAGES` is right only while a part is a single section, so a landscape page would break it. A safer choice is a bookmark at the end of the opening pages, the body and each appendix, with a `PAGEREF` to it in that part's footer. Each appendix then needs its own footer. Check that the appendix total shows as "A-Y", prefix included.
@@ -438,7 +438,7 @@ See `tests/Inline.Tests.ps1`. A conversion of 80,000 words went from 2.6 to 3.2 
 
 **Decided**
 
-- It has a fixed place directly after the cover and shows page number ii.
+- It has a fixed place directly after the cover and its numbering is still to be confirmed.
 - The template controls its layout. The frontmatter lists each person's role and name.
 - Signature and date lines stay blank. The date records when that person signed, so never fill it in.
 
@@ -949,7 +949,7 @@ A feature is done when its tests pass, the document opens in Word without a repa
 **Ask these two before building the cover, headers, footers or page numbering.** The user planned to check them against the template at work, so prompt for them:
 
 1. Besides the title, which values in the header and footer change between documents, and which are required? The user confirmed that the title comes from the frontmatter and that the header and footer can differ between documents. Find out whether that means a few values or the whole text.
-2. Does the footer on the opening pages, such as the signature page, read "Page ii of vi"? The user was almost sure. Ask them to check the template, and follow the template if it differs.
+2. Check the official template at work for footer totals and the numbering of future signature and revision pages. The contents start at i.
 
 Ask the rest when they become relevant:
 

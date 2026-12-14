@@ -216,6 +216,8 @@ Save that file as `report-overrides.json` and pass `-Overrides ./report-override
 pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ./sample.md -TemplateConfig ./templates/Operations-Report.config.json -Output ./generated-report.docx
 ~~~
 
+The sample templates leave the cover unnumbered. The contents and exhibit lists use lowercase Roman numerals starting at i. The body restarts at 1 and continues across landscape sections. Each appendix restarts at 1 with its own letter (A-1, A-2, then B-1, B-2). The converter keeps the template’s footer fields and wording.
+
 Open the result in desktop Word and use **Update Field** on the three lists to recalculate page numbers. Select **Update entire table** when prompted.
 
 ## Run the checks

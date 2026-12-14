@@ -31,7 +31,7 @@ The first priority is the finishing step once desktop Word is available. Appendi
 | --- | --- | --- |
 | 1 | Finish in Word with `-Finish` | Update fields in the body, headers and footers, refresh the contents and exhibit lists, and report broken references. Close only the Word instance started for this job. If automation is unavailable, preserve the DOCX and explain manual finishing. |
 | 2 | Appendix numbering and references | Single and split documents assign letters in order. Headings, references and captions follow renumbering. Table and figure counts restart in each appendix. Check chapter page numbers in the footer and contents early. |
-| 3 | Opening pages and body pagination | Roman numerals on opening pages give way to page 1 in the body. Landscape sections preserve numbering. |
+| 3 | Opening pages and body pagination | Implemented and checked in XML on Mac and Windows. Verify Roman opening pages, body page 1 and landscape continuity in desktop Word. |
 | 4 | Extended document metadata | Confirm the actual template fields and which ones are required. Populate document number, cover, headers and footers consistently. |
 | 5 | Signatures and revision history | Generate both from agreed metadata and verify references after sections move. |
 | 6 | Table layout | Improve column widths and check caption placement and repeated headers on multipage tables. |

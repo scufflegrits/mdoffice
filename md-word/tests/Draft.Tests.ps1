@@ -57,7 +57,7 @@ BeforeAll {
 Describe 'Draft watermark' {
     It 'puts DRAFT on every page when status is draft, including the cover, which has no header in the template' {
         $result = Get-Watermark 'draft'
-        $result.Sections.Count | Should -Be 2
+        $result.Sections.Count | Should -Be 3
         @($result.Sections[0].Keys) | Should -Be @('even', 'first', 'default')
         foreach ($section in $result.Sections) {
             foreach ($header in $section.Values) {

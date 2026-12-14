@@ -77,6 +77,14 @@ BeforeAll {
 }
 
 Describe 'Landscape pages' {
+    It 'numbers opening pages from i and the body from 1 in <_>' -ForEach @('operations-report','procedure-guide','technical-memo') {
+        $path = Join-Path $PSScriptRoot "../../md-portal/templates/$_/template.json"
+        $sections = @(Get-Section "Body text." $path)
+        @($sections.Start) | Should -Be @($null,1,1)
+        $formats = $LastDocument.SelectNodes('//w:sectPr/w:pgNumType', $LastNs)
+        @($formats | ForEach-Object { $_.GetAttribute('fmt', $WordNs) }) | Should -Be @('lowerRoman','decimal')
+    }
+
     It 'puts the marked content on landscape pages between portrait ones' {
         $before = @(Get-Section "Text.`n")
         $sections = @(Get-Section "Before.`n`n<!-- landscape-begin -->`n`n$Table`n<!-- landscape-end -->`n`nAfter.`n")
@@ -141,8 +149,8 @@ Table: Details
 
     It 'adds no blank page for a page break next to a landscape part' {
         Get-Section "Before.`n`n<!-- pagebreak -->`n`n<!-- landscape-begin -->`n`n$Table`n<!-- landscape-end -->`n`n<!-- pagebreak -->`n`nAfter.`n" | Out-Null
-        # The template starts its body on a new page, so the first heading keeps that page break. No other paragraph has one.
-        @($LastDocument.SelectNodes('//w:p[w:pPr/w:pageBreakBefore]', $LastNs) | ForEach-Object InnerText) | Should -Be @('Start')
+        # The section break now starts the body.
+        @($LastDocument.SelectNodes('//w:p[w:pPr/w:pageBreakBefore]', $LastNs) | ForEach-Object InnerText) | Should -BeNullOrEmpty
     }
 
     It 'can have several landscape parts' {
@@ -193,7 +201,7 @@ Last.
 '@)
         $tail = $sections[-5..-1]
         @($tail.Landscape) | Should -Be @($false,$false,$true,$false,$false)
-        @($tail.Start) | Should -Be @($null,1,$null,$null,1)
+        @($tail.Start) | Should -Be @(1,1,$null,$null,1)
         $pages = $LastDocument.SelectNodes('//w:sectPr/w:pgNumType[@w:chapStyle="1" and @w:chapSep="hyphen"]', $LastNs)
         $pages.Count | Should -Be 4
     }

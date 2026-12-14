@@ -97,6 +97,7 @@ Open the Word file made in section 3. Follow the [manual field update steps](md-
 | Table wrapping | In portrait and landscape, check a table with short IDs, inline code and long descriptions. Record any address or code that breaks mid-word and whether the table crosses a margin. | | |
 | Fields update | The Table of Contents, List of Tables and List of Figures fill in with page numbers | | |
 | Cross-references | Such as "Table 2" and "Section 3.2", correct after F9 | | |
+| Page numbering | Cover has no visible number. Contents start at i and both lists continue in Roman numerals. Body starts at 1 without an extra blank page. Landscape pages continue the count. Each appendix restarts at 1 with its own letter (A-1, A-2, then B-1, B-2). | | |
 | Headers and footers | Match the template, with the right page numbers | | |
 | Styles | Headings, steps, notes, code and tables look like the template | | |
 
