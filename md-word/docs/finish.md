@@ -34,7 +34,7 @@ Use a second fresh copy with visibly stale header and footer fields. Record expe
 ./Convert-MarkdownToWord.ps1 -Finish ./review.docx
 ~~~
 
-Use separate PowerShell parameter sets. Keep Markdown and template mandatory for conversion. Keep `-Finish` a switch in both sets. Bind the positional path to `-Document` in finish-only mode. The portal passes `Finish = $true` and `Document = $savedPath` explicitly. Require an existing DOCX for finish-only mode and reject conversion options such as `-Draft`, `-Force` and `-Check` in that mode. Reject `-Check -Finish` in every mode. Both paths call the same finishing function after all ZIP streams have closed.
+Conversion is the default. Only the Markdown and template paths can be positional during conversion. Name all other options, including `-Output`. With `-Finish`, a lone DOCX path selects finish-only mode, equivalent to `-Finish -Document ./review.docx`. Conversion options are invalid in that mode. Use `-Check` and `-Finish` separately.
 
 ## Design for the desktop Word worker
 
@@ -48,7 +48,7 @@ Use separate PowerShell parameter sets. Keep Markdown and template mandatory for
 
 ## Portal and failure handling
 
-After `createWord` succeeds, the page calls `updatePages(resultId)`. The server holds the conversion lock, checks that the ID still matches the latest saved file and passes its own path to the converter. The browser cannot supply a path. The saved-file buttons use the same ID. Older converters without both `Finish` and `Document` fall back to the manual steps.
+After `createWord` succeeds, the page calls `updatePages(resultId)`. While `WORD_FINISH_ENABLED` is false, the server validates the result ID and file, then returns manual instructions without launching PowerShell. Once enabled, the server holds the conversion lock, checks that the ID still matches the latest saved file and passes its own path to the converter. The browser cannot supply a path. The saved-file buttons use the same ID. Older converters without both `Finish` and `Document` fall back to the manual steps.
 
 Manual and review results also include an `instructions` string. The finish-only command writes one JSON object to the success stream. The portal wrapper discards PowerShell warning and information streams, so carry diagnostics in the result. Parse the wrapper's `output` and check the inner status even when the process succeeds.
 

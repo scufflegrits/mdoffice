@@ -1,31 +1,51 @@
 #Requires -Version 7.0
 
-[CmdletBinding(DefaultParameterSetName='FinishOnly')]
+[CmdletBinding(DefaultParameterSetName='Convert', PositionalBinding=$false)]
 param(
+    [Parameter(Mandatory, ParameterSetName='ConvertFinish', Position=0)]
     [Parameter(Mandatory, ParameterSetName='Convert', Position=0)] [string] $Markdown,
+    [Parameter(ParameterSetName='ConvertFinish', Position=1)]
     [Parameter(Mandatory, ParameterSetName='Convert', Position=1)] [string] $TemplateConfig,
-    [Parameter(ParameterSetName='Convert', Position=2)] [string] $Metadata,
-    [Parameter(ParameterSetName='Convert', Position=3)] [string] $Output,
+    [Parameter(ParameterSetName='ConvertFinish')]
+    [Parameter(ParameterSetName='Convert')] [string] $Metadata,
+    [Parameter(ParameterSetName='ConvertFinish')]
+    [Parameter(ParameterSetName='Convert')] [string] $Output,
+    [Parameter(ParameterSetName='ConvertFinish')]
     [Parameter(ParameterSetName='Convert')] [switch] $Force,
-    [Parameter(ParameterSetName='Convert', Position=4)] [string] $BrowserPath,
-    [Parameter(ParameterSetName='Convert', Position=5)] [string] $DiagramFolder,
+    [Parameter(ParameterSetName='ConvertFinish')]
+    [Parameter(ParameterSetName='Convert')] [string] $BrowserPath,
+    [Parameter(ParameterSetName='ConvertFinish')]
+    [Parameter(ParameterSetName='Convert')] [string] $DiagramFolder,
     # Reports every problem as JSON and creates nothing. Exit code 0: no problems, 2: problems, 1: the check failed.
+    [Parameter(ParameterSetName='ConvertFinish')]
     [Parameter(ParameterSetName='Convert')] [switch] $Check,
     # Adds a DRAFT watermark to every page. It can add the watermark, but never remove one that status: draft asks for.
+    [Parameter(ParameterSetName='ConvertFinish')]
     [Parameter(ParameterSetName='Convert')] [switch] $Draft,
     # Leaves out the template supplement beside the template JSON, so the document has the official template's look.
+    [Parameter(ParameterSetName='ConvertFinish')]
     [Parameter(ParameterSetName='Convert')] [switch] $NoSupplement,
-    [Parameter(ParameterSetName='Convert')]
+    [Parameter(Mandatory, ParameterSetName='ConvertFinish')]
     [Parameter(Mandatory, ParameterSetName='FinishOnly')]
     [switch] $Finish,
-    [Parameter(Mandatory, Position=0, ParameterSetName='FinishOnly')] [string] $Document
+    [Parameter(Mandatory, ParameterSetName='FinishOnly')] [string] $Document
 )
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $manualSteps = 'In Word press Ctrl+A then F9, update each entire list, update fields in each header and footer with F9, and save.'
-if ($PSCmdlet.ParameterSetName -eq 'FinishOnly') {
+if ($Check -and $Finish) { throw 'Use -Check or -Finish separately.' }
+# With -Finish, a lone positional path names the saved DOCX. PowerShell binds
+# position zero before it knows whether a second path will follow.
+if ($PSCmdlet.ParameterSetName -eq 'ConvertFinish' -and !$TemplateConfig) {
+    $conversionOptions = 'TemplateConfig','Metadata','Output','Force','BrowserPath','DiagramFolder','Check','Draft','NoSupplement'
+    if (!$Finish -or $Markdown -notlike '*.docx' -or ($PSBoundParameters.Keys | Where-Object { $_ -in $conversionOptions })) {
+        throw 'Conversion requires -TemplateConfig. For an existing file use -Finish -Document file.docx.'
+    }
+    $Document = $Markdown
+}
+if ($Document) {
     if (!$Finish) { throw 'Specify -Finish to update an existing document.' }
     . (Join-Path $PSScriptRoot Finish-WordDocument.ps1)
     $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Document)
@@ -34,7 +54,6 @@ if ($PSCmdlet.ParameterSetName -eq 'FinishOnly') {
     $finishResult | ConvertTo-Json -Compress
     return
 }
-if ($Check -and $Finish) { throw 'Use -Check or -Finish separately.' }
 
 $wordNs = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 $relationNs = 'http://schemas.openxmlformats.org/package/2006/relationships'

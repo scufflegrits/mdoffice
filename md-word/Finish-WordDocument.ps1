@@ -26,7 +26,7 @@ function Invoke-WordFinish([string] $Path, [scriptblock] $Worker) {
     $result = @{ status = 'manual'; issues = @() }
     # Enable a real worker only after the separate-instance trial passes.
     if (!$Worker) {
-        $result.issues = @('Automatic field updates are not enabled in this converter.')
+        $result.issues = @('Update the fields in Word before you print or send the document.')
         return $result
     }
 

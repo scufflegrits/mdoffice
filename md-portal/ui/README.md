@@ -42,7 +42,7 @@ Served by `../server.py`. Opened straight from disk, it runs without the server 
 - Result fields followed by `?` are optional. `warnings` is an array of strings, for example when Mermaid style checks were skipped. The page shows warnings on the Markdown step when the check passes. They do not block conversion.
 - Only `createWord` receives `draft`. Selecting **Add DRAFT watermark** sends `draft: true` and passes `-Draft` to the converter. An older converter without that switch reports an error before writing the file. Clearing the box omits the switch. A document marked `status: draft` still gets the watermark. Choosing another file clears the box.
 - If the Word file is open in Word, `createWord` fails with a message saying so.
-- `updatePages` uses the saved result ID from `createWord`. The server supplies the path to `-Finish -Document`. A manual or review result keeps the file buttons and shows the reason and instructions. A stale ID or missing file returns `unavailable: true` and hides those buttons.
+- `updatePages` uses the saved result ID from `createWord`. The server checks the ID and file, then returns manual guidance without launching PowerShell. Once automatic finishing is enabled, the server supplies the path to `-Finish -Document`. A manual or review result keeps the file buttons and shows the reason and instructions. A stale ID or missing file returns `unavailable: true` and hides those buttons.
 
 ### Diagram reuse and replacement
 

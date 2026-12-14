@@ -39,6 +39,8 @@ TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
          '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg'}
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 CONVERTER_TIMEOUT = 30 * 60
+# Enable only when the converter ships its desktop Word worker.
+WORD_FINISH_ENABLED = False
 
 
 class Problem(Exception):
@@ -575,6 +577,8 @@ class Portal:
                 path = self.latest(resultId)
             except Problem as error:
                 return {'ok': False, 'unavailable': True, 'message': str(error)}
+            if not WORD_FINISH_ENABLED:
+                return {'ok': False, 'message': 'Update the fields in Word before you print or send the document.'}
             if not {'Finish', 'Document'}.issubset(self.parameters):
                 raise Problem('This converter cannot finish an existing Word file.')
             reply = run_powershell(self.converter, {'Finish': True, 'Document': str(path)})

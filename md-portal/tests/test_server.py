@@ -143,14 +143,17 @@ class PortalTest(unittest.TestCase):
         job = self.choose()
         first = self.call('createWord', **job)['result']['resultId']
         saved = self.word.read_bytes()
-        fallback = self.call('updatePages', resultId=first)['result']
+        with unittest.mock.patch.object(portal_server, 'run_powershell') as disabled:
+            fallback = self.call('updatePages', resultId=first)['result']
+            disabled.assert_not_called()
         self.assertFalse(fallback['ok'])
-        self.assertIn('not enabled', fallback['message'])
+        self.assertIn('Update the fields in Word', fallback['message'])
         self.assertEqual(self.word.read_bytes(), saved)
         second = self.call('createWord', **job, replace=True)['result']['resultId']
         with unittest.mock.patch.object(portal_server, 'run_powershell') as run:
             self.assertTrue(self.portal.updatePages(first)['unavailable'])
             run.assert_not_called()
+            self.enterContext(unittest.mock.patch.object(portal_server, 'WORD_FINISH_ENABLED', True))
             run.return_value = {'ok': True, 'output': '{"status":"updated","issues":[]}'}
             self.assertTrue(self.portal.updatePages(second)['ok'])
             run.assert_called_once_with(self.portal.converter, {'Finish': True, 'Document': str(self.word)})
