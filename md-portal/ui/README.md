@@ -10,7 +10,7 @@ Served by `../server.py`. Opened straight from disk, it runs without the server 
 
 ## Functions
 
-`app.js` reaches everything outside the browser through these `portal` functions. `portal.js` and `mock.js` both provide them, so change both together.
+`app.js` reaches everything outside the browser through these `portal` functions. Keep `portal.js` and `mock.js` in sync for shared functions. The mock never returns a diagram ID, so it omits `releaseDiagrams`.
 
 | Function | Returns |
 | --- | --- |
@@ -21,6 +21,7 @@ Served by `../server.py`. Opened straight from disk, it runs without the server 
 | `openProblem(index)` | Nothing. Opens the file at the line of that problem, counting from 0 in the latest list. |
 | `chooseFolder()` | The folder path, or `null` if cancelled |
 | `openInWord()`, `openFolder()` | Nothing. They act on the latest conversion only. |
+| `releaseDiagrams(diagramId)` | `{ ok: true }` even if the pictures have already expired. The browser sends `{ diagramId }` to the server. |
 | `quit()` | Nothing. The server stops. |
 
 ## Steps
@@ -32,15 +33,24 @@ Served by `../server.py`. Opened straight from disk, it runs without the server 
 | Step on the page | Function | Success | Failure |
 | --- | --- | --- | --- |
 | PowerShell | `checkSetup()` | `{ ok: true }` | `{ ok: false, message }` |
-| Markdown | `checkMarkdown({ templateId, file, folder, supplement })` | `{ ok: true, supplement }` | `{ ok: false, problems: [{ file, line, message }], supplement }` |
-| Word file | `createWord({ templateId, file, folder, replace })` | `{ ok: true, name, folder }` | `{ ok: false, message }` |
+| Markdown | `checkMarkdown({ templateId, file, folder, supplement, forConversion })` | `{ ok: true, supplement?, warnings?, diagramId? }` | `{ ok: false, problems: [{ file, line, message }], supplement?, warnings? }` or `{ ok: false, message }` |
+| Word file | `createWord({ templateId, file, folder, supplement, draft, diagramId, replace })` | `{ ok: true, name, folder }` | `{ ok: false, message }` or `{ ok: false, exists: true, name, folder, diagramId? }` |
 | Page numbers | `updatePages()` | `{ ok: true }` | `{ ok: false }` |
 
 - `checkSetup` covers everything the portal needs: PowerShell 7, the converter script and the template folder.
 - `checkMarkdown` lists every problem, not just the first. `file` and `line` can be left out of a problem. In the result, `supplement` says what the template supplement changes, as a sentence. It is left out when there is none. In the job, `supplement: false` means **Use supplement** is cleared; `checkMarkdown` and `createWord` then pass `-NoSupplement` to the converter.
-- If the Word file exists and `replace` is false, `createWord` returns `{ ok: false, exists: true, name, folder }`. The page asks, then calls it again with `replace: true`.
+- Result fields followed by `?` are optional. `warnings` is an array of strings, for example when Mermaid style checks were skipped. The page shows warnings on the Markdown step when the check passes. They do not block conversion.
+- Only `createWord` receives `draft`. Selecting **Add DRAFT watermark** sends `draft: true` and passes `-Draft` to the converter. An older converter without that switch reports an error before writing the file. Clearing the box omits the switch. A document marked `status: draft` still gets the watermark. Choosing another file clears the box.
 - If the Word file is open in Word, `createWord` fails with a message saying so.
 - `updatePages` works on the file just saved. If it fails, the page shows a warning with the manual steps, because the Word file is still usable.
+
+### Diagram reuse and replacement
+
+1. Automatic checks and **Check again** send `forConversion: false`. **Convert** sends `true`. If the converter supports reuse and the successful check saved pictures, the server returns a temporary `diagramId`.
+2. The page passes that ID to `createWord` when present, keeping the same template, file, folder and supplement choice. The first call uses `replace: false`. If the file exists, the page keeps any updated ID from the response and asks whether to replace the file. On confirmation it retries with `replace: true` and the same draft choice.
+3. The page calls `releaseDiagrams(diagramId)` in `finally` whenever it has an ID, including after cancellation or failure. The server also expires pictures after 15 minutes. If the ID expires during the overwrite prompt, the server checks the document again before writing.
+
+### Progress and errors
 
 A running step shows a spinner, and after 5 seconds the time so far. There is no percentage, because the converter does not report one.
 
