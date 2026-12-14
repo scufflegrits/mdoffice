@@ -127,6 +127,7 @@ From `md-word`, create a fresh example. Keep it closed and unedited for the tria
 ### Appendix checks in desktop Word
 
 - [ ] Inspect the saved trial copy before updating any fields manually. Confirm Word opens it without repair. Follow the [reordering checks](md-word/format-tests/README.md#appendicesmd) and repeat the trial on the reordered output.
+- [ ] Record any unstable pagination warning and both page counts. Even if the count stays the same, compare page numbers in the contents, both exhibit lists and body page references against their destinations.
 - [ ] Compare references in the overview with later captions. Record chapter labels, page numbers and refreshed references in the contents, lists, body and footer. Check for duplicated “Appendix”, missing letters and stale bookmark-based totals.
 - [ ] Close and delete the generated `word-trial-<guid>.docx` copies after recording results.
 

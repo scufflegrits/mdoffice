@@ -104,7 +104,17 @@ try {
         }
         foreach ($index in $doc.TablesOfContents) { $index.Update() }
         foreach ($index in $doc.TablesOfFigures) { $index.Update() }
+        # Building the lists can push the body onto later pages.
         $doc.Repaginate()
+        $wdStatisticPages = 2
+        $pagesBefore = $doc.ComputeStatistics($wdStatisticPages)
+        foreach ($index in $doc.TablesOfContents) { $index.UpdatePageNumbers() }
+        foreach ($index in $doc.TablesOfFigures) { $index.UpdatePageNumbers() }
+        foreach ($field in $doc.Fields) {
+            if ($field.Code.Text -match '^\s*PAGEREF\b' -and !$field.Update()) {
+                throw 'Body page reference update failed.'
+            }
+        }
         foreach ($section in $doc.Sections) {
             foreach ($parts in @($section.Headers, $section.Footers)) {
                 foreach ($part in $parts) {
@@ -117,6 +127,13 @@ try {
                     }
                 }
             }
+        }
+        $doc.Repaginate()
+        $pagesAfter = $doc.ComputeStatistics($wdStatisticPages)
+        if ($pagesAfter -ne $pagesBefore) {
+            Write-Warning "Unstable pagination. Page count changed from $pagesBefore to $pagesAfter. Check the trial copy for stale page numbers."
+        } else {
+            Write-Output "Page count unchanged after refreshing page numbers ($pagesAfter pages)."
         }
         $doc.Save()
         $doc.Close(0)
