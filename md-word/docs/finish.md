@@ -12,7 +12,11 @@ From `md-word`, run the [trial script](../research/word-finish-trial.ps1) in Pow
 ./research/word-finish-trial.ps1 ./appendices.docx
 ~~~
 
-The trial uses [Word’s /w switch](https://support.microsoft.com/en-au/office/lifecycle/command-line-switches-for-microsoft-office-products) to launch a blank document and [AccessibleObjectFromWindow](https://learn.microsoft.com/en-us/windows/win32/api/oleacc/nf-oleacc-accessibleobjectfromwindow) to get the Word window from that specific process. A window may briefly appear. The trial accepts only the untouched blank document at startup. If ownership cannot be verified, inspect the reported PID manually. Do not close the unrelated document. The trial retains its uniquely named copy for inspection. It does not replace the original, implement the production watchdog or diagnose every broken reference.
+The trial starts Word with `/a` to suppress automatic loading of add-ins and global templates. [Microsoft supports only one startup switch at a time](https://support.microsoft.com/en-au/office/lifecycle/command-line-switches-for-microsoft-office-products). For a separate comparison with normal startup add-ins, run `./research/word-finish-trial.ps1 ./appendices.docx -StartupSwitch /w`. Record the two modes separately. There is no automatic fallback. If `/a` shows only the start screen or hands off to another process, record the failed startup.
+
+Both modes use [AccessibleObjectFromWindow](https://learn.microsoft.com/en-us/windows/win32/api/oleacc/nf-oleacc-accessibleobjectfromwindow) to reach only the launched process. A window may briefly appear. The trial accepts only the untouched blank document at startup. If ownership cannot be verified, inspect the reported PID manually. Do not close the unrelated document. The trial retains its uniquely named copy for inspection. It does not replace the original, implement the production watchdog or diagnose every broken reference.
+
+Check the references in the overview against the later captions after reordering appendices. Check footer totals after repagination, including any bookmark-based `PAGEREF` fields. Delete the generated `word-trial-<guid>.docx` copies after inspection.
 
 Repeat during normal work. Record total attempts, successful runs, startup conflicts and other failures separately. Report conflicts as a count over total attempts. Check that the unrelated window still contains its unsaved text after each run.
 

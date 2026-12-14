@@ -110,16 +110,25 @@ Then try the sample template supplement. Copy `supplement.json` and `supplement.
 | Supplement: in the portal | After a restart, **Use supplement** under the cover, ticked, and a sentence saying what it changes after a check | | |
 | Supplement: box cleared | The check reports the `---` line again, and a converted file has the template's own Note style | | |
 
+### Prepare the appendix example
+
+From `md-word`, create a fresh example. Keep it closed and unedited for the trial. If the output already exists, move it aside first.
+
+~~~powershell
+./Convert-MarkdownToWord.ps1 -Markdown ./format-tests/appendices.md -TemplateConfig ../md-portal/templates/operations-report/template.json -Output ./appendices.docx
+~~~
+
 ### Word finishing trial
 
-- [ ] Run the [separate Word instance trial](md-word/docs/finish.md#first-windows-trial) on a disposable copy. Record whether the copy saved and reopened correctly, the new process exited and existing documents stayed open and unchanged.
-- [ ] From `md-word`, run `./research/word-finish-trial.ps1 ./appendices.docx` during normal use. Record attempts ___, successes ___, startup conflicts ___, other failures ___.
+- [ ] Keep an unrelated unsaved document open. Follow the [separate Word instance trial](md-word/docs/finish.md#first-windows-trial). From `md-word`, run `./research/word-finish-trial.ps1 ./appendices.docx`. Confirm the copy saved and reopened, the new process exited and existing documents stayed open and unchanged.
+- [ ] Repeat during normal work. Record each startup mode separately. Switch ___, attempts ___, successes ___, startup conflicts ___, other failures ___. The default is `/a`. Use `-StartupSwitch /w` only for a separate comparison with normal add-ins.
 - [ ] Run the [Print Preview experiment](md-word/docs/finish.md#print-preview-experiment) on a fresh copy. Record which stale fields changed after saving and reopening. Restore the original printing preference.
 
 ### Appendix checks in desktop Word
 
-- [ ] Convert [appendices.md](md-word/format-tests/appendices.md). Confirm Word opens it without repair. Follow the [field and reordering checks](md-word/format-tests/README.md#appendicesmd).
-- [ ] Record chapter labels, page numbers and refreshed references in the contents, lists, body and footer. In particular, look for duplicated “Appendix” or missing chapter letters.
+- [ ] Inspect the saved trial copy before updating any fields manually. Confirm Word opens it without repair. Follow the [reordering checks](md-word/format-tests/README.md#appendicesmd) and repeat the trial on the reordered output.
+- [ ] Compare references in the overview with later captions. Record chapter labels, page numbers and refreshed references in the contents, lists, body and footer. Check for duplicated “Appendix”, missing letters and stale bookmark-based totals.
+- [ ] Close and delete the generated `word-trial-<guid>.docx` copies after recording results.
 
 ## 5. Edge settings
 

@@ -1,12 +1,24 @@
 #Requires -Version 7.0
 # Run from an interactive Windows desktop with a trusted converter-generated example.
-param([Parameter(Mandatory, Position=0)] [string] $Path)
+param(
+    [Parameter(Mandatory, Position=0)] [string] $Path,
+    [ValidateSet('/a','/w')] [string] $StartupSwitch = '/a'
+)
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'Run this trial in PowerShell 7 on Windows with desktop Word.' }
 $source = Get-Item -LiteralPath $Path
 if ($source.Extension -ine '.docx' -or $source.PSIsContainer) { throw 'Choose a generated .docx file.' }
-$exe = (Get-Item 'Registry::HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\WINWORD.EXE').GetValue('')
-if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Desktop Word was not found.' }
+$exe = $null
+foreach ($hive in 'HKEY_LOCAL_MACHINE', 'HKEY_CURRENT_USER') {
+    $key = Get-Item -LiteralPath "Registry::$hive\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\WINWORD.EXE" -ErrorAction SilentlyContinue
+    if (!$key) { continue }
+    $candidate = ([string] $key.GetValue('')).Trim('"')
+    if ($candidate -and (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+        $exe = $candidate
+        break
+    }
+}
+if (!$exe) { throw 'Desktop Word was not found in machine or user App Paths.' }
 
 # Word exposes a Window object on its _WwG child. Only query the launched process.
 if (!('TrialWordWindow' -as [type])) {
@@ -49,8 +61,8 @@ $hash = (Get-FileHash -LiteralPath $source.FullName).Hash
 Write-Output "Trial copy: $copy"
 $before = @(Get-WordProcessId)
 Write-Output "Existing Word PIDs: $($before -join ', ')"
-$process = Start-Process -FilePath $exe -ArgumentList '/w' -PassThru
-Write-Output "Started PID $($process.Id)"
+$process = Start-Process -FilePath $exe -ArgumentList $StartupSwitch -PassThru
+Write-Output "Started Word $StartupSwitch PID $($process.Id)"
 $owned = $false
 $doc = $word = $window = $blank = $null
 try {
@@ -78,11 +90,14 @@ try {
         $word.Options.UpdateLinksAtOpen = $false
         $doc = $word.Documents.Open($copy, $false, $false, $false)
         if ($doc.ReadOnly) { throw 'Trial copy opened read-only.' }
-        foreach ($first in $doc.StoryRanges) {
-            for ($range = $first; $null -ne $range; $range = $range.NextStoryRange) {
-                foreach ($field in $range.Fields) {
-                    if ($field.Code.Text -match '^\s*(REF|PAGEREF|SEQ|STYLEREF|PAGE|NUMPAGES|SECTIONPAGES)\b') {
-                        if (!$field.Update()) { throw "Field update failed in story $($range.StoryType)." }
+        # Finish numbering in every story before resolving forward references.
+        foreach ($pattern in '^\s*(SEQ|STYLEREF)\b', '^\s*(REF|PAGEREF|PAGE|NUMPAGES|SECTIONPAGES)\b') {
+            foreach ($first in $doc.StoryRanges) {
+                for ($range = $first; $null -ne $range; $range = $range.NextStoryRange) {
+                    foreach ($field in $range.Fields) {
+                        if ($field.Code.Text -match $pattern -and !$field.Update()) {
+                            throw "Field update failed in story $($range.StoryType)."
+                        }
                     }
                 }
             }
@@ -95,7 +110,7 @@ try {
                 foreach ($part in $parts) {
                     if ($part.Exists) {
                         foreach ($field in $part.Range.Fields) {
-                            if ($field.Code.Text -match '^\s*(PAGE|NUMPAGES|SECTIONPAGES)\b' -and !$field.Update()) {
+                            if ($field.Code.Text -match '^\s*(PAGE|PAGEREF|NUMPAGES|SECTIONPAGES)\b' -and !$field.Update()) {
                                 throw 'Page field update failed.'
                             }
                         }
