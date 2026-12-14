@@ -67,6 +67,7 @@ Open the saved file in desktop Word. In the main text press Ctrl+A, then F9. Cho
 
 ## Acceptance checks
 
+- Enable automatic finishing in one commit: the converter's Word worker in `Invoke-WordFinish` and `WORD_FINISH_ENABLED = True` in `md-portal/server.py`. If only the worker is enabled, the portal keeps showing the manual steps without any error. Test the portal against the enabled converter before pushing.
 - With a fake Word worker, cover success, unavailable COM, timeout, read-only output, failed save, changed original and broken bookmarks. Compare the original hash on every unsuccessful path. Check cleanup and that an existing Word instance never receives Quit.
 - Exercise both command forms, the incompatible switches, older converters, malformed worker output and two portal tabs. Confirm the portal retains the saved-file buttons after a manual outcome.
 - On Windows with desktop Word, repeat the first trial with reordered appendices, landscape sections and a draft watermark. Verify all three lists, chapter numbers, page totals and watermark persistence after reopening. Remove a referenced bookmark in a disposable copy and confirm the report identifies it. Repeat with the output locked.
