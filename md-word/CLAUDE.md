@@ -521,6 +521,8 @@ See `tests/Draft.Tests.ps1`.
 
 ### 11. Finishing in Word
 
+See the [detailed design and Windows trial](docs/finish.md) for the command forms, ownership checks and failure handling.
+
 Today this step is manual: open the file, press Ctrl+A then F9, and save.
 
 **Decided.** A `-Finish` option on the converter does it through Word COM automation:

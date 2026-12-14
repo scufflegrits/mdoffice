@@ -6,6 +6,20 @@ Design for the next milestone. The commands below are proposed. Today, use the [
 
 Before enabling automatic finishing, run a small COM trial in the signed-in desktop session. Use a disposable copy of the appendix example with a table, a figure and footer totals. Keep an unrelated, unsaved Word document open. Record the existing Word process IDs and windows. Start a separate Word instance, update the copy, save, close and reopen it. Confirm the existing document stayed open and unchanged and that the new process exited. A successful version query alone is insufficient.
 
+From `md-word`, run the [trial script](../research/word-finish-trial.ps1) in PowerShell 7 with a trusted, locally generated example. Close the example first. Leave the unrelated document open. Keep the console output on the work PC.
+
+~~~powershell
+./research/word-finish-trial.ps1 ./appendices.docx
+~~~
+
+The trial uses [Word’s /w switch](https://support.microsoft.com/en-au/office/lifecycle/command-line-switches-for-microsoft-office-products) to launch a blank document and [AccessibleObjectFromWindow](https://learn.microsoft.com/en-us/windows/win32/api/oleacc/nf-oleacc-accessibleobjectfromwindow) to get the Word window from that specific process. A window may briefly appear. The trial accepts only the untouched blank document at startup. If ownership cannot be verified, inspect the reported PID manually. Do not close the unrelated document. The trial retains its uniquely named copy for inspection. It does not replace the original, implement the production watchdog or diagnose every broken reference.
+
+Repeat during normal work. Record total attempts, successful runs, startup conflicts and other failures separately. Report conflicts as a count over total attempts. Check that the unrelated window still contains its unsaved text after each run.
+
+### Print Preview experiment
+
+Use a second fresh copy with visibly stale header and footer fields. Record expected values and current results, including totals in landscape and appendix sections. Note the original **File → Options → Display → Update fields before printing** setting. Enable it, open **File → Print**, wait for preview and return without printing. Save and reopen. Compare each distinct header and footer against the expected values, including first and even pages. Restore the original setting. If no stale fields were present, mark the result inconclusive. Keep the manual steps below until this works reliably on the target templates.
+
 ## Proposed commands
 
 ~~~powershell
@@ -13,15 +27,15 @@ Before enabling automatic finishing, run a small COM trial in the signed-in desk
 ./Convert-MarkdownToWord.ps1 -Markdown ./sample.md -TemplateConfig ../md-portal/templates/operations-report/template.json -Output ./review.docx -Finish
 
 # Finish the existing output without reading Markdown or regenerating figures.
-./Convert-MarkdownToWord.ps1 -Finish -Output ./review.docx
+./Convert-MarkdownToWord.ps1 -Finish ./review.docx
 ~~~
 
-Use separate PowerShell parameter sets. Keep Markdown and template mandatory for conversion. Require an existing DOCX for finish-only mode and reject conversion options such as `-Draft`, `-Force` and `-Check` in that mode. Reject `-Check -Finish` in every mode. Both paths call the same finishing function after all ZIP streams have closed.
+Use separate PowerShell parameter sets. Keep Markdown and template mandatory for conversion. Keep `-Finish` a switch in both sets. Bind the positional path to `-Document` in finish-only mode. The portal passes `Finish = $true` and `Document = $savedPath` explicitly. Require an existing DOCX for finish-only mode and reject conversion options such as `-Draft`, `-Force` and `-Check` in that mode. Reject `-Check -Finish` in every mode. Both paths call the same finishing function after all ZIP streams have closed.
 
 ## Protect the saved file and the user's Word session
 
 1. Record the output hash and create a unique sibling copy. Work on that copy so a failed update cannot damage the converted file. Never open the template for editing.
-2. Run Word in a dedicated PowerShell worker on Windows. Record existing Word process IDs before activation. Verify that the new application window belongs to a newly created process with no open documents before changing settings or opening the copy. If ownership is uncertain, release the reference and stop. Never attach to the active Word session or quit an unverified instance.
+2. Run Word in a dedicated PowerShell worker on Windows. Record existing Word process IDs before activation. Verify that the new application window belongs to a newly created process with no user documents (only the initial blank document when using `/w`) before changing settings or opening the copy. If ownership is uncertain, release the reference and stop. Never attach to the active Word session or quit an unverified instance.
 3. Hide the owned instance, suppress alerts, disable macros and automatic external link updates, and open the copy without adding it to recent files. Stop if Word opens it read-only or requests repair. Skip external data and linked-file fields. Report skipped fields that require review.
 4. Update numbering and caption fields before dependent references. Visit the main story and follow each story's linked ranges, including primary, first-page and even-page headers and footers. Refresh the contents, List of Tables and List of Figures. Repaginate, refresh index page numbers and page-dependent fields, including footer totals. Allow one additional pass if pagination changes. Report unstable pagination.
 5. Check REF and PAGEREF targets against bookmarks and inspect field results for errors. Report the story, field type and missing target when known. Avoid matching ordinary prose or relying solely on English error text. Treat an empty exhibit list separately from a broken reference.

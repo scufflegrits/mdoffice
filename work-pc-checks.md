@@ -91,8 +91,6 @@ Start the portal from the **Markdown to Word** desktop shortcut.
 
 Open the Word file made in section 3. Follow the [manual field update steps](md-word/docs/finish.md#manual-steps), including the headers and footers, and compare it with the template.
 
-- [ ] Run the [separate Word instance trial](md-word/docs/finish.md#first-windows-trial) on a disposable copy. Record whether the copy saved and reopened correctly, the new process exited and existing documents stayed open and unchanged.
-
 | Check | Expected | Result | Notes |
 | --- | --- | --- | --- |
 | Opens cleanly | No repair message | | |
@@ -111,6 +109,12 @@ Then try the sample template supplement. Copy `supplement.json` and `supplement.
 | Supplement: note | A blue bar on the left and light-blue shading | | |
 | Supplement: in the portal | After a restart, **Use supplement** under the cover, ticked, and a sentence saying what it changes after a check | | |
 | Supplement: box cleared | The check reports the `---` line again, and a converted file has the template's own Note style | | |
+
+### Word finishing trial
+
+- [ ] Run the [separate Word instance trial](md-word/docs/finish.md#first-windows-trial) on a disposable copy. Record whether the copy saved and reopened correctly, the new process exited and existing documents stayed open and unchanged.
+- [ ] From `md-word`, run `./research/word-finish-trial.ps1 ./appendices.docx` during normal use. Record attempts ___, successes ___, startup conflicts ___, other failures ___.
+- [ ] Run the [Print Preview experiment](md-word/docs/finish.md#print-preview-experiment) on a fresh copy. Record which stale fields changed after saving and reopening. Restore the original printing preference.
 
 ### Appendix checks in desktop Word
 
