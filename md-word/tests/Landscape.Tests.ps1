@@ -94,6 +94,32 @@ Describe 'Landscape pages' {
         $widths[1] | Should -BeGreaterThan ($widths[0] * 1.2)
     }
 
+    It 'sizes columns by body and header text without losing width to rounding' {
+        # Lengths 6 (minimum), 96 (maximum) and 24 give weights of 1:4:2.
+        $description = 'Long description with spaces. ' * 4
+        $tableText = @"
+| ID | Description | Responsible team contact |
+| --- | --- | --- |
+| A1 | $description | Jo |
+Table: Details
+"@
+        Get-Section "$tableText`n`n<!-- landscape-begin -->`n`n$($tableText.Replace('Details','More details'))`n`n<!-- landscape-end -->`n" | Out-Null
+        $tables = $LastDocument.SelectNodes('//w:tbl', $LastNs)
+        $tables.Count | Should -Be 2
+        $textWidths = @(9648, 13248) # 6.7 and 9.2 inches in the sample template
+        for ($i = 0; $i -lt 2; $i++) {
+            $widths = @($tables[$i].SelectNodes('w:tblGrid/w:gridCol', $LastNs) |
+                ForEach-Object { [int] $_.GetAttribute('w', $WordNs) })
+            ($widths | Measure-Object -Sum).Sum | Should -Be $textWidths[$i]
+            [Math]::Round($widths[1] / $widths[0], 2) | Should -Be 4
+            [Math]::Round($widths[2] / $widths[0], 2) | Should -Be 2
+            foreach ($row in $tables[$i].SelectNodes('w:tr', $LastNs)) {
+                @($row.SelectNodes('w:tc/w:tcPr/w:tcW', $LastNs) |
+                    ForEach-Object { [int] $_.GetAttribute('w', $WordNs) }) | Should -Be $widths
+            }
+        }
+    }
+
     It 'restarts page numbers only at the start of the body, so they run on through landscape pages' {
         $template = New-RestartingTemplate
         $sections = @(Get-Section "Before.`n`n<!-- landscape-begin -->`n`n$Table`n<!-- landscape-end -->`n`nAfter.`n" $template)

@@ -94,6 +94,7 @@ Open the Word file made in section 3, press **Ctrl+A**, then **F9**, and compare
 | Check | Expected | Result | Notes |
 | --- | --- | --- | --- |
 | Opens cleanly | No repair message | | |
+| Table wrapping | In portrait and landscape, check a table with short IDs, inline code and long descriptions. Record any address or code that breaks mid-word and whether the table crosses a margin. | | |
 | Fields update | The Table of Contents, List of Tables and List of Figures fill in with page numbers | | |
 | Cross-references | Such as "Table 2" and "Section 3.2", correct after F9 | | |
 | Headers and footers | Match the template, with the right page numbers | | |
