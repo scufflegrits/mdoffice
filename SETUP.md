@@ -4,7 +4,7 @@ A checklist for getting md-word and md-portal working, from the project's ZIP fi
 
 Setting up a work PC for the first time? Record each result in [`work-pc-checks.md`](work-pc-checks.md) as you go, so Claude Code at work can see what happened.
 
-You need about 15 minutes and an internet connection. No administrator rights are needed, except possibly for PowerShell 7 in step 1.
+You need about 15 minutes and an internet connection. The work PC used a per-user PowerShell installation. Follow your IT policy for managed software.
 
 For an IT review before installation, see [How conversion works on Windows](#how-conversion-works-on-windows).
 
@@ -24,7 +24,7 @@ Many PCs already have it. Check first:
 - [ ] Otherwise, install or update it:
 
   ~~~powershell
-  winget install --id Microsoft.PowerShell --source winget --accept-package-agreements --accept-source-agreements
+  winget install --exact --id Microsoft.PowerShell --source winget --scope user --accept-package-agreements --accept-source-agreements
   ~~~
 
   The same command installs PowerShell 7 if it is missing, and updates it if it is older. Use `install`, not `upgrade`: `upgrade` fails when nothing is installed yet. If the newest version is already there, winget says "No available upgrade found", which is fine.
@@ -41,24 +41,25 @@ Many PCs already have it. Check first:
 
 VS Code is where you write Markdown and see its preview. The portal's **Open in VS Code** button needs it.
 
-Many PCs already have it. Check first:
+Check both standard locations in PowerShell. The portal uses the first executable it finds in this order.
 
-- [ ] Run:
+~~~powershell
+$userCode = "$env:LOCALAPPDATA\Programs\Microsoft VS Code\Code.exe"
+$systemCode = "$env:ProgramFiles\Microsoft VS Code\Code.exe"
+Get-Item $userCode, $systemCode -ErrorAction SilentlyContinue |
+    Select-Object FullName, @{Name='Version'; Expression={$_.VersionInfo.ProductVersion}}
+Get-Command code -ErrorAction SilentlyContinue | Select-Object Source
+~~~
 
-  ~~~powershell
-  code --version
-  ~~~
-
-  If it prints a version number on its first line, VS Code is ready: go on to step 3. If it says `code` is not recognised, install it.
-- [ ] Install it for your account only:
+- [ ] If either executable appears, continue to step 3. On the work PC both existed and `code` pointed to the system copy. A missing command on PATH alone does not mean VS Code is missing.
+- [ ] If neither appears, check for a custom installation before installing a second copy. To install for your account, run
 
   ~~~powershell
   winget install --id Microsoft.VisualStudioCode --source winget --scope user --accept-package-agreements --accept-source-agreements
   ~~~
 
-  Do not run this if VS Code is already installed: a copy installed for everyone on the PC may not be recognised, and you would end up with two.
 - [ ] Close PowerShell 7 and open it again, so it finds the `code` command.
-- [ ] **Check:** `code --version` now prints a version number on its first line.
+- [ ] Repeat the location check and confirm that the user executable appears.
 
 ## 3. Unpack the project
 
@@ -74,7 +75,7 @@ These commands put the project in an `mdoffice` folder in your user folder. Chan
   ~~~
 
   `Unblock-File` tells Windows the file is trusted. Without it, Windows marks every script in the ZIP as downloaded from the internet, and PowerShell refuses to run them.
-- [ ] **Check:** this lists `md-portal`, `md-word`, `runtime` and `SETUP.md`.
+- [ ] **Check:** this lists `md-portal`, `md-word`, `runtime`, `testdocs` and `SETUP.md`.
 
   ~~~powershell
   Get-ChildItem -Name
@@ -201,6 +202,10 @@ Documents without included Mermaid blocks skip diagram linting and rendering. If
 PowerShell connects to the temporary Edge process through the DevTools protocol on the local loopback address (`127.0.0.1`). The converter closes its browser and removes its temporary profile after drawing. The portal keeps rendered pictures for one conversion job, including any overwrite prompt, then removes them. Abandoned jobs expire after 15 minutes.
 
 On a managed PC, coordinate with IT security before the first diagram test. Edge policies or endpoint protection may restrict headless operation or remote debugging. The sample in step 6 tests the basic converter. Use the [working Mermaid example](md-word/README.md#how-mermaid-diagrams-become-word-figures) to test the browser path and record the result in [work-PC checks](work-pc-checks.md).
+
+### Verify the complete conversion path
+
+From the project root run `pwsh -NoProfile -File ./testdocs/Test-WorkPC.ps1`. Follow the [acceptance guide](testdocs/README.md) for expected diagnostics, the draft copy and the separate desktop Word trial. Keep the temporary results on the work PC.
 
 ## If something goes wrong
 

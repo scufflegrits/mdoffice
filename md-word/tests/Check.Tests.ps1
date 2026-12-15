@@ -52,7 +52,7 @@ See ![inline](assets/request-handoff.png) here.
 
 Some <u>underlined</u> text.
 
-####### Too deep
+######## Too deep
 
 Text that is fine.
 '@
@@ -81,13 +81,13 @@ Describe 'Check mode' {
     }
 
     It 'lists frontmatter problems with the body problems' {
-        $run = Invoke-Check ("---`ntitle: A`nauthor: C`nrelease: ~`n---`n`n# Heading`n`n####### Deep`n")
+        $run = Invoke-Check ("---`ntitle: A`nauthor: C`nrelease: ~`n---`n`n# Heading`n`n######## Deep`n")
         $run.Code | Should -Be 2
         @($run.Problems | ForEach-Object { "$($_.line) $($_.message)" }) | Should -Be @(
             "1 The frontmatter has no 'marking'. Add a line such as 'marking: ...' between the --- lines."
-            "3 Unknown field 'author'. The fields are title, release, marking, status, sections, appendices."
+            "3 Unknown field 'author'. The fields are title, release, marking, status, document_number, prepared_by, approved_by, sections, appendices."
             "4 'release' must be a single line of text."
-            '9 Headings support at most six levels. Use one to six # characters.'
+            '9 Headings support at most 7 levels. Use 1 to 7 # characters.'
         )
     }
 

@@ -5,7 +5,7 @@ A form to fill in at work while setting up and trying md-word and md-portal on a
 ## For Claude Code at work
 
 - The user fills this in on a work PC. Read it before changing anything about setup, the project's Python, the portal on Windows, Edge, the proxy or Word.
-- Everything here was planned and tried on a Mac and a Windows 11 lab VM with no proxy and no company policies. This file is the first record from a real work PC.
+- See the [test matrix](test-matrix.md) for the 14 December work PC baseline. Keep new machine-specific results in a local copy of this form.
 - For each **Fail**, or a result that differs from **Expected**, tell the user what you think caused it and suggest a fix. Ask before changing code.
 - Record results where the development copy keeps them, such as its own `test-matrix.md`.
 - This file may contain work details, such as policy values and proxy addresses. Like everything at work, it never goes to the public repository.
@@ -31,7 +31,9 @@ Date tried:
       Windows       = (Get-CimInstance Win32_OperatingSystem).Caption + ' ' + [Environment]::OSVersion.Version
       PowerShell7   = if (Get-Command pwsh -ErrorAction SilentlyContinue) { pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()' }
       Edge          = $edge.VersionInfo.ProductVersion
-      VSCode        = (Get-Command code -ErrorAction SilentlyContinue).Source
+      VSCodeUser    = (Get-Item "$env:LOCALAPPDATA\Programs\Microsoft VS Code\Code.exe" -ErrorAction SilentlyContinue).FullName
+      VSCodeSystem  = (Get-Item "$env:ProgramFiles\Microsoft VS Code\Code.exe" -ErrorAction SilentlyContinue).FullName
+      VSCodeOnPath  = (Get-Command code -ErrorAction SilentlyContinue).Source
       Word          = $word.'(default)'
       Documents     = [Environment]::GetFolderPath('MyDocuments')
       Desktop       = [Environment]::GetFolderPath('Desktop')
@@ -53,8 +55,8 @@ Follow [`SETUP.md`](SETUP.md) step by step, and record each step here.
 | Step | Expected | Result | Notes |
 | --- | --- | --- | --- |
 | 1. PowerShell 7 | Already there, or installed by winget. `$PSVersionTable` shows 7.4 or later. | | |
-| 2. VS Code | Already there, or installed by winget. `code --version` prints a version. | | |
-| 3. Unpack the project | The listing shows `md-portal`, `md-word`, `runtime`, `SETUP.md`. `Get-ExecutionPolicy` prints `RemoteSigned`, `Unrestricted` or `Bypass`. | | |
+| 2. VS Code | Record both executable paths and the PATH command separately. Either standard installation is sufficient. | | |
+| 3. Unpack the project | The listing shows `md-portal`, `md-word`, `runtime`, `testdocs`, `SETUP.md`. `Get-ExecutionPolicy` prints `RemoteSigned`, `Unrestricted` or `Bypass`. | | |
 | 4. `powershell-yaml` | Installs from the PowerShell Gallery, and prints its version | | |
 | 5. The project's Python | `Get-Python.ps1` downloads through the proxy, and prints `3.12.16 tkinter ok` | | |
 | 6. The converter | `{"problems":[]}`, then `Created` | | |
@@ -81,7 +83,7 @@ Start the portal from the **Markdown to Word** desktop shortcut.
 | Check and Convert | **Markdown** and **Word file** go green; page numbers amber | | |
 | **Open in Word** | Word opens the file, in front of the browser | | |
 | **Open folder** | File Explorer opens in front, with the Word file selected | | |
-| **Open in VS Code** on a problem | VS Code opens in front, at the problem's line | | |
+| **Open in VS Code** on a problem | Opens testdocs/should-stop.md at line 42 for the level-eight error. Prefer the user install, then the system install, regardless of PATH | | |
 | Convert while the Word file is open in Word | The page says the file is open and asks you to close it | | |
 | Close the browser, then double-click the shortcut again | The page comes back | | |
 | **Quit** | The page says the portal has stopped. In Task Manager, no `pythonw.exe` is left. | | |
@@ -111,6 +113,21 @@ Then try the sample template supplement. Copy `supplement.json` and `supplement.
 | Supplement: note | A blue bar on the left and light-blue shading | | |
 | Supplement: in the portal | After a restart, **Use supplement** under the cover, ticked, and a sentence saying what it changes after a check | | |
 | Supplement: box cleared | The check reports the `---` line again, and a converted file has the template's own Note style | | |
+
+### Run the acceptance documents
+
+Run the [acceptance suite](testdocs/README.md). Record the total out of 51 and any failed rows from `results.csv`. Keep the results directory locally. Compare `technical-report.docx` across all three templates. Record any clipped columns, missing labels or incorrect page orientation.
+
+For the Word trial use the `operations-report` subfolder. Expect 20 problems without the supplement and 19 with it. Inspect `draft.docx` separately for watermark placement.
+
+| File | Contents and exhibit labels before save / reopened | Destinations and footers agree | Trial PID exited | Unrelated document unchanged |
+| --- | --- | --- | --- | --- |
+| operations-5.docx | | | | |
+| swapped-5.docx | | | | |
+| operations-7.docx | | | | |
+| swapped-7.docx | | | | |
+
+An unchanged page count did not catch all entries showing 1 in the first trial. Inspect the saved copy before manually refreshing fields. Record any changes after manual refresh separately.
 
 ### Prepare the appendix example
 

@@ -3,7 +3,7 @@ BeforeAll {
     $script:Header = "---`ntitle: A`nrelease: 1.0`nmarking: B`n---`n`n# Start`n`n"
     $script:Folder = Join-Path $TestDrive md-word
     $null = New-Item -ItemType Directory $Folder
-    Copy-Item "$PSScriptRoot/../Convert-MarkdownToWord.ps1","$PSScriptRoot/../MermaidFigures.ps1" $Folder
+    Copy-Item "$PSScriptRoot/../Convert-MarkdownToWord.ps1","$PSScriptRoot/../MermaidFigures.ps1","$PSScriptRoot/../TemplateConfig.ps1" $Folder
     $script:Converter = Join-Path $Folder Convert-MarkdownToWord.ps1
     $null = New-Item -ItemType Directory "$Folder/vendor/mermaid-guides/tools" -Force
     Copy-Item "$PSScriptRoot/../vendor/mermaid-guides/tools/lint_mermaid.py" "$Folder/vendor/mermaid-guides/tools"

@@ -4,6 +4,8 @@ Both commands below are available. They currently report that manual updating is
 
 ## First Windows trial
 
+On 14 December both startup modes left a blank Word window open on the work PC. Every saved index page label read 1 even though the page count stayed at five. The unrelated document stayed open. The revised trial below still needs verification with the [acceptance documents](../../testdocs/README.md#desktop-word).
+
 Before enabling automatic finishing, run a small COM trial in the signed-in desktop session. Use a disposable copy of the appendix example with a table, a figure and footer totals. Keep an unrelated, unsaved Word document open. Record the existing Word process IDs and windows. Start a separate Word instance, update the copy, save, close and reopen it. Confirm the existing document stayed open and unchanged and that the new process exited. A successful version query alone is insufficient.
 
 From `md-word`, run the [trial script](../research/word-finish-trial.ps1) in PowerShell 7 with a trusted, locally generated example. Close the example first. Leave the unrelated document open. Keep the console output on the work PC.
@@ -15,6 +17,10 @@ From `md-word`, run the [trial script](../research/word-finish-trial.ps1) in Pow
 The trial starts Word with `/a` to suppress automatic loading of add-ins and global templates. [Microsoft supports only one startup switch at a time](https://support.microsoft.com/en-au/office/lifecycle/command-line-switches-for-microsoft-office-products). For a separate comparison with normal startup add-ins, run `./research/word-finish-trial.ps1 ./appendices.docx -StartupSwitch /w`. Record the two modes separately. There is no automatic fallback. If `/a` shows only the start screen or hands off to another process, record the failed startup.
 
 Both modes use [AccessibleObjectFromWindow](https://learn.microsoft.com/en-us/windows/win32/api/oleacc/nf-oleacc-accessibleobjectfromwindow) to reach only the launched process. A window may briefly appear. The trial accepts only the untouched blank document at startup. If ownership cannot be verified, inspect the reported PID manually. Do not close the unrelated document. The trial retains its uniquely named copy for inspection. It does not replace the original, implement the production watchdog or diagnose every broken reference.
+
+The trial selects Print Layout and repaginates before building the lists. Compare the page labels printed before save and on reopen. Each label identifies the collection, list number and row. The trial warns about missing labels, changes on reopen or a multi-page sample with every entry on page 1. Matching labels alone cannot prove the destinations are correct.
+
+Word sometimes discards the blank startup document. After closing the copy, the trial requests shutdown only when the verified instance has no documents or just the original untouched blank. If it skips shutdown, inspect the reported process and remaining documents.
 
 Check the references in the overview against the later captions after reordering appendices. Check footer totals after repagination, including any bookmark-based `PAGEREF` fields. Delete the generated `word-trial-<guid>.docx` copies after inspection.
 

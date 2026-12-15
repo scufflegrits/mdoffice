@@ -5,4 +5,7 @@
 <line x1="62" x2="550" y1="212" y2="212" stroke="#86395a" stroke-width="1.5"/>
 <text x="60" y="282" font-size="50" font-weight="700" fill="#3f2039">[Document title]</text>
 <text x="62" y="330" font-size="20" fill="#55606c">Release [release]</text>
+<text x="62" y="378" font-size="18" fill="#55606c"><tspan font-weight="700">Document number</tspan>  [number]</text>
+<text x="62" y="410" font-size="18" fill="#55606c"><tspan font-weight="700">Prepared by</tspan>  [name]</text>
+<text x="62" y="442" font-size="18" fill="#55606c"><tspan font-weight="700">Approved by</tspan>  [name]</text>
 </svg>

@@ -6,6 +6,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows) { throw 'Run this trial in PowerShell 7 on Windows with desktop Word.' }
+. "$PSScriptRoot/word-trial-checks.ps1"
 $source = Get-Item -LiteralPath $Path
 if ($source.Extension -ine '.docx' -or $source.PSIsContainer) { throw 'Choose a generated .docx file.' }
 $exe = $null
@@ -90,6 +91,10 @@ try {
         $word.Options.UpdateLinksAtOpen = $false
         $doc = $word.Documents.Open($copy, $false, $false, $false)
         if ($doc.ReadOnly) { throw 'Trial copy opened read-only.' }
+        # Force print layout and pagination before Word builds any index.
+        $doc.ActiveWindow.View.Type = 3
+        $doc.Repaginate()
+        Write-Output "Opened trial. Documents: $($word.Documents.Count). Pages: $($doc.ComputeStatistics(2))."
         # Finish numbering in every story before resolving forward references.
         foreach ($pattern in '^\s*(SEQ|STYLEREF)\b', '^\s*(REF|PAGEREF|PAGE|NUMPAGES|SECTIONPAGES)\b') {
             foreach ($first in $doc.StoryRanges) {
@@ -135,17 +140,28 @@ try {
         } else {
             Write-Output "Page count unchanged after refreshing page numbers ($pagesAfter pages)."
         }
+        $beforeSave = @(Get-TrialIndexPages $doc)
+        Write-Output "Before save: $($beforeSave -join ', ')"
         $doc.Save()
         $doc.Close(0)
         $doc = $null
+        Write-Output "After close. Documents: $($word.Documents.Count)."
         $doc = $word.Documents.Open($copy, $false, $true, $false)
+        $reopened = @(Get-TrialIndexPages $doc)
+        Write-Output "On reopen: $($reopened -join ', ')"
+        if (!$reopened.Count) { Write-Warning 'No tab-separated index page numbers found. Inspect the copy.' }
+        elseif (($beforeSave -join ',') -ne ($reopened -join ',')) { Write-Warning 'Index results changed across save and reopen.' }
+        if ($pagesAfter -gt 1 -and $reopened.Count -and !@($reopened -notmatch '=1$').Count) {
+            Write-Warning 'Every index entry shows page 1. Check the saved copy against its destinations.'
+        }
         Write-Output "Reopened saved copy. Sections: $($doc.Sections.Count)."
     } finally { $word.Options.UpdateLinksAtOpen = $links }
 } finally {
     try {
         if ($doc) { $doc.Close(0) }
     } finally {
-        if ($owned -and $word.Documents.Count -eq 1 -and $blank.Saved -and !$blank.Path -and !$blank.Content.Text.Trim()) {
+        if ($owned -and !$process.HasExited -and (Test-TrialCanQuit $word $blank)) {
+            Write-Output "Quitting trial PID $($process.Id). Remaining documents: $($word.Documents.Count)."
             $word.Quit(0)
         } elseif (!$process.HasExited) {
             if ($owned) { $word.Visible = $true }

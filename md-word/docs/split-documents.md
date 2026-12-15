@@ -89,7 +89,7 @@ The Mermaid diagram in `sections/network-design.md` needs no image path. Its sou
 
 ## Write an appendix
 
-Start each listed appendix file with one top-level heading. Use two or three hash marks for headings within it. Here is a shortened version of `appendices/port-list.md`.
+Start each listed appendix file with one top-level heading. Use two through seven hash marks for headings within it in the bundled templates. Include each parent before its children. Here is a shortened version of `appendices/port-list.md`.
 
 ```markdown
 # Port list

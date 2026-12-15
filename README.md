@@ -24,6 +24,7 @@ The converter and portal each have a `CLAUDE.md` with implementation requirement
 | --- | --- |
 | `md-word/docs/` | Guides for split documents, appendices, cross-references and Mermaid diagrams. |
 | `md-word/example/` | A finished sample document and a multi-file example. |
+| [`testdocs/`](testdocs/README.md) | Work PC acceptance suite for all three Word templates and a sample technical report. |
 | `md-word/format-tests/` | Markdown fixtures for converter behavior and edge cases. |
 | `md-portal/docs/` | Guidance for portal-specific documentation. |
 | `runtime/` | The Python pin and setup script. The downloaded runtime is kept local. |

@@ -30,6 +30,10 @@ md-portal removes that step.
 6. Click Convert. The page shows each step as it happens: PowerShell, Markdown, Word file, page numbers. The Markdown is always checked first, and every problem is listed with a button to open it in VS Code. **Check again** checks your fixes without converting.
 7. Open the result in Word.
 
+On Windows, **Open in VS Code** uses the user installation first, then the system installation. The terminal command `code` can select a different copy. See the [installation checks](../SETUP.md#2-install-vs-code) and [line 42 navigation test](../testdocs/README.md#portal-and-editor).
+
+Use the [manual Word steps](../md-word/docs/finish.md#manual-steps) before sending a document. The experimental Word trial has not yet demonstrated reliable page numbers or shutdown on the work PC.
+
 Behind the page, a Python server running only on your PC opens the file windows and runs the converter. It runs on the project's own Python, 3.12.16, which is set up once per PC; see the next section. It also needs PowerShell 7 with the `powershell-yaml` module, and md-word. See [md-word's requirements](../md-word/README.md#requirements) for the install command. Word is needed to open the result and update its page numbers.
 
 The server accepts connections only from your own PC, and only from the page it opened.

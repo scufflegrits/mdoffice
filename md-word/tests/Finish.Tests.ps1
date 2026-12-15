@@ -62,3 +62,36 @@ Describe 'Finishing a saved document' {
         (Get-FileHash $path).Hash | Should -Be (Get-FileHash $other).Hash
     }
 }
+
+Describe 'Separate Word trial' {
+    BeforeAll {
+        . "$PSScriptRoot/../research/word-trial-checks.ps1"
+    }
+    It 'allows shutdown only with no documents or the original untouched blank' {
+        $blank = [pscustomobject]@{ Saved = $true; Path = ''; Content = @{ Text = "`r" } }
+        $documents = [Collections.Generic.List[object]]::new()
+        $word = @{ Documents = $documents }
+        Test-TrialCanQuit $word $blank | Should -BeTrue
+        # Use a one-based Item method like the Word collection.
+        $items = [pscustomobject]@{ Count = 1; First = $blank }
+        $items | Add-Member ScriptMethod Item { param($n) if ($n -eq 1) { $this.First } }
+        $word.Documents = $items
+        Test-TrialCanQuit $word $blank | Should -BeTrue
+        $items.Count = 2
+        Test-TrialCanQuit $word $blank | Should -BeFalse
+        $items.Count = 1
+        $items.First = $blank.PSObject.Copy()
+        Test-TrialCanQuit $word $blank | Should -BeFalse
+        $items.First = $blank
+        $blank.Saved = $false
+        Test-TrialCanQuit $word $blank | Should -BeFalse
+    }
+    It 'records page labels by index and row without updating fields' {
+        $doc = @{
+            TablesOfContents = @(@{ Range = @{ Text = "One`t1`rTwo`t2`r" } })
+            TablesOfFigures = @(@{ Range = @{ Text = "Plot`tA-1`r" } }, @{ Range = @{ Text = "Data`tB-2" } })
+        }
+        @(Get-TrialIndexPages $doc) | Should -Be @('TablesOfContents/1/1=1','TablesOfContents/1/2=2',
+            'TablesOfFigures/1/1=A-1','TablesOfFigures/2/1=B-2')
+    }
+}

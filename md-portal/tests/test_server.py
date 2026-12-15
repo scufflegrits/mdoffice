@@ -21,6 +21,34 @@ sys.path.insert(0, str(HERE))
 import server as portal_server  # noqa: E402
 
 
+class EditorSelectionTest(unittest.TestCase):
+    def test_windows_problem_link_prefers_user_then_system(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            user = root / 'Local' / 'Programs' / 'Microsoft VS Code' / 'Code.exe'
+            system = root / 'Program Files' / 'Microsoft VS Code' / 'Code.exe'
+            for editor in (system, user):
+                editor.parent.mkdir(parents=True)
+                editor.touch()
+            source = root / 'sample & notes.md'
+            portal = unittest.mock.Mock(problems=[{'path': source, 'line': 42}])
+            env = {'LOCALAPPDATA': str(root / 'Local'), 'ProgramFiles': str(root / 'Program Files')}
+            with (unittest.mock.patch.dict(os.environ, env),
+                  unittest.mock.patch.object(sys, 'platform', 'win32'),
+                  unittest.mock.patch.object(portal_server, 'windows_now', return_value={}),
+                  unittest.mock.patch.object(portal_server, 'bring_to_front'),
+                  unittest.mock.patch.object(portal_server.subprocess, 'Popen') as launch):
+                for editor in (user, system):
+                    portal_server.Portal.openProblem(portal, 0)
+                    launch.assert_called_once_with([str(editor), '--goto', f'{source}:42'],
+                                                   creationflags=portal_server.NO_WINDOW)
+                    launch.reset_mock()
+                    editor.unlink()
+                with self.assertRaises(portal_server.Problem):
+                    portal_server.Portal.openProblem(portal, 0)
+                launch.assert_not_called()
+
+
 @unittest.skipUnless(portal_server.find_powershell(), 'PowerShell 7 is not installed')
 class PortalTest(unittest.TestCase):
     def setUp(self):
@@ -183,7 +211,7 @@ class PortalTest(unittest.TestCase):
 
     def test_reports_the_line_of_a_problem(self):
         details = '---\ntitle: A\nrelease: 1\nmarking: B\n---\n'
-        self.markdown.write_text(details + '# Title\n\nText.\n\n####### Deep\n', encoding='utf-8')
+        self.markdown.write_text(details + '# Title\n\nText.\n\n######## Deep\n', encoding='utf-8')
         result = self.call('checkMarkdown', **self.choose())['result']
         self.assertFalse(result['ok'])
         self.assertEqual([(p['file'], p['line']) for p in result['problems']], [(self.markdown.name, 10)])
@@ -198,7 +226,7 @@ class PortalTest(unittest.TestCase):
 
     def test_lists_every_problem_at_once(self):
         details = '---\ntitle: A\nrelease: 1\nmarking: B\nauthor: C\n---\n'
-        self.markdown.write_text(details + '# Title\n\n####### Too deep\n\n![Missing](assets/none.png)\n\n####### Deep\n', encoding='utf-8')
+        self.markdown.write_text(details + '# Title\n\n######## Too deep\n\n![Missing](assets/none.png)\n\n######## Deep\n', encoding='utf-8')
         result = self.call('checkMarkdown', **self.choose())['result']
         self.assertEqual([p['line'] for p in result['problems']], [5, 9, 11, 13])
 
@@ -206,7 +234,7 @@ class PortalTest(unittest.TestCase):
         details = '---\ntitle: A\nrelease: 1\nmarking: B\nsections:\n  - parts/two.md\n---\n'
         self.markdown.write_text(details, encoding='utf-8')
         (self.folder / 'parts').mkdir()
-        (self.folder / 'parts' / 'two.md').write_text('# Two\n\n####### Too deep\n', encoding='utf-8')
+        (self.folder / 'parts' / 'two.md').write_text('# Two\n\n######## Too deep\n', encoding='utf-8')
         result = self.call('checkMarkdown', **self.choose())['result']
         self.assertEqual([(p['file'], p['line']) for p in result['problems']], [('parts/two.md', 3)])
         self.assertEqual(Path(self.portal.problems[0]['path']).resolve(), (self.folder / 'parts' / 'two.md').resolve())

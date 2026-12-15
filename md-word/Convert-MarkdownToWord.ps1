@@ -32,6 +32,7 @@ param(
 )
 
 Set-StrictMode -Version Latest
+. "$PSScriptRoot/TemplateConfig.ps1"
 $ErrorActionPreference = 'Stop'
 
 $manualSteps = 'In Word press Ctrl+A then F9, update each entire list, update fields in each header and footer with F9, and save.'
@@ -499,7 +500,7 @@ function Add-AppendixList($Numbering, $Ns, [int] $Id) {
     $root = $Numbering.DocumentElement
     $definition = $Numbering.CreateElement('w', 'abstractNum', $script:wordNs)
     [void] $definition.SetAttribute('abstractNumId', $script:wordNs, "$abstractId")
-    $levels = for ($level = 0; $level -lt 6; $level++) {
+    $levels = for ($level = 0; $level -lt $maxHeadingDepth; $level++) {
         $format = if ($level -eq 0) { 'upperLetter' } else { 'decimal' }
         $pattern = if ($level -eq 0) { 'Appendix %1' } else { (1..($level + 1) | ForEach-Object { "%$_" }) -join '.' }
         '<w:lvl w:ilvl="{0}"><w:start w:val="1"/><w:numFmt w:val="{1}"/><w:suff w:val="space"/><w:lvlText w:val="{2}"/></w:lvl>' -f $level,$format,$pattern
@@ -856,10 +857,21 @@ function Set-MetadataValue {
     param([xml] $Part, $Config, $Values, $Found)
 
     $ns = Get-WordNamespace $Part
+    # Only explicitly tagged groups own the entire row, including its label.
+    foreach ($field in $optionalMetadataTags.Keys) {
+        if ($Values.PSObject.Properties[$field] -and $Config.metadataTags.PSObject.Properties[$field]) { continue }
+        foreach ($row in $Part.SelectNodes("//w:sdt[w:sdtPr/w:tag[@w:val='mdword:optional:$field']]", $ns)) {
+            [void] $row.ParentNode.RemoveChild($row)
+        }
+    }
     foreach ($control in $Part.SelectNodes('//w:sdt[w:sdtPr/w:tag]', $ns)) {
         $tag = $control.SelectSingleNode('w:sdtPr/w:tag', $ns).GetAttribute('val', $wordNs)
         foreach ($mapping in $Config.metadataTags.PSObject.Properties) {
             if ($tag -cne $mapping.Value) { continue }
+            if ($optionalMetadataTags.Contains($mapping.Name) -and !$Values.PSObject.Properties[$mapping.Name]) {
+                [void] $control.ParentNode.RemoveChild($control)
+                break
+            }
             $runs = $control.SelectNodes('w:sdtContent//w:t', $ns)
             if ($runs.Count -eq 0) { throw "Metadata control '$tag' must contain a text run." }
             $placeholder = $control.SelectSingleNode('w:sdtPr/w:showingPlcHdr', $ns)
@@ -1161,7 +1173,7 @@ $mdDir = [IO.Path]::GetDirectoryName($mdPath)
 if (-not $Output) { $Output = [IO.Path]::ChangeExtension($mdPath, '.docx') }
 $lines = [IO.File]::ReadAllLines($mdPath, $utf8)
 $metadataFields = 'title', 'release', 'marking'
-$frontmatter = Read-Frontmatter -Lines $lines -Fields $metadataFields -ListFields 'sections', 'appendices' -OptionalFields 'status'
+$frontmatter = Read-Frontmatter -Lines $lines -Fields $metadataFields -ListFields 'sections', 'appendices' -OptionalFields (@('status') + @($optionalMetadataTags.Keys))
 $metadataPath = $null
 $values = $null
 if ($frontmatter) {
@@ -1191,7 +1203,8 @@ if ($frontmatter) {
             Add-Problem $null "The metadata file is not valid JSON. $($_.Exception.Message)" -File $metadataName
         }
         if ($values) {
-            foreach ($key in $metadataFields) {
+            foreach ($key in ($metadataFields + @($optionalMetadataTags.Keys))) {
+                if ($optionalMetadataTags.Contains($key) -and $values.PSObject.Properties.Name -notcontains $key) { continue }
                 if ($values.PSObject.Properties.Name -notcontains $key -or $values.$key -isnot [string] -or
                     [string]::IsNullOrWhiteSpace($values.$key) -or $values.$key -match '[\r\n]') {
                     Add-Problem $null "'$key' must contain a single line of text." -File $metadataName
@@ -1213,13 +1226,7 @@ if (-not $Check) {
         throw "Output exists. Specify -Force to replace it: $destination"
     }
 }
-if ($config.styles.headings -isnot [array] -or $config.styles.headings.Count -notin (1..6) -or
-    $config.styles.tocEntries -isnot [array] -or $config.styles.tocEntries.Count -notin (1..6) -or
-    ($config.tocDepth -isnot [int] -and $config.tocDepth -isnot [long]) -or
-    $config.tocDepth -lt 1 -or $config.tocDepth -gt $config.styles.headings.Count -or
-    $config.tocDepth -gt $config.styles.tocEntries.Count) {
-    throw 'Provide one to six heading and TOC styles. Each level through tocDepth needs both styles.'
-}
+Assert-HeadingConfig $config
 foreach ($kind in 'table', 'figure') {
     if ($config.captions.$kind.label -notmatch '^[A-Za-z][A-Za-z0-9_]*$' -or
         $config.captions.$kind.position -notin 'above', 'below') {
@@ -1540,6 +1547,11 @@ $blocks = [Collections.Generic.List[object]]::new()
 $references = [Collections.Generic.List[object]]::new()
 $diagrams = [Collections.Generic.List[object]]::new()
 $checkWarnings = [Collections.Generic.List[string]]::new()
+foreach ($field in $optionalMetadataTags.Keys) {
+    if ($values -and $values.PSObject.Properties[$field] -and !$config.metadataTags.PSObject.Properties[$field]) {
+        $checkWarnings.Add("The template has no mapping for '$field'. Its value will be omitted from Word.")
+    }
+}
 $appendixCount = 0
 $appendix = ''
 $headingCounts = [int[]]::new($config.styles.headings.Count + 1)
@@ -1724,8 +1736,8 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
     } elseif ($line -match $headingPattern) {
         $headingText = $Matches[2].Trim() -replace '[ \t]+#+$', ''
         $level = $Matches[1].Length
-        if ($level -gt 6) {
-            Add-Problem ($i + 1) 'Headings support at most six levels. Use one to six # characters.'
+        if ($level -gt $maxHeadingDepth) {
+            Add-Problem ($i + 1) "Headings support at most $maxHeadingDepth levels. Use 1 to $maxHeadingDepth # characters."
             continue
         }
         if ($level -gt $config.styles.headings.Count) {
@@ -1974,6 +1986,9 @@ try {
         }
         Assert-CoverSection $markers.contents $ns
         $found = @{ title = 0; release = 0; marking = 0 }
+        foreach ($field in $optionalMetadataTags.Keys) {
+            if ($values.PSObject.Properties[$field] -and $config.metadataTags.PSObject.Properties[$field]) { $found[$field] = 0 }
+        }
         Set-MetadataValue -Part $doc -Config $config -Values $values -Found $found
         $storyNames = @($zip.Entries.FullName -match '^word/(header|footer)\d+\.xml$')
         foreach ($name in $storyNames) {

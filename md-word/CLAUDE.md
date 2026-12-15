@@ -71,7 +71,9 @@ The tool separates content from formatting:
 
 ### 1. Frontmatter
 
-**Decided.** YAML frontmatter at the top of the Markdown file supplies the cover, header, footer, signature and revision history values.
+**Current implementation.** Require `title`, `release` and `marking`. Accept optional single-line text for `document_number`, `prepared_by` and `approved_by` in frontmatter or companion JSON. Preserve leading zeros and keep these fields independent of `status: draft`. The bundled templates omit unused cover rows. See the [author guide](README.md#document-details).
+
+**Future signature and revision design.** The example below describes planned fields. The current converter rejects `signatures` and `revisions`.
 
 ~~~yaml
 ---
@@ -162,18 +164,22 @@ The footer shows a total that counts only its own part:
 | `#` | 1 | Appendix A |
 | `##` | 1.1 | A.1 |
 | `###` | 1.1.1 | A.1.1 |
+| `####` | 1.1.1.1 | A.1.1.1 |
+| `#####` | 1.1.1.1.1 | A.1.1.1.1 |
+| `######` | 1.1.1.1.1.1 | A.1.1.1.1.1 |
+| `#######` | 1.1.1.1.1.1.1 | A.1.1.1.1.1.1 |
 | Table | Table 1 | Table A-1 |
 | Figure | Figure 1 | Figure A-1 |
 
-- Word supplies every number. Engineers never type table or figure numbers.
-- Section numbers may be typed in headings, such as `## 3.2 Install the server`, so the Markdown reads well in VS Code. The converter removes them. Otherwise Word would show each number twice, on the heading and in the TOC.
+- The body examples assume numbered styles. Word supplies table, figure and appendix numbers.
+- Section numbers may be typed in headings, such as `## 3.2 Install the server`, so the Markdown reads well in VS Code. Remove a typed prefix when Word numbers that level. Preserve it on unnumbered body levels.
 - Tables and figures restart in each appendix.
 - Numbers are live in Word: headings use the template's numbered styles, and captions use fields.
 
 **Default**
 
-- Support as many heading levels as the template defines. Stop on anything deeper.
-- If the development copy already removes typed numbers, keep its rule. Otherwise remove a number only when it has as many parts as the heading has levels: `3` for `#`, `3.2` for `##`, `3.2.1` for `###`. An optional final period is fine. This keeps the year in `## 2026 results`. `example/example.md` has a heading that tests this.
+- Support up to seven configured heading levels. The seventh is an md-word extension. Reject deeper headings and skipped appendix parents. The bundled templates default to `tocDepth` 5. The generator caps that default at the available heading and TOC mappings. Preserve explicit valid depths. Require a heading and entry style for every included level.
+- Recognize a typed heading number only when it has as many parts as the heading has levels: `3` for `#`, `3.2` for `##`, `3.2.1` for `###`. An optional final period is fine. This keeps the year in `## 2026 results`. `example/example.md` has a heading that tests this.
 - Treat appendix numbers the same way: `A.1` for `##`, `A.2.1` for `###`, and the letter in `# Appendix A: Error Codes`.
 - Typed numbers may be out of date. Word's number wins. Warn when they differ, without stopping, because it can also mean a real number was removed, as in `# 3 ways to install`.
 - Appendix tables and figures appear in the main lists after the body entries.
@@ -181,8 +187,7 @@ The footer shows a total that counts only its own part:
 **Word details**
 
 - Follow the way the template builds its lists. A List of Figures can collect entries by caption label (`TOC \c "Figure"`) or by paragraph style (`TOC \t`). A caption must use whatever the list collects, or it will be missing from the list.
-- The usual approach to appendices is to give them their own built-in heading levels in the template's multilevel list, for example Heading 7 for "Appendix A", Heading 8 for "A.1" and Heading 9 for "A.1.1". See what the current template does before choosing. The TOC instruction must include these styles.
-- With Heading 7 as the appendix heading, an appendix caption would be: `Table`, a space, `{ STYLEREF 7 \s }`, a hyphen, then `{ SEQ Table \* ARABIC \s 7 }`. Using the same `SEQ` label as the body keeps appendix tables in the main list.
+- Use the same configured heading styles for the body and appendices. A separate list supplies appendix numbers. Keep the body caption labels so the main lists also include appendix captions.
 - For page numbers, do not type "A-" into the footer. The footer would look right, but the TOC would show only the page number. Use Word's chapter numbering in `w:pgNumType`, with `w:chapStyle` set to the appendix heading level and `w:chapSep="hyphen"`. Test this early with the real template, in both the footer and the TOC.
 
 ### 4. Appendices
@@ -199,7 +204,7 @@ In a split document, appendices have their own list in the frontmatter. See "Spl
 
 **Default:** nothing but appendices may follow the first appendix.
 
-**Built in this repository, pending desktop Word verification.** The converter uses a dedicated multilevel list on the configured heading styles. Level 1 supplies `Appendix %1` with uppercase letters, followed by `%1.%2` and `%1.%2.%3`. Heading references use the full paragraph number (`REF` with `\w`). The shared heading styles keep the same TOC levels. Caption fields use `STYLEREF` for the chapter and `SEQ` with `\s 1` for the number. Each appendix starts a section with chapter numbering, while landscape sections within it continue the count. Per-appendix footer totals remain part of the pagination milestone. See [the test example](format-tests/appendices.md).
+**Built in this repository, pending desktop Word verification.** The converter uses a dedicated multilevel list on the configured heading styles. Level 1 supplies `Appendix %1` with uppercase letters, followed by decimal descendants through `%1.%2.%3.%4.%5.%6.%7`. Heading references use the full paragraph number (`REF` with `\w`). The shared heading styles keep the same TOC levels. Caption fields use `STYLEREF` for the chapter and `SEQ` with `\s 1` for the number. Each appendix starts a section with chapter numbering, while landscape sections within it continue the count. Per-appendix footer totals remain part of the pagination milestone. See [the test example](format-tests/appendices.md).
 
 ### 5. Captions, names and cross-references
 

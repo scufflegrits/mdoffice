@@ -3,7 +3,10 @@
   "metadataTags": {
     "title": "DocTitle",
     "release": "Release",
-    "marking": "Marking"
+    "marking": "Marking",
+    "document_number": "DocumentNumber",
+    "prepared_by": "PreparedBy",
+    "approved_by": "ApprovedBy"
   },
   "bookmarks": {
     "contents": "ContentsStart",
@@ -19,7 +22,8 @@
       "Heading3",
       "Heading4",
       "Heading5",
-      "Heading6"
+      "Heading6",
+      "Heading7"
     ],
     "bullet": [
       "ListBullet",
@@ -54,11 +58,12 @@
       "TOC3",
       "TOC4",
       "TOC5",
-      "TOC6"
+      "TOC6",
+      "TOC7"
     ],
     "exhibitEntries": "TableofFigures"
   },
-  "tocDepth": 3,
+  "tocDepth": 5,
   "repeatTableHeader": true,
   "captions": {
     "table": {

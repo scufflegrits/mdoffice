@@ -48,7 +48,7 @@ This is <u>underlined</u> text.
 
 Heading too deep:
 
-####### Level seven
+######## Level eight
 
 Unknown name:
 

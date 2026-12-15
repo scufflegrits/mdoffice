@@ -73,11 +73,21 @@ marking: Internal Use Only
 # Request intake
 ~~~
 
+Only `title`, `release` and `marking` are required. Add any of these lines inside the same frontmatter to show extra details below the release on the cover.
+
+~~~yaml
+document_number: 000123
+prepared_by: Morgan Lee
+approved_by: Robin Chen
+~~~
+
+Each field is independent. Omit a field to remove its entire row in the bundled templates. Names are display text and do not change draft status or record a signature. A template without a mapping for a supplied field produces a warning and leaves that value out of Word.
+
 - Values are kept exactly as typed, so `release: 1.0` shows as 1.0. Quotes are optional.
-- The conversion stops, with the line number, if a field is missing, empty, unknown, repeated or on more than one line, or if the closing `---` is missing.
+- The conversion stops, with the line number, if a required field is missing or a supplied text field is empty, unknown, repeated or on more than one line, or if the closing `---` is missing.
 - Reading frontmatter needs the `powershell-yaml` module. See "Requirements".
 
-Documents without frontmatter can still use a separate metadata file, such as `procedure.metadata.json` beside `procedure.md`, or one chosen with `-Metadata`. A document with both stops, because the two could disagree. The ZIP bundles above are older and support only the separate file.
+Documents without frontmatter can still use a separate metadata file, such as `procedure.metadata.json` beside `procedure.md`, or one chosen with `-Metadata`. Use JSON strings for all cover details, including `"document_number": "000123"`. A document with both stops, because the two could disagree. The ZIP bundles above are older and support only the separate file.
 
 ## Check a document
 
@@ -124,7 +134,7 @@ See the [complete example](format-tests/appendices.md). The sample templates use
 
 ## Write Markdown for the pilot
 
-- Use `#` through `######` for headings in the bundled templates. An appendix title counts as level one. Add each parent before its children.
+- Use `#` through `#######` for headings in the bundled templates. Seven hashes followed by a space are an md-word extension. Standard Markdown previews may show that line as ordinary text. An appendix title counts as level one. Add each parent before its children.
 - Write `**bold**`, `*italic*`, `***both***` and `~~struck out~~`, with stars or underscores. Put code in backticks, such as `` `tracker.conf` ``. A star with a space on each side, as in `2 * 3`, stays as typed.
 - Put a backslash before a character to show it as typed, such as `\*not italic\*`. Symbols can be written as entities, such as `&copy;`.
 - End a line with a backslash or two spaces to start a new line in the same paragraph.
@@ -181,13 +191,13 @@ This creates `templates/Operations-Report.config.json` beside the template. The 
 | JSON field | What the setup script captures or supplies | How the converter uses it |
 | --- | --- | --- |
 | `template` | Path to the source `.docx` | Copies the template to carry over the cover, headers, footers, layout, and theme |
-| `metadataTags` | Verified text-control tags in the body, headers, and footers | Inserts the document title, release, and marking from the Markdown file’s frontmatter |
+| `metadataTags` | Verified text-control tags in the body, headers, and footers | Inserts required and optional cover details from the Markdown file’s frontmatter |
 | `bookmarks` | Verified bookmarks in dedicated paragraphs for the three lists and body | Replaces those paragraphs with the Table of Contents, List of Tables, List of Figures, and converted Markdown |
 | `styles` | Style IDs for headings, body, bullets, tables, captions, images and index entries, and, when the template has them, bullet levels, steps, text under list items, commands, code, notes, cautions, warnings, checklists and links | Applies the template’s formatting to generated Word content |
 | `pageWidthInches` | Width of the page containing `BodyStart`, minus its left and right margins | Sizes the generated tables |
 | `tocDepth`, `captions`, `repeatTableHeader`, and image limits | Pilot defaults that you can override | Controls TOC levels, caption labels and placement, repeated table headers, and image sizing |
 
-The generator detects consecutive Heading4–Heading6 and TOC4–TOC6 styles beyond the original three. The bundled templates support six heading levels and show three in the contents by default. Set `"tocDepth": 6` to include all six. Each included level needs an ID in both `styles.headings` and `styles.tocEntries`. A template can have six headings and just three TOC styles when `tocDepth` is three.
+The generator detects consecutive Heading4–Heading7 and TOC4–TOC7 styles beyond the original three. The bundled templates support seven heading levels and show five in the contents by default. Set `"tocDepth": 7` to include all seven. The generator reduces the default when fewer styles are mapped and honors an explicit valid depth. Each included level needs an ID in both `styles.headings` and `styles.tocEntries`. A template can have six headings and just three TOC styles when `tocDepth` is three.
 
 The defaults use table captions above, figure captions below and repeated table headers. Leave `maxImageWidthInches` and `maxImageHeightInches` at `null` to fit figures to the section’s paper size and margins. The converter reserves 0.93 inches for caption and paragraph spacing. The three sample templates allow approximately 6.7 × 8.5 inches in portrait and 9.2 × 6 inches in landscape. A numeric width limit applies only in portrait. Landscape figures can use the full width between the margins. A numeric height limit applies in both orientations.
 
@@ -198,6 +208,8 @@ Pictures keep their proportions. Smaller pictures retain their natural size. Wor
 Give the cover its own section. In Word, place a **Next Page** section break after the cover and before the Table of Contents heading. Hiding the first page number alone still counts the cover.
 
 On your working copy, add tagged text controls for title, release, and marking. The pilot uses `DocTitle`, `Release`, and `Marking`. Put the insertion bookmarks `ContentsStart`, `TablesStart`, `FiguresStart`, and `BodyStart` in separate placeholder paragraphs in that order. Review any existing TOC or exhibit-list fields so the generated document has one of each.
+
+For optional details, add text controls tagged `DocumentNumber`, `PreparedBy` or `ApprovedBy`. The generator maps the controls it finds. For a custom tag use an override such as `{"metadataTags":{"prepared_by":"AuthorName"}}`. An absent value removes its control. To remove the label and paragraph too, copy the corresponding group from a bundled cover. Its outer tag is `mdword:optional:` followed by the field name, for example `mdword:optional:prepared_by`.
 
 If two table styles are plausible, choose the exact style ID. If your template uses different bookmark names or tags, supply those names in a partial JSON file with `-Overrides`. Use the same keys as the generated config. This example selects the pilot’s Operations Report table style and limits the TOC to two heading levels.
 
@@ -214,7 +226,7 @@ Save that file as `report-overrides.json` and pass `-Overrides ./report-override
 
 ### Use the generated config
 
-`Convert-MarkdownToWord.ps1` reads the generated JSON through `-TemplateConfig`. It reads the individual document’s title, release, and marking from the frontmatter, as described in "Document details".
+`Convert-MarkdownToWord.ps1` reads the generated JSON through `-TemplateConfig`. It reads the individual document’s required and optional cover values from the frontmatter, as described in "Document details".
 
 ~~~powershell
 pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ./sample.md -TemplateConfig ./templates/Operations-Report.config.json -Output ./generated-report.docx
@@ -241,7 +253,7 @@ Install-Module -Name Pester -MinimumVersion 5.7.1 -Scope CurrentUser
 Install-Module -Name PSScriptAnalyzer -MinimumVersion 1.25.0 -Scope CurrentUser
 ~~~
 
-The runner exits with an error when a test fails or the analyzer reports a finding. All 23 tests passed with PowerShell 7.4, and PSScriptAnalyzer reported zero findings. The automated checks inspect the generated Word files. Field refresh and final pagination still need verification in desktop Word.
+The runner exits with an error when a test fails or the analyzer reports a finding. The historical With Checks bundle passed its 23 tests on PowerShell 7.4 with zero analyzer findings. See the [test matrix](../test-matrix.md) for current repository runs. Run the [work-PC checks](../testdocs/README.md) separately from browser tests because both create temporary browser profiles. The automated checks inspect the generated Word files. Field refresh and final pagination still need verification in desktop Word.
 
 ## How Mermaid diagrams become Word figures
 

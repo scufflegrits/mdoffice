@@ -9,6 +9,7 @@ param(
 )
 
 Set-StrictMode -Version Latest
+. "$PSScriptRoot/TemplateConfig.ps1"
 $ErrorActionPreference = 'Stop'
 $wordNamespace = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 
@@ -133,7 +134,7 @@ $config = [ordered] @{
         tocEntries = @('TOC1', 'TOC2', 'TOC3')
         exhibitEntries = 'TableofFigures'
     }
-    tocDepth = 3
+    tocDepth = 5
     repeatTableHeader = $true
     captions = [ordered] @{
         table = [ordered] @{ label = 'Table'; position = 'above' }
@@ -142,6 +143,9 @@ $config = [ordered] @{
     pageWidthInches = $null
     maxImageWidthInches = $null
     maxImageHeightInches = $null
+}
+foreach ($field in $optionalMetadataTags.Keys) {
+    $config.metadataTags[$field] = $optionalMetadataTags[$field]
 }
 if ($Overrides) {
     $overridePath = (Resolve-Path -LiteralPath $Overrides).ProviderPath
@@ -173,6 +177,13 @@ try {
     )
 } finally { $package.Dispose() }
 
+# Older templates may have none or only some of the optional controls.
+foreach ($field in $optionalMetadataTags.Keys) {
+    if ($Overrides -and $overrideData.Contains('metadataTags') -and $overrideData.metadataTags.Contains($field)) { continue }
+    if (@($controls | Where-Object Tag -ceq $config.metadataTags[$field]).Count -eq 0) {
+        $config.metadataTags.Remove($field)
+    }
+}
 foreach ($field in $config.metadataTags.Keys) {
     $tag = $config.metadataTags[$field]
     $matchingControls = @($controls | Where-Object { $_.Tag -ceq $tag })
@@ -186,8 +197,8 @@ foreach ($field in $config.metadataTags.Keys) {
         }
     }
 }
-if (@($config.metadataTags.Values | Sort-Object -Unique -CaseSensitive).Count -ne 3) {
-    throw 'Title, release, and marking require three distinct tags. A tag may occur in multiple places.'
+if (@($config.metadataTags.Values | Sort-Object -Unique -CaseSensitive).Count -ne $config.metadataTags.Count) {
+    throw 'Each metadata field requires a distinct tag. A tag may occur in multiple places.'
 }
 
 $namespace = Get-TemplateNamespace $document
@@ -229,7 +240,7 @@ foreach ($styleNode in $styleDocument.SelectNodes('/w:styles/w:style', $styleNam
 foreach ($role in 'headings', 'tocEntries') {
     if ($Overrides -and $overrideData.Contains('styles') -and $overrideData.styles.Contains($role)) { continue }
     $prefix = if ($role -eq 'headings') { 'Heading' } else { 'TOC' }
-    foreach ($level in 4..6) {
+    foreach ($level in 4..$maxHeadingDepth) {
         if (!$styleById.ContainsKey("$prefix$level")) { break }
         $config.styles[$role] += "$prefix$level"
     }
@@ -275,13 +286,11 @@ if ($null -eq $config.styles.table) {
     $config.styles.table = Find-TableStyle -StyleById $styleById -BodyMarker $markers.body -Namespace $namespace
 }
 
-if ($config.styles.headings -isnot [array] -or $config.styles.headings.Count -notin (1..6) -or
-    $config.styles.tocEntries -isnot [array] -or $config.styles.tocEntries.Count -notin (1..6) -or
-    ($config.tocDepth -isnot [int] -and $config.tocDepth -isnot [long]) -or
-    $config.tocDepth -lt 1 -or $config.tocDepth -gt $config.styles.headings.Count -or
-    $config.tocDepth -gt $config.styles.tocEntries.Count) {
-    throw 'Provide one to six heading and TOC styles. Each level through tocDepth needs both styles.'
+# Preserve explicit depths. Limit only the default for older, shorter mappings.
+if (!$Overrides -or !$overrideData.Contains('tocDepth')) {
+    $config.tocDepth = [Math]::Min($config.tocDepth, [Math]::Min($config.styles.headings.Count, $config.styles.tocEntries.Count))
 }
+Assert-HeadingConfig $config
 foreach ($role in $config.styles.Keys) {
     $type = switch ($role) { 'table' { 'table' } 'link' { 'character' } default { 'paragraph' } }
     if ($role -in 'headings', 'tocEntries', 'steps', 'listText', 'bullet') {

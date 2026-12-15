@@ -2,6 +2,8 @@
 
 Test files for the converter, not for engineers to learn from. For that, see [`../example/`](../example/README.md).
 
+For acceptance across all three templates, use [testdocs](../../testdocs/README.md). The two formatting fixtures here target a broader metadata schema. Operations Report expects `release` and accepts `document_number` and rejects `signatures` and `revisions`. The sample supplement also accepts horizontal lines.
+
 The rule they test: **every kind of Markdown either converts correctly or stops with a clear message.** Nothing passes through looking wrong.
 
 | File | Must |
@@ -9,7 +11,7 @@ The rule they test: **every kind of Markdown either converts correctly or stops 
 | [`all-formatting.md`](all-formatting.md) | Convert with no problems |
 | [`should-stop.md`](should-stop.md) | Report all 20 problems below and create nothing |
 
-They describe the finished converter, so expect failures until each feature exists. If the template has no level 6 heading or no style for something, that is a gap in the template, not in the converter.
+They describe the finished converter, so expect failures until each feature exists. If the template has no level 7 heading or no style for something, that is a gap in the template, not in the converter.
 
 ## appendices.md
 
@@ -63,7 +65,7 @@ The wording may differ, but the line and the meaning must match. No other proble
 | 39 | Missing image | The image was not found. |
 | 43 | Web image | Images at web addresses are not supported yet. |
 | 47 | HTML tag | HTML is not supported. |
-| 51 | Heading too deep | Headings support at most six levels. Use one to six # characters. |
+| 51 | Heading too deep | Headings support at most 7 levels. Use 1 to 7 # characters. |
 | 55 | Unknown name | Nothing has this name. |
 | 59 | Name used twice | Two items have this name. Show both of their lines. |
 | 71 | Wrong number of cells | The row has 3 cells, but the header has 2. |

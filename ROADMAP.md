@@ -1,16 +1,18 @@
 # mdoffice development roadmap
 
-Development priorities as of 13 December 2026. The goal is for an engineer to maintain a document in Markdown and produce a Word file ready for review without manual formatting.
+Development priorities as of 14 December 2026. The goal is for an engineer to maintain a document in Markdown and produce a Word file ready for review without manual formatting.
 
 Use this page to choose the next milestone. The [converter specification](md-word/CLAUDE.md) and [portal specification](md-portal/CLAUDE.md) define how features should work. The [test matrix](test-matrix.md) records what has actually passed. The [portal roadmap](md-portal/md-portal-roadmap.md) holds detailed ideas for later.
 
 ## Current milestone — verify the Windows workflow
 
-The converter and portal support split documents, cross-references, draft watermarks, template supplements and locally rendered Mermaid figures. Mac and Windows lab results are available. Managed Windows and desktop Word checks remain open.
+The converter and portal support split documents, cross-references, draft watermarks, template supplements and locally rendered Mermaid figures. All three bundled templates now support seven heading levels in both the body and appendices. The contents default to five levels.
 
-Use the [work-PC checklist](work-pc-checks.md) on 14 December. Keep machine-specific results in the work environment.
+The first managed Windows run confirmed setup, sample conversion, shortcut creation on a redirected desktop and draft watermark placement. Both Word startup modes saved a copy but left every index page number at 1 and failed to exit. The unrelated document stayed open. See the [test matrix](test-matrix.md) for the evidence.
 
-- Verify setup, the project Python, portal startup and conversion under corporate policies.
+Use the [work-PC checklist](work-pc-checks.md) and [acceptance documents](testdocs/README.md) for the next run. Keep machine-specific logs in the work environment.
+
+- Repeat the Operations Report checks with the corrected frontmatter. Verify VS Code opens the selected line when both installations exist.
 - With IT security aware, check headless Edge, temporary profile cleanup and existing browser tabs.
 - Open a representative DOCX in desktop Word. Check for repair prompts, refresh fields and verify captions, references, indexes, footer totals and enlargement of a diagram on a larger sheet.
 - Verify that a separate Word instance can open, update, save and close a test copy without affecting existing documents. Starting Word through COM proves only the first step.
@@ -23,7 +25,7 @@ Use the [work-PC checklist](work-pc-checks.md) on 14 December. Keep machine-spec
 
 ## Proposed delivery order
 
-Start with the [Word finishing design and COM trial](md-word/docs/finish.md). Both `-Finish` commands and the portal fallback are implemented. Desktop Word automation awaits the trial.
+Start with the [Word finishing design and COM trial](md-word/docs/finish.md). Both `-Finish` commands and the portal fallback are implemented. Keep production finishing manual until the revised trial demonstrates correct page labels after reopening and safe shutdown.
 
 The first priority is the finishing step once desktop Word is available. Appendix work can proceed independently while that validation is pending.
 

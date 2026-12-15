@@ -128,6 +128,7 @@ templates/
 
 ### VS Code and the example
 
+- Prefer the user installation under LOCALAPPDATA, then the system installation under Program Files. On the managed PC both existed and PATH selected the system copy. Tests simulate both locations, fallback, missing executables and the exact file and line. Verify foreground focus and line 42 on Windows with the [acceptance case](../testdocs/README.md#portal-and-editor).
 - Open a problem with VS Code's `--goto file:line` option. Run `Code.exe` itself. The `code` command on Windows is a batch file, which is harder to call safely.
 - The page sends only the number of the problem. The server looks up the file from its latest check, so the page cannot ask for any other file.
 - **Decided.** **Try the example document** selects the included example straight away, without opening a window. Every release must include the example and its images.
