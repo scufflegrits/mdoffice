@@ -23,6 +23,24 @@ param(
 $ErrorActionPreference = 'Stop'
 $w = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
 
+# Cover content controls written by md-word, by their case-sensitive tag, and the frontmatter field each fills.
+$metadataTags = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+$metadataTags['DocTitle'] = 'title'
+$metadataTags['Release'] = 'release'
+$metadataTags['Marking'] = 'marking'
+$metadataTags['DocumentNumber'] = 'document_number'
+$metadataTags['PreparedBy'] = 'prepared_by'
+$metadataTags['ApprovedBy'] = 'approved_by'
+$metadataFields = 'title','release','marking','document_number','prepared_by','approved_by'
+$requiredMetadata = 'title','release','marking'
+# Older covers without content controls: the paragraph style names the field.
+$coverStyles = @{
+    Title='title'; CoverMarking='marking'; CoverRelease='release'; CoverStatus='status'
+    CoverDocumentNumber='document_number'; CoverPreparedBy='prepared_by'; CoverApprovedBy='approved_by'
+}
+# md-word puts the release and every optional row in the CoverRelease style, so the label decides the field.
+$coverLabels = @{ 'Release'='release'; 'Document number'='document_number'; 'Prepared by'='prepared_by'; 'Approved by'='approved_by' }
+
 function Read-Part($Zip, $Name) {
     $entry = $Zip.GetEntry($Name)
     if (!$entry) { return }
@@ -69,6 +87,109 @@ function New-WordDocumentIndex($Zip) {
         }
     }
     return $index
+}
+
+# Where a node is, for warnings: its paragraph number in word/document.xml, counting table cells.
+function Get-NodeLocation($Node) {
+    $paragraph = $Node
+    while ($paragraph -and $paragraph.LocalName -ne 'p') { $paragraph = $paragraph.ParentNode }
+    $number = 0
+    if (!$paragraph -or !$paragraphNumbers.TryGetValue($paragraph, [ref] $number)) { return 'word/document.xml' }
+    $cell = $paragraph.SelectSingleNode('ancestor::w:tc', $ns)
+    if ($cell) { "word/document.xml paragraph $number (table cell)" } else { "word/document.xml paragraph $number" }
+}
+
+# The visible text of a node: text runs, with tabs and line breaks as spaces.
+function Get-NodeText($Node) {
+    $parts = foreach ($item in $Node.SelectNodes('.//w:t | .//w:tab | .//w:br | .//w:cr', $ns)) {
+        if ($item.LocalName -eq 't') { $item.InnerText } else { ' ' }
+    }
+    $parts -join ''
+}
+
+function Resolve-PartName([string] $Target) {
+    $uri = [uri]::new([uri]'https://package/word/document.xml', $Target)
+    [uri]::UnescapeDataString($uri.AbsolutePath.TrimStart('/'))
+}
+
+# Keeps the first populated value for a field. A content control (priority 2) beats a cover style (priority 1).
+function Add-CoverValue($Cover, [string] $Key, [string] $Value, [int] $Priority, $Node) {
+    $value = $Value.Trim()
+    if ($value -match '[\r\n]') { $value = $value -replace '\s*[\r\n]+\s*', ' ' }
+    if (!$value) { return }
+    $existing = $Cover[$Key]
+    if (!$existing -or $Priority -gt $existing.Priority) {
+        $Cover[$Key] = @{ Value = $value; Priority = $Priority; Node = $Node }
+    } elseif ($Priority -eq $existing.Priority -and $existing.Value -cne $value) {
+        Write-Warning "$(Get-NodeLocation $Node): the cover gives '$Key' twice. Kept '$($existing.Value)' from $(Get-NodeLocation $existing.Node) and ignored '$value'. Check the value in the frontmatter."
+    }
+}
+
+# Reads cover values from one paragraph before the body starts. Returns $true if the paragraph belongs to the cover.
+function Read-CoverParagraph($Node, [string] $StyleName, $Cover) {
+    $controls = @(foreach ($control in $Node.SelectNodes('.//w:sdt[w:sdtPr/w:tag]', $ns)) {
+        $tag = $control.SelectSingleNode('w:sdtPr/w:tag', $ns).GetAttribute('val', $w)
+        if ($metadataTags.ContainsKey($tag)) { @{ Key = $metadataTags[$tag]; Control = $control } }
+    })
+    foreach ($item in $controls) {
+        $content = $item.Control.SelectSingleNode('w:sdtContent', $ns)
+        $text = if ($content) { (Get-NodeText $content).Trim() } else { '' }
+        $placeholder = $item.Control.SelectSingleNode('w:sdtPr/w:showingPlcHdr', $ns) -or $text -match '^\[[^\]]*\]$'
+        if ($placeholder) { $Cover.Placeholders[$item.Key] = $item.Control; continue }
+        Add-CoverValue $Cover $item.Key $text 2 $item.Control
+    }
+    $inGroup = $Node.SelectSingleNode('ancestor::w:sdt[starts-with(w:sdtPr/w:tag/@w:val,"mdword:optional:")]', $ns)
+    $key = $coverStyles[$StyleName]
+    if ($controls.Count) { return [bool]($key -or $inGroup) }
+    if ($inGroup) { return $true }
+    if (!$key) { return $false }
+    $text = (Get-NodeText $Node).Trim()
+    if ($key -ne 'title' -and $key -ne 'marking' -and $text -match '^(?<label>Release|Document number|Prepared by|Approved by)\s*:?\s+(?<value>\S.*)$') {
+        $key = $coverLabels[$Matches.label]
+        $text = $Matches.value
+    }
+    if ($key -eq 'status') {
+        if ($text -and !$Cover.Status) { $Cover.Status = @{ Value = $text; Node = $Node } }
+    } else {
+        Add-CoverValue $Cover $key $text 1 $Node
+    }
+    $true
+}
+
+# md-word marks a draft with a VML watermark shape in the headers the document's sections use.
+function Test-DraftWatermark($Document) {
+    $relationNs = $ns.LookupNamespace('r')
+    foreach ($reference in $Document.SelectNodes('//w:sectPr/w:headerReference', $ns)) {
+        $rel = $index.Links[$reference.GetAttribute('id', $relationNs)]
+        if (!$rel -or $rel.TargetMode -eq 'External') { continue }
+        $header = Read-Part $zip (Resolve-PartName $rel.Target)
+        if ($header -and $header.SelectSingleNode("//*[local-name()='shape' and starts-with(@id,'DraftWatermark')]/*[local-name()='textpath' and @string='DRAFT']")) {
+            return $true
+        }
+    }
+    $false
+}
+
+# Turns the cover values into frontmatter fields, warning about anything md-word would reject or lose.
+function Resolve-CoverMetadata($Cover, $Document) {
+    $metadata = [ordered]@{}
+    foreach ($key in $metadataFields) {
+        if ($Cover[$key]) { $metadata[$key] = $Cover[$key].Value; continue }
+        if ($key -notin $requiredMetadata) { continue }
+        $reason = if ($Cover.Placeholders[$key]) { 'still shows its placeholder' } else { 'was not found' }
+        Write-Warning "The cover's '$key' $reason. Add '${key}: ...' to the frontmatter before converting with md-word."
+    }
+    $draft = $false
+    if ($Cover.Status) {
+        if ($Cover.Status.Value.Trim() -ieq 'draft') { $draft = $true }
+        else { Write-Warning "$(Get-NodeLocation $Cover.Status.Node): cover status '$($Cover.Status.Value)' was left out. md-word only accepts 'status: draft'; leave it out for a finished document." }
+    }
+    if (Test-DraftWatermark $Document) {
+        if ($Cover.Status -and !$draft) { Write-Warning "The headers carry md-word's DRAFT watermark but the cover status is '$($Cover.Status.Value)'. Kept 'status: draft'; remove it if the document is final." }
+        $draft = $true
+    }
+    if ($draft) { $metadata['status'] = 'draft' }
+    $metadata
 }
 
 function Read-Image($Node) {
@@ -129,7 +250,7 @@ function Read-Runs($Paragraph) {
 }
 
 function Read-WordDocument($Document) {
-    $metadata = [ordered]@{}
+    $cover = @{ Placeholders = @{}; Status = $null }
     $blocks = [Collections.Generic.List[object]]::new()
     foreach ($node in $Document.SelectNodes('/w:document/w:body/* | /w:document/w:body/w:sdt/w:sdtContent/*',$ns)) {
         if ($node.LocalName -eq 'tbl') {
@@ -151,14 +272,9 @@ function Read-WordDocument($Document) {
         $name = if ($definition) { (Get-Val $definition 'w:name') -replace '\s','' }
         if (!$name) { $name = $style }
         if ($name -match '^(TOC\d*|TOCHeading|TableofFigures|FrontMatterTitle|DocumentType)$') { continue }
+        if (!$blocks.Count -and (Read-CoverParagraph $node $name $cover)) { continue }
         $runs = @(Read-Runs $node)
         $plain = ($runs.Text -join '').Trim()
-        if ($name -match '^(Title|CoverMarking|CoverRelease|CoverStatus|CoverDocumentNumber|CoverPreparedBy|CoverApprovedBy)$' -and !$blocks.Count) {
-            $key = ($name -replace '^Cover','' -creplace '([a-z])([A-Z])','$1_$2').ToLowerInvariant()
-            if ($key -eq 'release') { $plain = $plain -replace '^Release\s+','' }
-            $metadata[$key] = $plain
-            continue
-        }
         $before = $node.SelectSingleNode('w:pPr/w:pageBreakBefore',$ns)
         if (($runs.Page -contains $true) -or ($blocks.Count -and $before -and $before.GetAttribute('val',$w) -notmatch '^(0|false|off)$')) {
             $blocks.Add(@{Type='Page'})
@@ -181,7 +297,7 @@ function Read-WordDocument($Document) {
         } elseif ($name -match '^(Quote|IntenseQuote)$') { $block.Type='Quote' }
         $blocks.Add($block)
     }
-    @{Metadata=$metadata; Blocks=$blocks; Images=$index.Images}
+    @{Metadata=(Resolve-CoverMetadata $cover $Document); Blocks=$blocks; Images=$index.Images}
 }
 
 function Format-Runs($Runs, $Images, $Directory) {
@@ -213,7 +329,8 @@ function ConvertTo-MarkdownDocument($Model,$Directory) {
     if ($Model.Metadata.Count) {
         $lines.Add('---')
         foreach ($pair in $Model.Metadata.GetEnumerator()) {
-            $lines.Add("$($pair.Key): $(ConvertTo-Json -InputObject $pair.Value -Compress)")
+            # Single-quoted YAML keeps values such as 000123 and 2.10 exactly as written.
+            $lines.Add("$($pair.Key): '$($pair.Value.Replace("'", "''"))'")
         }
         $lines.Add('---')
     }
@@ -294,6 +411,8 @@ try {
     $ns.AddNamespace('r','http://schemas.openxmlformats.org/officeDocument/2006/relationships')
     $ns.AddNamespace('a','http://schemas.openxmlformats.org/drawingml/2006/main')
     $ns.AddNamespace('v','urn:schemas-microsoft-com:vml')
+    $paragraphNumbers = [Collections.Generic.Dictionary[Xml.XmlNode,int]]::new()
+    foreach ($paragraph in $doc.SelectNodes('/w:document/w:body//w:p', $ns)) { $paragraphNumbers[$paragraph] = $paragraphNumbers.Count + 1 }
     $index = New-WordDocumentIndex $zip
     $model = Read-WordDocument $doc
     $markdown = ConvertTo-MarkdownDocument $model $directory
