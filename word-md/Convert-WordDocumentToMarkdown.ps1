@@ -334,6 +334,58 @@ function Test-HeadingOrder($Blocks) {
     }
 }
 
+# A caption's title without its generated label: "Table B-1: Port list" becomes "Port list". Accepts decimal,
+# dotted, hyphenated and lettered chapter numbers. Returns '' when only a label is left.
+function Get-CaptionTitle([string] $Text) {
+    $text = $Text.Trim()
+    if ($text -match '^(Table|Figure)\s+(?:[A-Z]{1,3}[-.])?\d+(?:[.-]\d+)*[.:]?$') { return '' }
+    $text -replace '^(Table|Figure)\s+(?:[A-Z]{1,3}[-.])?\d+(?:[.-]\d+)*(?:\s*[.:]\s*|\s+[-\u2013\u2014]\s+|\s+)(?=\S)', ''
+}
+
+# Whether a paragraph is kept with the next one, directly or through its style: a caption above its exhibit.
+function Test-KeepWithNext($Node, [string] $StyleId) {
+    $keep = $Node.SelectSingleNode('w:pPr/w:keepNext', $ns)
+    if (!$keep) {
+        foreach ($style in Get-StyleChain $StyleId) {
+            $keep = $style.SelectSingleNode('w:pPr/w:keepNext', $ns)
+            if ($keep) { break }
+        }
+    }
+    $keep -and $keep.GetAttribute('val', $w) -notmatch '^(0|false|off)$'
+}
+
+# Attaches each caption to the table or picture beside it, so it can be written on the line below. A caption
+# kept with the next paragraph looks forward first; any other looks back first. A caption with no free
+# exhibit beside it stays as ordinary text.
+function Resolve-Captions($Blocks) {
+    $result = [Collections.Generic.List[object]]::new()
+    for ($i = 0; $i -lt $Blocks.Count; $i++) {
+        $block = $Blocks[$i]
+        if ($block.Type -notin 'TableCaption', 'FigureCaption') { $result.Add($block); continue }
+        $kind = if ($block.Type -eq 'TableCaption') { 'Table' } else { 'Figure' }
+        $previous = if ($result.Count) { $result[$result.Count - 1] }
+        $next = if ($i + 1 -lt $Blocks.Count) { $Blocks[$i + 1] }
+        $candidates = if ($block.Above) { $next, $previous } else { $previous, $next }
+        $target = $null
+        foreach ($candidate in $candidates) {
+            if (!$candidate -or $candidate.ContainsKey('Caption')) { continue }
+            $fits = if ($kind -eq 'Table') { $candidate.Type -eq 'Table' } else { $candidate.Type -eq 'Paragraph' -and $candidate.ImageOnly }
+            if ($fits) { $target = $candidate; break }
+        }
+        if ($target -and $block.Caption) {
+            $target.Caption = $block.Caption
+            $target.CaptionSource = $block.Source
+            continue
+        }
+        $reason = if ($block.Caption) { "has no $($kind.ToLowerInvariant()) beside it" } else { 'has no title after its label' }
+        Write-Warning "$(Get-NodeLocation $block.Source): caption '$($block.Text)' $reason, so it was kept as ordinary text. In Markdown, put a '${kind}: Title' line directly below the $($kind.ToLowerInvariant())."
+        $block.Type = 'Paragraph'
+        $block.Remove('Caption')
+        $result.Add($block)
+    }
+    , $result
+}
+
 function Read-WordDocument($Document) {
     $cover = @{ Placeholders = @{}; Status = $null }
     $blocks = [Collections.Generic.List[object]]::new()
@@ -383,15 +435,21 @@ function Read-WordDocument($Document) {
             $block.Level=[Math]::Clamp([int](Get-Val $node 'w:pPr/w:numPr/w:ilvl'),0,8)
             $format = if ($num) { $index.Formats["$num/$($block.Level)"].Format }
             $block.Ordered = if ($format) { $format -ne 'bullet' } else { $name -match 'Number' }
-        } elseif ($name -match '^(Table|Figure)Caption$') {
+        } elseif ($name -match '^(Table|Figure)Caption$' -or ($name -eq 'caption' -and $plain -match '^(Table|Figure)\s')) {
             $block.Type=$Matches[1]+'Caption'
-            $block.Caption=$plain -replace '^(Table|Figure)\s+[\d.-]+[:.]?\s*',''
+            $block.Caption=Get-CaptionTitle $plain
+            $block.Above=Test-KeepWithNext $node $style
         } elseif ($name -match '^(Quote|IntenseQuote)$') { $block.Type='Quote' }
+        $block.ImageOnly = @($runs | Where-Object Image).Count -gt 0 -and !(@($runs | Where-Object { !$_.Image }).Text -join '').Trim()
         $blocks.Add($block)
     }
+    $blocks = Resolve-Captions $blocks
     Test-HeadingOrder $blocks
     @{Metadata=(Resolve-CoverMetadata $cover $Document); Blocks=$blocks; Images=$index.Images}
 }
+
+# Escapes Markdown punctuation in plain text.
+function Format-Text([string] $Text) { $Text -replace '([\\`*_\[\]<>])','\$1' }
 
 function Format-Runs($Runs, $Images, $Directory) {
     $pieces = foreach ($run in $Runs) {
@@ -428,18 +486,9 @@ function ConvertTo-MarkdownDocument($Model,$Directory) {
         $lines.Add('---')
     }
     $previous = ''
-    $pending = $null
     foreach ($block in $Model.Blocks) {
         $kind = $block.Type
-        if ($pending -and $kind -ne 'Table') {
-            $lines.Add($pending)
-            $pending = $null
-        }
-        if ($kind -eq 'TableCaption' -and $previous -ne 'Table') {
-            $pending = "Table: $($block.Caption)"
-            continue
-        }
-        if ($lines.Count -and !($kind -eq 'List' -and $previous -eq 'List') -and $kind -notlike '*Caption') {
+        if ($lines.Count -and !($kind -eq 'List' -and $previous -eq 'List')) {
             $lines.Add('')
         }
         $value = Format-Runs $block.Runs $Model.Images $Directory
@@ -451,8 +500,6 @@ function ConvertTo-MarkdownDocument($Model,$Directory) {
             }
             Quote { $lines.Add("> $value") }
             Page { $lines.Add('<!-- pagebreak -->') }
-            FigureCaption { $lines.Add("Figure: $($block.Caption)") }
-            TableCaption { $lines.Add("Table: $($block.Caption)") }
             List {
                 $marker = if ($block.Ordered) { '1. ' } else { '- ' }
                 $lines.Add(('    ' * $block.Level) + $marker + $value)
@@ -473,13 +520,15 @@ function ConvertTo-MarkdownDocument($Model,$Directory) {
                         $first = $false
                     }
                 }
-                if ($pending) { $lines.Add($pending); $pending=$null }
+                if ($block.Caption) { $lines.Add("Table: $(Format-Text $block.Caption)") }
             }
-            default { $lines.Add($value) }
+            default {
+                $lines.Add($value)
+                if ($block.Caption) { $lines.Add("Figure: $(Format-Text $block.Caption)") }
+            }
         }
         $previous=$kind
     }
-    if ($pending) { $lines.Add($pending) }
     ($lines -join "`n").TrimEnd() + "`n"
 }
 
