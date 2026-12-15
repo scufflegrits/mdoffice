@@ -78,12 +78,22 @@ function New-WordDocumentIndex($Zip) {
     }
     $numbers = Read-Part $Zip 'word/numbering.xml'
     if ($numbers) {
-        foreach ($num in $numbers.SelectNodes('//w:num',$ns)) {
-            $index.Numbers[$num.GetAttribute('numId',$w)] = Get-Val $num 'w:abstractNumId'
-        }
+        # Formats["<numId>/<ilvl>"] holds each level's numFmt and lvlText, with any w:lvlOverride applied.
+        $abstract = @{}
         foreach ($level in $numbers.SelectNodes('//w:abstractNum/w:lvl',$ns)) {
             $id = $level.ParentNode.GetAttribute('abstractNumId',$w)
-            $index.Formats["$id/$($level.GetAttribute('ilvl',$w))"] = Get-Val $level 'w:numFmt'
+            $abstract["$id/$($level.GetAttribute('ilvl',$w))"] = @{ Format = Get-Val $level 'w:numFmt'; Text = Get-Val $level 'w:lvlText' }
+        }
+        foreach ($num in $numbers.SelectNodes('//w:num',$ns)) {
+            $numId = $num.GetAttribute('numId',$w)
+            $abstractId = Get-Val $num 'w:abstractNumId'
+            $index.Numbers[$numId] = $abstractId
+            foreach ($key in @($abstract.Keys)) {
+                if ($key -like "$abstractId/*") { $index.Formats["$numId/$($key.Split('/')[1])"] = $abstract[$key] }
+            }
+            foreach ($level in $num.SelectNodes('w:lvlOverride/w:lvl',$ns)) {
+                $index.Formats["$numId/$($level.ParentNode.GetAttribute('ilvl',$w))"] = @{ Format = Get-Val $level 'w:numFmt'; Text = Get-Val $level 'w:lvlText' }
+            }
         }
     }
     return $index
@@ -279,6 +289,51 @@ function Get-HeadingLevel($Node, [string] $StyleId, [string] $StyleName) {
     if ($outline -match '^\d+$' -and [int]$outline -lt 9) { return [int]$outline + 1 }
 }
 
+# The list level a paragraph is numbered with, from its own w:numPr or else its style chain, or $null.
+# A numId of 0 switches numbering off.
+function Get-ParagraphNumbering($Node, [string] $StyleId) {
+    $numPr = $Node.SelectSingleNode('w:pPr/w:numPr', $ns)
+    $numId = if ($numPr) { Get-Val $numPr 'w:numId' }
+    $ilvl = if ($numPr) { Get-Val $numPr 'w:ilvl' }
+    if ($null -eq $numId) {
+        foreach ($style in Get-StyleChain $StyleId) {
+            $styleNumPr = $style.SelectSingleNode('w:pPr/w:numPr', $ns)
+            if (!$styleNumPr) { continue }
+            $numId = Get-Val $styleNumPr 'w:numId'
+            if ($null -eq $ilvl) { $ilvl = Get-Val $styleNumPr 'w:ilvl' }
+            if ($null -ne $numId) { break }
+        }
+    }
+    if (!$numId -or $numId -eq '0') { return }
+    if ($ilvl -notmatch '^\d+$') { $ilvl = '0' }
+    $level = $index.Formats["$numId/$ilvl"]
+    if ($level) { @{ Level = [int]$ilvl; Format = $level.Format; Text = $level.Text } }
+}
+
+# md-word labels appendices with a list whose first level reads "Appendix %1" in capital letters.
+function Test-AppendixHeading($Node, [string] $StyleId) {
+    $numbering = Get-ParagraphNumbering $Node $StyleId
+    $numbering -and $numbering.Level -eq 0 -and $numbering.Format -eq 'upperLetter' -and $numbering.Text -eq 'Appendix %1'
+}
+
+# md-word needs every heading's parent before it, and appendices after the body.
+function Test-HeadingOrder($Blocks) {
+    $previous = 0
+    $inAppendix = $false
+    foreach ($block in $Blocks) {
+        if ($block.Type -ne 'Heading') { continue }
+        if ($block.Level -gt $previous + 1) {
+            $problem = if ($previous) { "has no level $($previous + 1) heading before it" } else { 'comes before any level 1 heading' }
+            Write-Warning "$(Get-NodeLocation $block.Source): heading '$($block.Text)' is level $($block.Level) but $problem. md-word needs each parent before its children: add the missing heading or change this level."
+        }
+        if ($block.Appendix) { $inAppendix = $true }
+        elseif ($block.Level -eq 1 -and $inAppendix) {
+            Write-Warning "$(Get-NodeLocation $block.Source): heading '$($block.Text)' follows an appendix. md-word needs appendices at the end: move it before the first appendix or make it an appendix."
+        }
+        $previous = $block.Level
+    }
+}
+
 function Read-WordDocument($Document) {
     $cover = @{ Placeholders = @{}; Status = $null }
     $blocks = [Collections.Generic.List[object]]::new()
@@ -322,10 +377,11 @@ function Read-WordDocument($Document) {
             }
             $block.Type='Heading'
             $block.Level=$level
+            $block.Appendix = $level -eq 1 -and ($plain -match '^Appendix(\s+[A-Z])?\s*:' -or (Test-AppendixHeading $node $style))
         } elseif (($num -and $num -ne '0') -or $name -match '^List(Bullet|Number)') {
             $block.Type='List'
             $block.Level=[Math]::Clamp([int](Get-Val $node 'w:pPr/w:numPr/w:ilvl'),0,8)
-            $format = if ($num) { $index.Formats["$($index.Numbers[$num])/$($block.Level)"] }
+            $format = if ($num) { $index.Formats["$num/$($block.Level)"].Format }
             $block.Ordered = if ($format) { $format -ne 'bullet' } else { $name -match 'Number' }
         } elseif ($name -match '^(Table|Figure)Caption$') {
             $block.Type=$Matches[1]+'Caption'
@@ -333,6 +389,7 @@ function Read-WordDocument($Document) {
         } elseif ($name -match '^(Quote|IntenseQuote)$') { $block.Type='Quote' }
         $blocks.Add($block)
     }
+    Test-HeadingOrder $blocks
     @{Metadata=(Resolve-CoverMetadata $cover $Document); Blocks=$blocks; Images=$index.Images}
 }
 
@@ -387,7 +444,11 @@ function ConvertTo-MarkdownDocument($Model,$Directory) {
         }
         $value = Format-Runs $block.Runs $Model.Images $Directory
         switch ($kind) {
-            Heading { $lines.Add(('#' * $block.Level) + ' ' + $value) }
+            Heading {
+                # The appendix letter comes from numbering, so md-word can assign it again by order.
+                if ($block.Appendix -and $value -notmatch '^Appendix(\s+[A-Z])?\s*:') { $value = "Appendix: $value" }
+                $lines.Add(('#' * $block.Level) + ' ' + $value)
+            }
             Quote { $lines.Add("> $value") }
             Page { $lines.Add('<!-- pagebreak -->') }
             FigureCaption { $lines.Add("Figure: $($block.Caption)") }

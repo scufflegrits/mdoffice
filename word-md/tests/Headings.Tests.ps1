@@ -44,7 +44,7 @@ Describe 'Heading levels' {
     It 'writes a deeper heading style as level 7 and warns' {
         $result = Convert-TestBody ((Get-TestParagraph 'Top' 'Heading1') + (Get-TestParagraph 'Too deep' 'Heading8'))
         $result.Markdown | Should -Be "# Top`n`n####### Too deep`n"
-        $result.Warnings | Should -Be @("word/document.xml paragraph 2: heading level 8 is deeper than md-word's 7 levels and was written as level 7. Move 'Too deep' under a shallower parent if the hierarchy matters.")
+        $result.Warnings | Where-Object { $_ -like '*deeper*' } | Should -Be @("word/document.xml paragraph 2: heading level 8 is deeper than md-word's 7 levels and was written as level 7. Move 'Too deep' under a shallower parent if the hierarchy matters.")
     }
 
     It 'uses a direct outline level of <Outline>' -ForEach @(
@@ -58,7 +58,7 @@ Describe 'Heading levels' {
     It 'clamps outline level 7 to heading level 7 and warns' {
         $result = Convert-TestBody (Get-TestParagraph 'Outlined' 'BodyText' '<w:outlineLvl w:val="7"/>')
         $result.Markdown | Should -Be "####### Outlined`n"
-        $result.Warnings | Should -HaveCount 1
+        $result.Warnings | Where-Object { $_ -like '*deeper*' } | Should -HaveCount 1
     }
 
     It 'follows custom styles through their based-on chain' {
