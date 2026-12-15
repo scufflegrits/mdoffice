@@ -499,9 +499,9 @@ function Add-AppendixList($Numbering, $Ns, [int] $Id) {
     $root = $Numbering.DocumentElement
     $definition = $Numbering.CreateElement('w', 'abstractNum', $script:wordNs)
     [void] $definition.SetAttribute('abstractNumId', $script:wordNs, "$abstractId")
-    $levels = for ($level = 0; $level -lt 3; $level++) {
+    $levels = for ($level = 0; $level -lt 6; $level++) {
         $format = if ($level -eq 0) { 'upperLetter' } else { 'decimal' }
-        $pattern = @('Appendix %1', '%1.%2', '%1.%2.%3')[$level]
+        $pattern = if ($level -eq 0) { 'Appendix %1' } else { (1..($level + 1) | ForEach-Object { "%$_" }) -join '.' }
         '<w:lvl w:ilvl="{0}"><w:start w:val="1"/><w:numFmt w:val="{1}"/><w:suff w:val="space"/><w:lvlText w:val="{2}"/></w:lvl>' -f $level,$format,$pattern
     }
     $first = $root.SelectSingleNode('w:num | w:numIdMacAtCleanup', $Ns)
@@ -1213,9 +1213,12 @@ if (-not $Check) {
         throw "Output exists. Specify -Force to replace it: $destination"
     }
 }
-if ($config.tocDepth -lt 1 -or $config.tocDepth -gt $config.styles.headings.Count -or
-    $config.styles.headings.Count -ne $config.styles.tocEntries.Count) {
-    throw 'The TOC depth must match the configured heading and TOC styles.'
+if ($config.styles.headings -isnot [array] -or $config.styles.headings.Count -notin (1..6) -or
+    $config.styles.tocEntries -isnot [array] -or $config.styles.tocEntries.Count -notin (1..6) -or
+    ($config.tocDepth -isnot [int] -and $config.tocDepth -isnot [long]) -or
+    $config.tocDepth -lt 1 -or $config.tocDepth -gt $config.styles.headings.Count -or
+    $config.tocDepth -gt $config.styles.tocEntries.Count) {
+    throw 'Provide one to six heading and TOC styles. Each level through tocDepth needs both styles.'
 }
 foreach ($kind in 'table', 'figure') {
     if ($config.captions.$kind.label -notmatch '^[A-Za-z][A-Za-z0-9_]*$' -or
@@ -1225,7 +1228,7 @@ foreach ($kind in 'table', 'figure') {
 }
 if ($config.captions.table.label -ieq $config.captions.figure.label) { throw 'Table and figure labels must differ.' }
 
-$headingPattern = '^(#{1,3})[ \t]+(.+)$'
+$headingPattern = '^(#+)[ \t]+(.+)$'
 $imagePattern = '^!\[(?<alt>[^\]]*)\]\((?:<(?<source>[^>]+)>|(?<source>[^)\s]+))(?:[ \t]+(?:"[^"]*"|''[^'']*''))?\)$'
 $imageStartPattern = '(?<!\\)!\[[^\]]*\][\[(]'
 # Markdown that this converter cannot show in Word. Each one stops the conversion, so it never appears as stray text.
@@ -1721,6 +1724,14 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
     } elseif ($line -match $headingPattern) {
         $headingText = $Matches[2].Trim() -replace '[ \t]+#+$', ''
         $level = $Matches[1].Length
+        if ($level -gt 6) {
+            Add-Problem ($i + 1) 'Headings support at most six levels. Use one to six # characters.'
+            continue
+        }
+        if ($level -gt $config.styles.headings.Count) {
+            Add-Problem ($i + 1) "This template supports only $($config.styles.headings.Count) heading levels. Choose a shallower heading or a different template."
+            continue
+        }
         $parts = Split-HeadingNumber $headingText $level
         if ($level -eq 1) {
             $listedAppendix = $sourceOfLine[$i] -gt 0 -and $sources[$sourceOfLine[$i]].Appendix
@@ -2020,8 +2031,11 @@ try {
         })
         # Give each referenced table, figure and heading a bookmark, and work out the number its references show
         # before Word refreshes the fields. Word's own numbers win once the fields are updated.
-        $headingNumId = Get-StyleValue -StyleDoc $styleDoc -Ns $styleNs -StyleId $config.styles.headings[0] -XPath 'w:pPr/w:numPr/w:numId' -Attribute 'val'
-        $headingsNumbered = $headingNumId -and $headingNumId -ne '0'
+        # A template can number only its upper heading levels.
+        $numberedLevels = @(foreach ($id in $config.styles.headings) {
+            $numId = Get-StyleValue -StyleDoc $styleDoc -Ns $styleNs -StyleId $id -XPath 'w:pPr/w:numPr/w:numId' -Attribute 'val'
+            $numId -and $numId -ne '0'
+        })
         $chapter = ''
         $exhibitCounts = @{ table = 0; figure = 0 }
         foreach ($block in $blocks) {
@@ -2045,7 +2059,7 @@ try {
                 $field.Result = $block.Number
                 $field.Switches = '\w \h'
                 if ($block.Level -gt 1) { $field.Prefix = 'Section ' }
-            } elseif ($headingsNumbered) {
+            } elseif ($numberedLevels[$block.Level - 1]) {
                 # The template numbers its headings, so Word supplies the number of the heading's paragraph.
                 $field.Prefix = 'Section '
                 $field.Switches = '\r \h'
@@ -2139,16 +2153,17 @@ try {
                     if ($block.Appendix) {
                         $headingList = '<w:numPr><w:ilvl w:val="{0}"/><w:numId w:val="{1}"/></w:numPr>' -f ($block.Level - 1), $appendixList
                     }
-                    $automatic = $block.Appendix -or ($headingsNumbered -and $block.Parts.Kind -eq 'number')
+                    $automatic = $block.Appendix -or ($numberedLevels[$block.Level - 1] -and $block.Parts.Kind -eq 'number')
                     $shown = if ($automatic) { $block.Parts.Rest } else { $block.Text }
                     $entryText = Get-InlinePlainText $shown
                     if ($block.Appendix) { $entryText = "$($block.Number) $entryText" }
-                    $entry = ConvertTo-IndexEntry -Id ($nextId++) -Text $entryText -Style $config.styles.tocEntries[$block.Level - 1]
+                    $entryStyle = if ($block.Level -le $config.tocDepth) { $config.styles.tocEntries[$block.Level - 1] }
+                    $entry = ConvertTo-IndexEntry -Id ($nextId++) -Text $entryText -Style $entryStyle
                     if ($block.Level -le $config.tocDepth) { $allIndexes.contents.Add($entry) }
                     $inner = ConvertTo-InlineRun $shown
                     if ($block.ContainsKey('Reference')) {
                         $field = $script:referenceFields[$block.Name]
-                        if (!$block.Appendix -and !$headingsNumbered -and $block.Parts.Kind -eq 'number') {
+                        if (!$block.Appendix -and !$numberedLevels[$block.Level - 1] -and $block.Parts.Kind -eq 'number') {
                             # The bookmark covers only the typed number or appendix label, which is what references show.
                             $inner = (Format-BookmarkStart $block.Reference) + (Format-WordTextRun $field.Result) + (Format-BookmarkEnd $block.Reference) +
                                 (ConvertTo-InlineRun ($block.Parts.Separator + $block.Parts.Rest))

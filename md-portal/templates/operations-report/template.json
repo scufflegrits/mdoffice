@@ -16,7 +16,10 @@
     "headings": [
       "Heading1",
       "Heading2",
-      "Heading3"
+      "Heading3",
+      "Heading4",
+      "Heading5",
+      "Heading6"
     ],
     "bullet": [
       "ListBullet",
@@ -48,7 +51,10 @@
     "tocEntries": [
       "TOC1",
       "TOC2",
-      "TOC3"
+      "TOC3",
+      "TOC4",
+      "TOC5",
+      "TOC6"
     ],
     "exhibitEntries": "TableofFigures"
   },

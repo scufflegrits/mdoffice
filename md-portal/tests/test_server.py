@@ -183,7 +183,7 @@ class PortalTest(unittest.TestCase):
 
     def test_reports_the_line_of_a_problem(self):
         details = '---\ntitle: A\nrelease: 1\nmarking: B\n---\n'
-        self.markdown.write_text(details + '# Title\n\nText.\n\n#### Deep\n', encoding='utf-8')
+        self.markdown.write_text(details + '# Title\n\nText.\n\n####### Deep\n', encoding='utf-8')
         result = self.call('checkMarkdown', **self.choose())['result']
         self.assertFalse(result['ok'])
         self.assertEqual([(p['file'], p['line']) for p in result['problems']], [(self.markdown.name, 10)])
@@ -198,7 +198,7 @@ class PortalTest(unittest.TestCase):
 
     def test_lists_every_problem_at_once(self):
         details = '---\ntitle: A\nrelease: 1\nmarking: B\nauthor: C\n---\n'
-        self.markdown.write_text(details + '# Title\n\n#### Too deep\n\n![Missing](assets/none.png)\n\n#### Deep\n', encoding='utf-8')
+        self.markdown.write_text(details + '# Title\n\n####### Too deep\n\n![Missing](assets/none.png)\n\n####### Deep\n', encoding='utf-8')
         result = self.call('checkMarkdown', **self.choose())['result']
         self.assertEqual([p['line'] for p in result['problems']], [5, 9, 11, 13])
 
@@ -206,7 +206,7 @@ class PortalTest(unittest.TestCase):
         details = '---\ntitle: A\nrelease: 1\nmarking: B\nsections:\n  - parts/two.md\n---\n'
         self.markdown.write_text(details, encoding='utf-8')
         (self.folder / 'parts').mkdir()
-        (self.folder / 'parts' / 'two.md').write_text('# Two\n\n#### Too deep\n', encoding='utf-8')
+        (self.folder / 'parts' / 'two.md').write_text('# Two\n\n####### Too deep\n', encoding='utf-8')
         result = self.call('checkMarkdown', **self.choose())['result']
         self.assertEqual([(p['file'], p['line']) for p in result['problems']], [('parts/two.md', 3)])
         self.assertEqual(Path(self.portal.problems[0]['path']).resolve(), (self.folder / 'parts' / 'two.md').resolve())

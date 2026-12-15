@@ -15,7 +15,7 @@ This guide contains two real appendices. Convert `docs/appendices.md` in the por
 
 ## Start an appendix in one file
 
-Place a top-level heading beginning with `Appendix:` after the last body section. Use the second and third heading levels for material within that appendix.
+Place a top-level heading beginning with `Appendix:` after the last body section. Use levels two through six within the appendix. Include each parent level. For example, the first level-six heading in Appendix A is A.1.1.1.1.1.
 
 ```markdown
 # Appendix: Codes

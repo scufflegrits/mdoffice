@@ -71,8 +71,8 @@ BeforeAll {
         @((& pwsh -NoProfile -File $Converter -Markdown (New-Document $Text) -TemplateConfig $Config -Check | ConvertFrom-Json).problems)
     }
 
-    # A copy of the sample template whose heading styles are numbered 1, 1.1 and 1.1.1, as a real template's may be.
-    function script:New-NumberedTemplate {
+    # A copy of the sample template whose heading styles are numbered through six levels, as a real template's may be.
+    function script:New-NumberedTemplate([int] $Depth = 6) {
         $folder = Join-Path $TestDrive 'numbered'
         New-Item -ItemType Directory -Force $folder | Out-Null
         $data = Get-Content -Raw $Config | ConvertFrom-Json
@@ -86,11 +86,11 @@ BeforeAll {
                 $reader = [IO.StreamReader]::new($entry.Open())
                 try { $xml = $reader.ReadToEnd() } finally { $reader.Dispose() }
                 if ($part -eq 'word/styles.xml') {
-                    for ($level = 1; $level -le 3; $level++) {
+                    for ($level = 1; $level -le $Depth; $level++) {
                         $xml = $xml -replace "(<w:style [^>]*w:styleId=`"Heading$level`"[^>]*>(?:(?!</w:style>).)*?<w:pPr>)", "`$1<w:numPr><w:ilvl w:val=`"$($level - 1)`"/><w:numId w:val=`"90`"/></w:numPr>"
                     }
                 } else {
-                    $levels = for ($level = 0; $level -lt 3; $level++) {
+                    $levels = for ($level = 0; $level -lt $Depth; $level++) {
                         $text = (1..($level + 1) | ForEach-Object { "%$_" }) -join '.'
                         "<w:lvl w:ilvl=`"$level`"><w:start w:val=`"1`"/><w:numFmt w:val=`"decimal`"/><w:pStyle w:val=`"Heading$($level + 1)`"/><w:lvlText w:val=`"$text`"/><w:lvlJc w:val=`"left`"/></w:lvl>"
                     }
@@ -261,7 +261,7 @@ Table: Errors
         $definition = $Word.Numbering.SelectSingleNode("//w:abstractNum[@w:abstractNumId='$abstract']", $names)
         $definition.SelectSingleNode('w:lvl/w:numFmt', $names).GetAttribute('val',$WordNs) | Should -Be upperLetter
         @($definition.SelectNodes('w:lvl/w:lvlText', $names) | ForEach-Object { $_.GetAttribute('val',$WordNs) }) |
-            Should -Be @('Appendix %1','%1.%2','%1.%2.%3')
+            Should -Be @('Appendix %1','%1.%2','%1.%2.%3','%1.%2.%3.%4','%1.%2.%3.%4.%5','%1.%2.%3.%4.%5.%6')
     }
 
     It 'restarts captions and puts appendix numbers in both lists and references' {
@@ -287,5 +287,89 @@ Describe 'Appendix checks' {
         $problems = @(Get-CheckProblem "# Appendix:`n`n# Appendix: Ports`n`n### Details`n`n# Body")
         $problems.Count | Should -Be 3
         $problems.line | Should -Be @(7,11,13)
+    }
+}
+
+Describe 'Six heading levels' {
+    BeforeAll {
+        $script:DeepBody = @'
+# 1 Overview
+## 1.1 Services
+### 1.1.1 Clients
+#### 1.1.1.1 Accounts
+##### 1.1.1.1.1 Local
+###### 1.1.1.1.1.1 Details
+
+Read [@details].
+'@
+        $script:Generator = Join-Path $PSScriptRoot '../New-WordTemplateConfig.ps1'
+    }
+
+    It 'generates six styles and a working full contents list for <Name>' -ForEach @(
+        @{ Name = 'operations-report' }
+        @{ Name = 'procedure-guide' }
+        @{ Name = 'technical-memo' }
+    ) {
+        $template = Join-Path $PSScriptRoot "../../md-portal/templates/$Name/template.docx"
+        $path = Join-Path $TestDrive "$Name.json"
+        & $Generator -Template $template -Output $path
+        $data = Get-Content -Raw $path | ConvertFrom-Json
+        $data.styles.headings.Count | Should -Be 6
+        $data.styles.tocEntries.Count | Should -Be 6
+        $data.tocDepth | Should -Be 3
+        $data.tocDepth = 6
+        $data | ConvertTo-Json -Depth 6 | Set-Content $path
+        $Word = ConvertTo-WordXml $DeepBody $path
+        $Word.Document.DocumentElement.InnerText | Should -Match 'TOC \\o "1-6"'
+        foreach ($level in 1..6) {
+            foreach ($style in "Heading$level", "TOC$level") {
+                $Word.Document.SelectNodes("//w:pStyle[@w:val='$style']", $Word.Ns).Count | Should -Be 1
+            }
+        }
+        Get-FieldText @(Find-Paragraph 'Read')[0] | Should -Match '\|1\.1\.1\.1\.1\.1\}'
+    }
+
+    It 'keeps deep references and removes duplicate numbers in an automatically numbered body' {
+        $Word = ConvertTo-WordXml $DeepBody (New-NumberedTemplate)
+        $Word.Document.SelectSingleNode("//w:p[w:pPr/w:pStyle[@w:val='Heading6']]", $Word.Ns).InnerText | Should -Be 'Details'
+        Get-FieldText @(Find-Paragraph 'Read')[0] | Should -Match '\|1\.1\.1\.1\.1\.1\}'
+    }
+
+    It 'preserves a typed number below the automatic numbering levels' {
+        $Word = ConvertTo-WordXml $DeepBody (New-NumberedTemplate -Depth 3)
+        $Word.Document.SelectSingleNode("//w:p[w:pPr/w:pStyle[@w:val='Heading6']]", $Word.Ns).InnerText | Should -Be '1.1.1.1.1.1 Details'
+    }
+
+    It 'keeps the contents at three levels and honors legacy heading limits' {
+        $template = Join-Path (Split-Path $Config) 'template.docx'
+        $path = Join-Path $TestDrive 'short.json'
+        $overrides = Join-Path $TestDrive 'overrides.json'
+        '{"styles":{"tocEntries":["TOC1","TOC2","TOC3"]}}' | Set-Content $overrides
+        & $Generator -Template $template -Overrides $overrides -Output $path
+        $Word = ConvertTo-WordXml $DeepBody $path
+        $Word.Document.DocumentElement.InnerText | Should -Match 'TOC \\o "1-3"'
+        $Word.Document.SelectNodes("//w:pStyle[@w:val='TOC4']", $Word.Ns).Count | Should -Be 0
+        $data = Get-Content -Raw $path | ConvertFrom-Json
+        $data.styles.tocEntries.Count | Should -Be 3
+        $data.styles.headings = $data.styles.headings[0..2]
+        $data | ConvertTo-Json -Depth 6 | Set-Content $path
+        $null = ConvertTo-WordXml "# One`n## Two`n### Three" $path
+        $source = New-Document $DeepBody
+        $output = Join-Path $TestDrive 'invalid.docx'
+        { & $Converter -Markdown $source -TemplateConfig $path -Output $output } | Should -Throw '*line 10*supports only 3 heading levels*'
+        Test-Path $output | Should -BeFalse
+    }
+
+    It 'resets child numbers and follows both appendix targets after reordering' {
+        $routes = "# Appendix: Routes`n## R2`n### R3`n#### R4`n##### R5`n###### First`n###### Second`n##### Next`n###### Reset"
+        $codes = "# Appendix: Codes`n## C2`n### C3`n#### C4`n##### C5`n###### Lookup"
+        foreach ($letter in 'A','B') {
+            $other = if ($letter -eq 'A') { 'B' } else { 'A' }
+            $parts = if ($letter -eq 'A') { "$routes`n$codes" } else { "$codes`n$routes" }
+            $Word = ConvertTo-WordXml "Read [@second], [@reset] and [@lookup].`n`n$parts"
+            $fields = Get-FieldText @(Find-Paragraph 'Read')[0]
+            $fields | Should -BeLike "*|$letter.1.1.1.1.2}*|$letter.1.1.1.2.1}*|$other.1.1.1.1.1}*"
+            $Word.Document.SelectNodes("//w:pPr/w:numPr/w:ilvl[@w:val='5']", $Word.Ns).Count | Should -Be 4
+        }
     }
 }

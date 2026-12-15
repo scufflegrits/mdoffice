@@ -124,7 +124,7 @@ See the [complete example](format-tests/appendices.md). The sample templates use
 
 ## Write Markdown for the pilot
 
-- Use `#` through `###` for headings.
+- Use `#` through `######` for headings in the bundled templates. An appendix title counts as level one. Add each parent before its children.
 - Write `**bold**`, `*italic*`, `***both***` and `~~struck out~~`, with stars or underscores. Put code in backticks, such as `` `tracker.conf` ``. A star with a space on each side, as in `2 * 3`, stays as typed.
 - Put a backslash before a character to show it as typed, such as `\*not italic\*`. Symbols can be written as entities, such as `&copy;`.
 - End a line with a backslash or two spaces to start a new line in the same paragraph.
@@ -187,7 +187,9 @@ This creates `templates/Operations-Report.config.json` beside the template. The 
 | `pageWidthInches` | Width of the page containing `BodyStart`, minus its left and right margins | Sizes the generated tables |
 | `tocDepth`, `captions`, `repeatTableHeader`, and image limits | Pilot defaults that you can override | Controls TOC levels, caption labels and placement, repeated table headers, and image sizing |
 
-The defaults use heading levels 1–3, table captions above, figure captions below and repeated table headers. Leave `maxImageWidthInches` and `maxImageHeightInches` at `null` to fit figures to the section’s paper size and margins. The converter reserves 0.93 inches for caption and paragraph spacing. The three sample templates allow approximately 6.7 × 8.5 inches in portrait and 9.2 × 6 inches in landscape. A numeric width limit applies only in portrait. Landscape figures can use the full width between the margins. A numeric height limit applies in both orientations.
+The generator detects consecutive Heading4–Heading6 and TOC4–TOC6 styles beyond the original three. The bundled templates support six heading levels and show three in the contents by default. Set `"tocDepth": 6` to include all six. Each included level needs an ID in both `styles.headings` and `styles.tocEntries`. A template can have six headings and just three TOC styles when `tocDepth` is three.
+
+The defaults use table captions above, figure captions below and repeated table headers. Leave `maxImageWidthInches` and `maxImageHeightInches` at `null` to fit figures to the section’s paper size and margins. The converter reserves 0.93 inches for caption and paragraph spacing. The three sample templates allow approximately 6.7 × 8.5 inches in portrait and 9.2 × 6 inches in landscape. A numeric width limit applies only in portrait. Landscape figures can use the full width between the margins. A numeric height limit applies in both orientations.
 
 Pictures keep their proportions. Smaller pictures retain their natural size. Word can move a figure and caption together to the next page. Check unusually long captions in print layout.
 

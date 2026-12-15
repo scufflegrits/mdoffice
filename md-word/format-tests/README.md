@@ -9,7 +9,7 @@ The rule they test: **every kind of Markdown either converts correctly or stops 
 | [`all-formatting.md`](all-formatting.md) | Convert with no problems |
 | [`should-stop.md`](should-stop.md) | Report all 20 problems below and create nothing |
 
-They describe the finished converter, so expect failures until each feature exists. If the template has no level 4 heading or no style for something, that is a gap in the template, not in the converter.
+They describe the finished converter, so expect failures until each feature exists. If the template has no level 6 heading or no style for something, that is a gap in the template, not in the converter.
 
 ## appendices.md
 
@@ -63,7 +63,7 @@ The wording may differ, but the line and the meaning must match. No other proble
 | 39 | Missing image | The image was not found. |
 | 43 | Web image | Images at web addresses are not supported yet. |
 | 47 | HTML tag | HTML is not supported. |
-| 51 | Heading too deep | The template does not have this heading level. |
+| 51 | Heading too deep | Headings support at most six levels. Use one to six # characters. |
 | 55 | Unknown name | Nothing has this name. |
 | 59 | Name used twice | Two items have this name. Show both of their lines. |
 | 71 | Wrong number of cells | The row has 3 cells, but the header has 2. |

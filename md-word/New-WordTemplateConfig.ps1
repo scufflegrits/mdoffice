@@ -225,6 +225,15 @@ $styleById = [Collections.Generic.Dictionary[string, Xml.XmlElement]]::new([Stri
 foreach ($styleNode in $styleDocument.SelectNodes('/w:styles/w:style', $styleNamespace)) {
     $styleById.Add($styleNode.GetAttribute('styleId', $wordNamespace), $styleNode)
 }
+# Extend the defaults only through consecutive styles present in the template.
+foreach ($role in 'headings', 'tocEntries') {
+    if ($Overrides -and $overrideData.Contains('styles') -and $overrideData.styles.Contains($role)) { continue }
+    $prefix = if ($role -eq 'headings') { 'Heading' } else { 'TOC' }
+    foreach ($level in 4..6) {
+        if (!$styleById.ContainsKey("$prefix$level")) { break }
+        $config.styles[$role] += "$prefix$level"
+    }
+}
 $bodyStyle = if ($styleById.ContainsKey('BodyText')) { 'BodyText' } else { 'Normal' }
 if ($null -eq $config.styles.body) { $config.styles.body = $bodyStyle }
 if ($null -eq $config.styles.cell) {
@@ -266,10 +275,12 @@ if ($null -eq $config.styles.table) {
     $config.styles.table = Find-TableStyle -StyleById $styleById -BodyMarker $markers.body -Namespace $namespace
 }
 
-if ($config.styles.headings -isnot [array] -or $config.styles.headings.Count -ne 3 -or
-    $config.styles.tocEntries -isnot [array] -or $config.styles.tocEntries.Count -ne 3 -or
-    ($config.tocDepth -isnot [int] -and $config.tocDepth -isnot [long]) -or $config.tocDepth -notin 1, 2, 3) {
-    throw 'Provide three heading IDs, three TOC entry IDs, and a tocDepth of 1, 2, or 3.'
+if ($config.styles.headings -isnot [array] -or $config.styles.headings.Count -notin (1..6) -or
+    $config.styles.tocEntries -isnot [array] -or $config.styles.tocEntries.Count -notin (1..6) -or
+    ($config.tocDepth -isnot [int] -and $config.tocDepth -isnot [long]) -or
+    $config.tocDepth -lt 1 -or $config.tocDepth -gt $config.styles.headings.Count -or
+    $config.tocDepth -gt $config.styles.tocEntries.Count) {
+    throw 'Provide one to six heading and TOC styles. Each level through tocDepth needs both styles.'
 }
 foreach ($role in $config.styles.Keys) {
     $type = switch ($role) { 'table' { 'table' } 'link' { 'character' } default { 'paragraph' } }

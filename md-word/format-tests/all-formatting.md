@@ -54,6 +54,10 @@ Links defined at the end of the file: [full form][site], [site][] and [site].
 
 #### Level four
 
+##### Level five
+
+###### Level six
+
 ## Repeated heading
 
 Nothing refers to this heading, so using the same text twice is allowed.
