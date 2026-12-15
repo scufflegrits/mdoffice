@@ -249,6 +249,36 @@ function Read-Runs($Paragraph) {
     }
 }
 
+# md-word writes # to ####### (seven levels, an md-word extension). Keep in step with $maxHeadingDepth in
+# md-word/TemplateConfig.ps1; a test checks that they match.
+$maxHeadingLevel = 7
+
+# A style and the styles it is based on, nearest first. Stops at a missing definition or a cycle.
+function Get-StyleChain([string] $StyleId) {
+    $seen = [Collections.Generic.HashSet[string]]::new()
+    $id = $StyleId
+    while ($id -and $seen.Add($id)) {
+        $style = $index.Styles[$id]
+        if (!$style) { break }
+        $style
+        $id = Get-Val $style 'w:basedOn'
+    }
+}
+
+# The heading level of a paragraph, or $null for body text. A direct outline level wins, then a Heading N
+# style, then an outline level inherited through the style chain. Outline level 9 means body text.
+function Get-HeadingLevel($Node, [string] $StyleId, [string] $StyleName) {
+    $outline = Get-Val $Node 'w:pPr/w:outlineLvl'
+    if ($null -eq $outline) {
+        if ($StyleName -match '^Heading(\d+)$' -or $StyleId -match '^Heading(\d+)$') { return [int]$Matches[1] }
+        foreach ($style in Get-StyleChain $StyleId) {
+            $outline = Get-Val $style 'w:pPr/w:outlineLvl'
+            if ($null -ne $outline) { break }
+        }
+    }
+    if ($outline -match '^\d+$' -and [int]$outline -lt 9) { return [int]$outline + 1 }
+}
+
 function Read-WordDocument($Document) {
     $cover = @{ Placeholders = @{}; Status = $null }
     $blocks = [Collections.Generic.List[object]]::new()
@@ -263,7 +293,7 @@ function Read-WordDocument($Document) {
                 }
                 @{Cells=@($cells)}
             }
-            if ($rows) { $blocks.Add(@{Type='Table'; Rows=@($rows)}) }
+            if ($rows) { $blocks.Add(@{Type='Table'; Rows=@($rows); Source=$node}) }
             continue
         }
         if ($node.LocalName -ne 'p') { continue }
@@ -280,12 +310,18 @@ function Read-WordDocument($Document) {
             $blocks.Add(@{Type='Page'})
         }
         if (!$plain) { continue }
-        $block = @{Type='Paragraph'; Runs=$runs}
+        # Source is the w:p element, so later steps can match bookmarks to what was written.
+        $block = @{Type='Paragraph'; Runs=$runs; Source=$node; Text=$plain}
         $num = Get-Val $node 'w:pPr/w:numPr/w:numId'
         if (!$num -and $definition) { $num = Get-Val $definition 'w:pPr/w:numPr/w:numId' }
-        if ($name -match '^Heading([1-6])$') {
+        $level = Get-HeadingLevel $node $style $name
+        if ($level) {
+            if ($level -gt $maxHeadingLevel) {
+                Write-Warning "$(Get-NodeLocation $node): heading level $level is deeper than md-word's $maxHeadingLevel levels and was written as level $maxHeadingLevel. Move '$plain' under a shallower parent if the hierarchy matters."
+                $level = $maxHeadingLevel
+            }
             $block.Type='Heading'
-            $block.Level=[int]$Matches[1]
+            $block.Level=$level
         } elseif (($num -and $num -ne '0') -or $name -match '^List(Bullet|Number)') {
             $block.Type='List'
             $block.Level=[Math]::Clamp([int](Get-Val $node 'w:pPr/w:numPr/w:ilvl'),0,8)
