@@ -207,22 +207,35 @@ function Read-Image($Node) {
     $id = $Node.SelectSingleNode('.//a:blip/@r:embed | .//v:imagedata/@r:id',$ns)
     $label = if ($alt) { $alt.Value } else { 'Image' }
     $part = $null
-    if ($ExtractImages -and $id) {
-        $rel = $index.Links[$id.Value]
-        if ($rel -and $rel.TargetMode -ne 'External' -and $rel.Type -match '/image$') {
-            $uri = [uri]::new([uri]'https://package/word/document.xml',$rel.Target)
-            $part = [uri]::UnescapeDataString($uri.AbsolutePath.TrimStart('/'))
+    $png = $false
+    if ($ExtractImages) {
+        $rel = if ($id) { $index.Links[$id.Value] }
+        $problem = $null
+        if (!$rel -or $rel.Type -notmatch '/image$') { $problem = 'its relationship is missing' }
+        elseif ($rel.TargetMode -eq 'External') { $problem = 'it links to an external file, which is not downloaded' }
+        else {
+            $part = Resolve-PartName $rel.Target
             $ext = [IO.Path]::GetExtension($part)
-            if (!$zip.GetEntry($part) -or $ext -notmatch '^\.(png|jpe?g|gif|bmp|tiff?|webp|emf|wmf|svg)$') {
-                $part = $null
-            } elseif (!$index.Images.ContainsKey($part)) {
-                $name = 'image-{0:D3}{1}' -f ($index.Images.Count+1),$ext
+            if (!$zip.GetEntry($part)) { $problem = 'its file is missing from the document' }
+            elseif ($ext -notmatch '^\.(png|jpe?g|gif|bmp|tiff?|webp|emf|wmf|svg)$') { $problem = "its format ($ext) is not supported" }
+        }
+        if ($problem) {
+            $part = $null
+            Write-Warning "$(Get-NodeLocation $Node): image '$label' was not extracted because $problem. Its description was kept as text; add the picture as a PNG if it is needed."
+        } else {
+            if (!$index.Images.ContainsKey($part)) {
+                $name = 'image-{0:D3}{1}' -f ($index.Images.Count+1),$ext.ToLowerInvariant()
                 $index.Images[$part] = [IO.Path]::Combine($MediaDirectory,$name)
+            }
+            # md-word embeds PNG only, so any other format is saved but not linked.
+            $png = $ext -ieq '.png'
+            if (!$png) {
+                $saved = [IO.Path]::GetRelativePath($directory, $index.Images[$part]).Replace('\','/')
+                Write-Warning "$(Get-NodeLocation $Node): image '$label' is $($ext.TrimStart('.').ToUpperInvariant()), which md-word cannot embed. It was saved as $saved but not linked; convert it to PNG and add ![$label](<path>.png)."
             }
         }
     }
-    if ($ExtractImages -and !$part) { Write-Warning "Cannot extract image: $label" }
-    [pscustomobject]@{Text=$label; Part=$part; Image=$true}
+    [pscustomobject]@{Text=$label; Part=$part; Png=$png; Image=$true}
 }
 
 function Read-Runs($Paragraph) {
@@ -367,7 +380,9 @@ function Resolve-Captions($Blocks) {
         $next = if ($i + 1 -lt $Blocks.Count) { $Blocks[$i + 1] }
         $candidates = if ($block.Above) { $next, $previous } else { $previous, $next }
         $target = $null
+        $unlinked = $false
         foreach ($candidate in $candidates) {
+            if ($kind -eq 'Figure' -and $candidate -and $candidate.HasImage -and !$candidate.ImageOnly) { $unlinked = $true }
             if (!$candidate -or $candidate.ContainsKey('Caption')) { continue }
             $fits = if ($kind -eq 'Table') { $candidate.Type -eq 'Table' } else { $candidate.Type -eq 'Paragraph' -and $candidate.ImageOnly }
             if ($fits) { $target = $candidate; break }
@@ -377,7 +392,9 @@ function Resolve-Captions($Blocks) {
             $target.CaptionSource = $block.Source
             continue
         }
-        $reason = if ($block.Caption) { "has no $($kind.ToLowerInvariant()) beside it" } else { 'has no title after its label' }
+        $reason = if (!$block.Caption) { 'has no title after its label' }
+            elseif ($unlinked) { 'belongs to a picture that is not linked in the Markdown' }
+            else { "has no $($kind.ToLowerInvariant()) beside it" }
         Write-Warning "$(Get-NodeLocation $block.Source): caption '$($block.Text)' $reason, so it was kept as ordinary text. In Markdown, put a '${kind}: Title' line directly below the $($kind.ToLowerInvariant())."
         $block.Type = 'Paragraph'
         $block.Remove('Caption')
@@ -440,7 +457,10 @@ function Read-WordDocument($Document) {
             $block.Caption=Get-CaptionTitle $plain
             $block.Above=Test-KeepWithNext $node $style
         } elseif ($name -match '^(Quote|IntenseQuote)$') { $block.Type='Quote' }
-        $block.ImageOnly = @($runs | Where-Object Image).Count -gt 0 -and !(@($runs | Where-Object { !$_.Image }).Text -join '').Trim()
+        # A picture paragraph can take a Figure caption only if every picture in it is written as a PNG link.
+        $pictures = @($runs | Where-Object Image)
+        $block.HasImage = $pictures.Count -gt 0 -and !(@($runs | Where-Object { !$_.Image }).Text -join '').Trim()
+        $block.ImageOnly = $block.HasImage -and !@($pictures | Where-Object { !$_.Png }).Count
         $blocks.Add($block)
     }
     $blocks = Resolve-Captions $blocks
@@ -456,7 +476,7 @@ function Format-Runs($Runs, $Images, $Directory) {
         if ($run.Page) { continue }
         $value = $run.Text -replace '([\\`*_\[\]<>])','\$1'
         if ($run.Image) {
-            if ($run.Part) {
+            if ($run.Png) {
                 $relative = [IO.Path]::GetRelativePath($Directory,$Images[$run.Part]).Replace('\','/')
                 $url = (($relative.Split('/') | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/')
                 "![$value]($url)"
