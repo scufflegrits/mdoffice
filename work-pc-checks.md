@@ -150,7 +150,25 @@ From `md-word`, create a fresh example. Keep it closed and unedited for the tria
 - [ ] Compare references in the overview with later captions. Record chapter labels, page numbers and refreshed references in the contents, lists, body and footer. Check for duplicated “Appendix”, missing letters and stale bookmark-based totals.
 - [ ] Close and delete the generated `word-trial-<guid>.docx` copies after recording results.
 
-## 5. Edge settings
+## 5. Word to Markdown comments
+
+Use the `appendices.docx` copy made in section 4. Keep the document text unchanged. In Word, add a comment to one sentence and save a copy as `appendices-reviewed.docx`.
+
+~~~powershell
+pwsh ./word-md/Convert-WordDocumentToMarkdown.ps1 ./md-word/appendices-reviewed.docx ./md-word/appendices-reviewed.md -ExtractImages
+Get-Content ./md-word/appendices-reviewed.review.yaml
+pwsh ./md-word/Convert-MarkdownToWord.ps1 -Markdown ./md-word/appendices-reviewed.md -TemplateConfig ./md-portal/templates/operations-report/template.json -ReviewFile ./md-word/appendices-reviewed.review.yaml -Check
+~~~
+
+Record whether the comment body stayed out of Markdown and whether the sidecar preserved the author, date, selected text and surrounding context. Also run md-word `-Check` with `-ReviewFile ./md-word/appendices-reviewed.review.yaml` to confirm it accepts the imported comment data. The generated Markdown, sidecar and media folder are temporary validation files; remove them after recording the result.
+
+| Check | Expected | Result | Notes |
+| --- | --- | --- | --- |
+| Markdown body | Comment text does not appear in the Markdown body | | |
+| Sidecar comment | Author, date, comment text and a `quote`/`prefix`/`suffix` anchor are present | | |
+| md-word check | No problems; imported comments remain in the sidecar and do not enter Word | | |
+
+## 6. Edge settings
 
 These decide whether Edge can draw Mermaid diagrams in a separate headless profile on this PC, and confirm that the portal's page is never sent through the proxy.
 
@@ -179,7 +197,7 @@ These decide whether Edge can draw Mermaid diagrams in a separate headless profi
 - [ ] Time a multi-diagram document through the portal and command line. Confirm the temporary profile and job files are gone.
 - [ ] Open the result in desktop Word. Check for repair prompts, update fields, and verify references, figure numbering, the List of Figures and legibility at print size.
 
-## 6. Questions to answer
+## 7. Questions to answer
 
 - **Horizontal lines.** Do existing Markdown documents use them? In PowerShell 7, from the folder that holds them, run this. Ignore the `---` lines at the very top of a file, which mark its frontmatter.
 
@@ -191,6 +209,6 @@ These decide whether Edge can draw Mermaid diagrams in a separate headless profi
 - **Footnotes.** Do existing documents use them? Search for `[^` the same way, with `-SimpleMatch -Pattern '[^'`. **Answer:**
 - **Template supplements.** Does a group need one now? Which styles would it add or override? **Answer:**
 
-## 7. Anything else
+## 8. Anything else
 
 Anything surprising, slow or confusing:

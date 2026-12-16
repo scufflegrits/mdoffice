@@ -146,6 +146,15 @@ md-portal runs on its own copy of Python, 3.12.16, which this script downloads i
   pwsh md-word/Convert-MarkdownToWord.ps1 -Markdown md-word/sample.md -TemplateConfig md-portal/templates/operations-report/template.json -NoReviewFile -Output "$env:TEMP\mdoffice-check.docx" -Force
   ~~~
 
+- [ ] **Check:** Word-to-Markdown creates the Markdown and an empty review sidecar beside it.
+
+  ~~~powershell
+  pwsh word-md/Convert-WordDocumentToMarkdown.ps1 "$env:TEMP\mdoffice-check.docx" "$env:TEMP\mdoffice-roundtrip.md" -ExtractImages
+  Get-Content "$env:TEMP\mdoffice-roundtrip.review.yaml"
+  ~~~
+
+  The sidecar should contain `version: 1`, `exclusions: []` and `comments: []`. Remove the Markdown, sidecar and extracted image folder after checking them.
+
 - [ ] If Word is installed, open that file. Press Ctrl+A, then F9, to update its page numbers. Then delete it.
 
 ## 7. Start the portal

@@ -104,6 +104,8 @@ exclusions:
 
 `file` is relative to the main Markdown document and can name a split-document source. `match` is the exact complete line block, including blank lines inside it. Sidecar exclusions are applied before validation, and diagnostics retain their original Markdown line numbers. Existing `word-exclude-begin/end` blocks still work.
 
+The sidecar may also contain `comments`, written by [`word-md`](../word-md/README.md), with comments imported from a Word document. md-word preserves these records but does not add their text or Word comment bubbles to the DOCX. The Markdown sidecar remains a separate file; converting the DOCX back to Markdown cannot recover comments that were not embedded in Word. `comments` and `exclusions` can be edited independently in the same file.
+
 If no sidecar exists, an interactive command prompts before continuing. A noninteractive command fails clearly; use `-NoReviewFile` only when you intend to proceed without sidecar exclusions. `-Check` also requires a sidecar unless `-NoReviewFile` is supplied. The portal asks before proceeding without one.
 
 Add `-Check` to list every problem in a document without creating anything:

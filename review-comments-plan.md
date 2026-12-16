@@ -1,6 +1,6 @@
 # Review comments plan
 
-Status: md-word sidecar support implemented; Word comment import and review editing remain planned. This plan covers reviewer notes kept with Markdown, Word comments imported to Markdown, and a future local web interface.
+Status: md-word sidecar support and initial Word comment import implemented. Reply/status preservation, anchor repair after edits, and review editing remain planned. This plan covers reviewer notes kept with Markdown, Word comments imported to Markdown, and a future local web interface.
 
 ## Goal
 
@@ -42,20 +42,22 @@ This is sufficient for notes authored directly in Markdown. It does not import W
 
 - [x] Choose the companion file name and versioned data schema: `<document>.review.yaml`, version 1.
 - [x] Choose YAML and `-ReviewFile`; md-word discovers the sibling sidecar by default.
-- [ ] Define whether one sidecar holds both Markdown-span exclusions and imported Word comments, or whether those are separate files.
-- [ ] Define exclusion fields and comment fields: stable IDs; author, text, status and optional replies; plus the anchor and action (such as `exclude from Word`).
-- [ ] Decide how to represent Word comment ranges that span runs, paragraphs, table cells, or formatted text.
-- [ ] Choose an anchor strategy. Do not rely on line numbers alone. Evaluate stable hidden IDs in Markdown, or exact quoted text plus heading/context with explicit stale and ambiguous states.
-- [ ] Define behavior when the source changes: identify stale or ambiguous anchors and require review; never attach a comment silently to different text.
+- [x] Use one sidecar for both Markdown-span exclusions and imported Word comments.
+- [x] Define exclusion fields (`id`, `file`, `match`) and imported comment fields (`id`, author, initials, date, text, and anchor quote/context). Word replies and resolved status remain future work.
+- [x] Read comment ranges across runs, paragraphs and table cells as document-order plain text; store the resulting quote and context without changing Markdown formatting.
+- [x] Choose an initial Word-comment anchor: selected plain text plus 40 characters of prefix and suffix, alongside the output Markdown filename. Keep stale and ambiguous states for the review UI; do not attach comments silently.
+- [x] Never auto-attach a comment to changed text. The sidecar retains the original quote and context; a future review UI must surface stale or ambiguous anchors for repair.
 - [ ] Decide how Word replies and resolved/deleted comments are handled. Keep tracked changes outside this phase.
 
 ### 3. Extend the Word-to-Markdown CLI
 
-- [ ] Have `word-md` read DOCX comment parts and relationships, preserve author/text/reply/status where Word stores them, and map each comment to a Markdown anchor.
-- [ ] Write review data to a predictable companion file. Keep the Markdown body clean unless the user explicitly selects inline notes.
-- [ ] Report comments that cannot be mapped, overlapping or ambiguous anchors, unsupported comment types, and stale anchors.
-- [ ] Ensure ordinary Markdown-to-Word conversion does not include sidecar comments in the document body.
-- [ ] Test comment-free DOCX files, comments on formatted text, multiple comments on one passage, table comments, Unicode, replies, and comments whose anchor text has changed.
+- [x] Read the DOCX comments part and relationship; preserve Word comment ID, author, initials, date and text. Keep comment text out of the Markdown body.
+- [x] Write a predictable companion `.review.yaml` file, including an empty sidecar for comment-free documents. Allow `-ReviewFile` to select its path.
+- [x] Store a text-range quote and surrounding context for complete ranges. Warn and retain comments as unmapped when no complete range exists or quote/context cannot be matched uniquely in generated Markdown.
+- [x] Ensure md-word accepts the imported `comments` list while applying any `exclusions` in the same sidecar.
+- [x] Test comment-free DOCX files, a formatted Unicode comment, cross-paragraph and table-cell ranges, an omitted selection, repeated ambiguous quotes, and a comment without a range.
+- [ ] Preserve comment replies and resolved/deleted status if Word stores them; test these after support is added.
+- [ ] Resolve quotes against edited Markdown and report stale or ambiguous anchors in a review UI.
 
 ### 4. Let md-word consume the review sidecar
 
@@ -69,7 +71,7 @@ This is sufficient for notes authored directly in Markdown. It does not import W
 ### 5. Add the local web review workflow
 
 - [ ] Let the user choose a DOCX and an output folder, then show a review preview before saving Markdown and its sidecar.
-- [ ] Show each comment beside its matched passage, with author and status. Flag stale or ambiguous matches for user repair.
+- [ ] Show each comment beside its matched passage, with author and status. Flag unmapped, stale or ambiguous matches for user repair.
 - [ ] Allow comment edits and resolution, with a clear save step for both files.
 - [ ] Let users inspect and edit exclusion entries in the sidecar without changing the Markdown body.
 - [ ] Keep the existing standalone converters usable without the UI. Do not upload documents or comments.
@@ -87,7 +89,6 @@ This is sufficient for notes authored directly in Markdown. It does not import W
 ## Decisions still open
 
 - Should imported comments live only in the sidecar, or should users be able to render selected comments as inline `word-exclude` blocks?
-- Should the exclusion sidecar also carry imported Word comments, or should comment text and exclusion directives be separate?
-- Which anchor strategy is reliable across normal Markdown edits and Word's comment ranges?
+- How should the review UI repair quote/context anchors after ordinary Markdown edits?
 - Should Word comments be exported back into Word as comment bubbles, or remain sidecar-only while producing a clean document?
 - Which comment states and replies are in scope for the first release?

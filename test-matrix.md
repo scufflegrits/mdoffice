@@ -98,6 +98,7 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | `---` under a list item | Pass |  |  | Pass (lab VM) | Straight under the item, it is reported as an underlined heading on the item's line; after a blank line, as a horizontal line on its own line. Both as the user decided on 2026-12-13. |
 | Template supplement: overrides and adds styles, maps features | Pass | Pass |  | Pass (lab VM) | 22 Pester tests. Pages showed the sample's horizontal line and its overridden Note style. On the VM, 2026-12-13: a Word file made through the portal with the sample supplement had the grey line for `---` after a blank line and the blue Note style, checked in Pages; `---` straight under text was still reported as an underlined heading. Not yet opened in Word. |
 | Template supplement: broken ones stop with a message | Pass | Cannot |  |  | Bad JSON, unknown setting, missing file or style, list or table style, name clash, missing base style, unknown feature, unmapped style |
+| Review sidecar: read exclusions and preserve imported comments | Pass |  |  |  | Reads `version: 1`, `exclusions`, and optional `comments`. Exclusions are validated and omitted; comment records remain in the sidecar and are not written into Word. |
 
 ## md-word config generator
 
@@ -106,6 +107,15 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | Config from a prepared template | Pass | Cannot |  |  | Matches the sample configs |
 | Optional styles: lists, commands, code, notes, checklists, links | Pass | Cannot |  |  |  |
 | Templates as posted, with no tags or bookmarks | Not built | Not built |  |  | Planned. See "Templates as posted" in `md-word/CLAUDE.md`. |
+
+## word-md
+
+| Feature | Automated | Pages (Mac) | Word | Windows | Notes |
+| --- | --- | --- | --- | --- | --- |
+| Markdown conversion, metadata, headings, captions and image extraction | Pass | Pass |  |  | See the Word-to-Markdown round-trip results above and the focused Pester suites. |
+| Review sidecar output | Pass |  |  |  | 73 Pester tests. Writes an empty sidecar without comments; preserves Word comment ID, author, initials, date, text and a quote/context anchor. Missing, mismatched or ambiguous anchors are marked unmapped with warnings. |
+| Sidecar compatibility with md-word | Pass |  |  |  | A generated comment sidecar is accepted by md-word `-Check`; exclusions are applied while comment text stays out of the DOCX. Word comment bubbles and replies/status are not exported back into DOCX yet. |
+| Real Word comment import on managed Windows |  |  |  |  | Use the [work-PC checks](work-pc-checks.md#5-word-to-markdown-comments) to confirm author, selected text, context and resulting DOCX behavior. |
 
 ## md-portal
 

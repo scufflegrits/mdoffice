@@ -7,7 +7,9 @@ Converts a Word .docx body to UTF-8 Markdown without installing Word.
 .EXAMPLE
 ./Convert-WordDocumentToMarkdown.ps1 report.docx notes/report.md -Force
 .DESCRIPTION
-Defaults to a sibling .md file. -ExtractImages saves embedded images in
+Defaults to a sibling .md file and .review.yaml file. Word comments are kept in the YAML sidecar,
+with their selected text and nearby context; comments are not inserted into Markdown.
+-ExtractImages saves embedded images in
 <output stem>_media or -MediaDirectory. Otherwise only image descriptions
 are retained. -Force permits replacement of existing output files.
 Headers, footers, notes, page layout and complex fields are not reproduced.
@@ -18,6 +20,7 @@ param(
     [Parameter(Position=1)][string]$OutputPath,
     [switch]$ExtractImages,
     [string]$MediaDirectory,
+    [string]$ReviewFile,
     [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
@@ -115,6 +118,151 @@ function Get-NodeText($Node) {
         if ($item.LocalName -eq 't') { $item.InnerText } else { ' ' }
     }
     $parts -join ''
+}
+
+function Get-CommentEvents($Node) {
+    foreach ($child in $Node.ChildNodes) {
+        if ($child.NodeType -ne [Xml.XmlNodeType]::Element) { continue }
+        if ($child.LocalName -in 'commentRangeStart','commentRangeEnd','t','tab','br','cr') { $child; continue }
+        Get-CommentEvents $child
+    }
+}
+
+function Normalize-AnchorText([string] $Text) {
+    if (!$Text) { return '' }
+    $text = $Text -replace '\A---\r?\n.*?\r?\n---\r?\n', ''
+    $text = [regex]::Replace($text, '<!--.*?-->', ' ', [Text.RegularExpressions.RegexOptions]::Singleline)
+    $text = [regex]::Replace($text, '!\[([^\]]*)\]\([^)]*\)', '$1')
+    $text = [regex]::Replace($text, '\[([^\]]+)\]\((?:<[^>]*>|[^)]*)\)', '$1')
+    $text = $text -replace '<br\s*/?>', ' '
+    $text = $text -replace '(?m)^\s*(?:#{1,7}\s+|>\s+|[-+*]\s+|1\.\s+)', ''
+    $text = [regex]::Replace($text, '(?<!\\)[*_~`]', '')
+    $text = $text -replace '\\([\\`*_~\[\]<>|])', '$1'
+    $text = [regex]::Replace($text, '(?m)^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$', ' ')
+    $text = $text.Replace('|', ' ')
+    [regex]::Replace($text, '\s+', ' ').Trim()
+}
+
+function Test-CommentAnchorInMarkdown([string] $Markdown, [string] $Quote, [string] $Prefix, [string] $Suffix) {
+    $text = Normalize-AnchorText $Markdown
+    $needle = Normalize-AnchorText $Quote
+    if (!$needle) { return @{ Matches = 0; ContextMatches = 0 } }
+    $before = Normalize-AnchorText $Prefix
+    $after = Normalize-AnchorText $Suffix
+    $positions = [Collections.Generic.List[int]]::new()
+    $offset = 0
+    while (($position = $text.IndexOf($needle, $offset, [StringComparison]::Ordinal)) -ge 0) {
+        $positions.Add($position)
+        $offset = $position + [Math]::Max(1, $needle.Length)
+    }
+    $contextMatches = 0
+    foreach ($position in $positions) {
+        $left = Normalize-AnchorText ($text.Substring(0, $position))
+        $right = Normalize-AnchorText ($text.Substring($position + $needle.Length))
+        $prefixFits = !$before -or $left.EndsWith($before, [StringComparison]::Ordinal)
+        $suffixFits = !$after -or $right.StartsWith($after, [StringComparison]::Ordinal)
+        if ($prefixFits -and $suffixFits) { $contextMatches++ }
+    }
+    @{ Matches = $positions.Count; ContextMatches = $contextMatches }
+}
+
+# Reads the comment part through its package relationship. Anchors use the selected plain text plus
+# nearby context, which survives line wrapping and Markdown formatting better than a line number.
+function Read-WordComments($Zip, $Document, [string] $Markdown) {
+    $relationship = $index.Links.Values | Where-Object { $_.Type -match '/comments$' } | Select-Object -First 1
+    if (!$relationship -or $relationship.TargetMode -eq 'External') { return @() }
+    $partName = Resolve-PartName $relationship.Target
+    $part = Read-Part $Zip $partName
+    if (!$part) { Write-Warning "The Word comments relationship points to missing '$partName'."; return @() }
+
+    $ranges = @{}
+    $bodyText = [Text.StringBuilder]::new()
+    foreach ($paragraph in $Document.SelectNodes('/w:document/w:body//w:p', $ns)) {
+        foreach ($event in Get-CommentEvents $paragraph) {
+            $id = $event.GetAttribute('id', $w)
+            if ($event.LocalName -eq 'commentRangeStart') {
+                if (!$ranges.ContainsKey($id)) { $ranges[$id] = @{ Start = $bodyText.Length; End = $null } }
+                else { Write-Warning "Word comment $id has more than one range start; its anchor may be ambiguous." }
+            } elseif ($event.LocalName -eq 'commentRangeEnd') {
+                if ($ranges.ContainsKey($id)) { $ranges[$id].End = $bodyText.Length }
+                else { $ranges[$id] = @{ Start = $null; End = $bodyText.Length } }
+            } else {
+                switch ($event.LocalName) {
+                    't' { [void] $bodyText.Append($event.InnerText) }
+                    'tab' { [void] $bodyText.Append("`t") }
+                    { $_ -in 'br','cr' } { [void] $bodyText.Append("`n") }
+                }
+            }
+        }
+        [void] $bodyText.Append("`n")
+    }
+    $text = $bodyText.ToString()
+    $comments = [Collections.Generic.List[object]]::new()
+    foreach ($comment in $part.SelectNodes('//w:comment', $ns)) {
+        $id = $comment.GetAttribute('id', $w)
+        $paragraphs = foreach ($paragraph in $comment.SelectNodes('.//w:p', $ns)) { Get-NodeText $paragraph }
+        $record = [ordered]@{
+            id = $id
+            author = $comment.GetAttribute('author', $w)
+            initials = $comment.GetAttribute('initials', $w)
+            date = $comment.GetAttribute('date', $w)
+            text = $paragraphs -join "`n"
+        }
+        $range = $ranges[$id]
+        if ($range -and $null -ne $range.Start -and $null -ne $range.End -and $range.End -ge $range.Start) {
+            $start = [int]$range.Start
+            $end = [int]$range.End
+            $record.anchor = [ordered]@{
+                file = [IO.Path]::GetFileName($destination)
+                quote = $text.Substring($start, $end - $start)
+                prefix = $text.Substring([Math]::Max(0, $start - 40), [Math]::Min(40, $start))
+                suffix = $text.Substring($end, [Math]::Min(40, $text.Length - $end))
+            }
+            $match = Test-CommentAnchorInMarkdown $Markdown $record.anchor.quote $record.anchor.prefix $record.anchor.suffix
+            if ($match.Matches -eq 0) {
+                $record.unmappedReason = 'The selected text was not found in the generated Markdown; review the quote and context manually.'
+                Write-Warning "Word comment $id selected text was not found in the generated Markdown; it was saved with context for manual repair."
+            } elseif ($match.ContextMatches -eq 0) {
+                $record.unmappedReason = 'The selected text was found, but its surrounding context did not match the generated Markdown; review the anchor manually.'
+                Write-Warning "Word comment $id selected text context did not match the generated Markdown; it was saved with context for manual repair."
+            } elseif ($match.ContextMatches -gt 1) {
+                $record.unmappedReason = 'The selected text appears more than once and its context does not identify one occurrence; review the anchor manually.'
+                Write-Warning "Word comment $id selected text is ambiguous in the generated Markdown; it was saved with context for manual repair."
+            }
+        } else {
+            $record.anchor = $null
+            $record.unmappedReason = 'The Word comment has no complete text range in the document body.'
+            Write-Warning "Word comment $id has no complete text range in the document body; it was saved without an anchor."
+        }
+        $comments.Add($record)
+    }
+    $comments.ToArray()
+}
+
+function ConvertTo-ReviewYaml($Comments) {
+    $lines = [Collections.Generic.List[string]]::new()
+    $lines.Add('version: 1')
+    $lines.Add('exclusions: []')
+    if (!$Comments.Count) { $lines.Add('comments: []'); return ($lines -join "`n") + "`n" }
+    $lines.Add('comments:')
+    foreach ($comment in $Comments) {
+        $lines.Add("  - id: $($comment.id | ConvertTo-Json -Compress)")
+        $lines.Add("    author: $($comment.author | ConvertTo-Json -Compress)")
+        $lines.Add("    initials: $($comment.initials | ConvertTo-Json -Compress)")
+        $lines.Add("    date: $($comment.date | ConvertTo-Json -Compress)")
+        $lines.Add("    text: $($comment.text | ConvertTo-Json -Compress)")
+        if ($comment.anchor) {
+            $lines.Add('    anchor:')
+            foreach ($key in 'file','quote','prefix','suffix') { $lines.Add("      ${key}: $($comment.anchor[$key] | ConvertTo-Json -Compress)") }
+        } else {
+            $lines.Add('    anchor: null')
+            $lines.Add("    unmappedReason: $($comment.unmappedReason | ConvertTo-Json -Compress)")
+        }
+        if ($comment.anchor -and $comment.unmappedReason) {
+            $lines.Add("    unmappedReason: $($comment.unmappedReason | ConvertTo-Json -Compress)")
+        }
+    }
+    ($lines -join "`n") + "`n"
 }
 
 function Resolve-PartName([string] $Target) {
@@ -566,7 +714,12 @@ if ([IO.Path]::GetExtension($source) -ne '.docx' -or ![IO.File]::Exists($source)
 if (!$OutputPath) { $OutputPath = [IO.Path]::ChangeExtension($source,'.md') }
 $destination = Resolve-LocalPath $OutputPath
 if ([IO.Path]::GetExtension($destination) -notin '.md','.markdown') { throw 'Output must end in .md or .markdown.' }
+$reviewDestination = if ($ReviewFile) { Resolve-LocalPath $ReviewFile } else { [IO.Path]::ChangeExtension($destination, '.review.yaml') }
+if ([IO.Path]::GetFullPath($reviewDestination) -eq [IO.Path]::GetFullPath($source)) { throw 'The review sidecar cannot replace the source Word document.' }
+if ([IO.Path]::GetExtension($reviewDestination) -notin '.yaml','.yml') { throw 'The review sidecar path must end in .yaml or .yml.' }
+if ([IO.Path]::GetFullPath($reviewDestination) -eq [IO.Path]::GetFullPath($destination)) { throw 'The review sidecar must be a separate YAML file.' }
 $directory = [IO.Path]::GetDirectoryName($destination)
+$reviewDirectory = [IO.Path]::GetDirectoryName($reviewDestination)
 if ($MediaDirectory) { $MediaDirectory = Resolve-LocalPath $MediaDirectory }
 else { $MediaDirectory = [IO.Path]::Combine($directory, [IO.Path]::GetFileNameWithoutExtension($destination) + '_media') }
 if (!$PSCmdlet.ShouldProcess($destination,"Convert $source and save associated files")) { return }
@@ -585,19 +738,28 @@ try {
     $index = New-WordDocumentIndex $zip
     $model = Read-WordDocument $doc
     $markdown = ConvertTo-MarkdownDocument $model $directory
-    foreach ($path in @($destination) + @($model.Images.Values)) {
+    $model.Comments = @(Read-WordComments $zip $doc $markdown)
+    $reviewYaml = ConvertTo-ReviewYaml $model.Comments
+    foreach ($path in @($destination, $reviewDestination) + @($model.Images.Values)) {
         if ([IO.Directory]::Exists($path)) { throw "A directory exists at $path" }
         if (!$Force -and [IO.File]::Exists($path)) { throw "Already exists: $path. Use -Force to replace." }
     }
     [void][IO.Directory]::CreateDirectory($directory)
+    [void][IO.Directory]::CreateDirectory($reviewDirectory)
     if ($model.Images.Count) { [void][IO.Directory]::CreateDirectory($MediaDirectory) }
     foreach ($image in $model.Images.GetEnumerator()) {
         [IO.Compression.ZipFileExtensions]::ExtractToFile($zip.GetEntry($image.Key),$image.Value,[bool]$Force)
     }
     $temp = [IO.Path]::Combine($directory,[IO.Path]::GetRandomFileName())
+    $reviewTemp = [IO.Path]::Combine($reviewDirectory,[IO.Path]::GetRandomFileName())
     try {
         [IO.File]::WriteAllText($temp,$markdown)
+        [IO.File]::WriteAllText($reviewTemp,$reviewYaml,[Text.UTF8Encoding]::new($false))
         [IO.File]::Move($temp,$destination,[bool]$Force)
-    } finally { [IO.File]::Delete($temp) }
+        [IO.File]::Move($reviewTemp,$reviewDestination,[bool]$Force)
+    } finally {
+        [IO.File]::Delete($temp)
+        [IO.File]::Delete($reviewTemp)
+    }
     Get-Item -LiteralPath $destination
 } finally { $zip.Dispose() }

@@ -28,11 +28,11 @@ These were reported in the earlier work PC notes on 2026-12-14 unless noted.
 - Both Word trial startup switches (`/a` and `/w`) left a blank Word window, did not open the trial copy, and failed to exit within 10 seconds. The unrelated document stayed open. Opening the saved copy manually showed `1` for every contents and exhibit-list page number, despite a stable five-page count.
 - The old formatting-fixture run rejected metadata and level four. This conflicts with the current repo, which supports seven levels and has `testdocs/`. Do not treat those failures as current-code results until the work PC revision is identified.
 - A local Word → Markdown → Word → Markdown smoke test passed on macOS using `md-word/Converted-Operations-Report.docx` and `-ExtractImages`. YAML metadata, two images, two table captions and two figure captions survived; md-word `-Check` returned no problems. Desktop Word rendering is not verified by that test.
-- The local word-md Pester suite passed all 65 tests after the missing-cover warning fix. That fix and its test changes are uncommitted and must be included in the chosen work PC snapshot before validating them there.
+- Current development verification: the word-md Pester suite passes 73 tests, including review sidecar output, comment text/context anchors, and unmapped comments. This sidecar work is currently uncommitted and must be included in the selected work PC snapshot before validating it there.
 
 ## 0. Match the code before testing — blocking
 
-The development checkout was at `2ad1a4b` when this plan was updated, but has local uncommitted changes to `word-md/Convert-WordDocumentToMarkdown.ps1` and its metadata tests. The sample supplement files are also currently copied into `md-portal/templates/operations-report/` as untracked test files. A commit hash by itself will not identify that complete state.
+The development checkout is based on commit `3d612e2`; the Word-to-Markdown sidecar implementation and documentation are currently uncommitted. Validate the exact staged or copied snapshot on the work PC rather than relying on the base commit alone.
 
 - [ ] In the work PC project folder, record:
 
@@ -83,7 +83,8 @@ Run this after the work PC has the intended snapshot. This tests both directions
   ```
 
 - [ ] Check the Markdown begins with `title`, `release`, and `marking` YAML fields; images use paths under `roundtrip_media`; captions are `Figure:`/`Table:` lines directly after their exhibits.
-- [ ] Check the generated Markdown with md-word, then convert it back to DOCX:
+- [ ] Check the generated `roundtrip.review.yaml`; it should contain `version: 1`, `exclusions: []`, and a `comments` entry for each Word comment. Confirm each comment has author, date, text, and a quote/context anchor, or an `unmappedReason` warning when it cannot be matched safely.
+- [ ] Check the generated Markdown with md-word, then convert it back to DOCX. md-word reads exclusions and leaves the imported comment records in the sidecar; it does not embed comment bubbles or comment text in the DOCX:
 
   ```powershell
   pwsh ./md-word/Convert-MarkdownToWord.ps1 -Check `
@@ -95,7 +96,14 @@ Run this after the work PC has the intended snapshot. This tests both directions
       -Output (Join-Path $out 'roundtrip.docx') -Force
   ```
 
-- [ ] Convert `roundtrip.docx` back to Markdown with `-ExtractImages`; confirm the metadata, images, tables, and captions still appear and md-word `-Check` reports no problems.
+- [ ] Convert `roundtrip.docx` back to a separate Markdown file with `-ExtractImages`; confirm the metadata, images, tables, and captions still appear and md-word `-Check` reports no problems. Its sidecar should be empty unless that DOCX independently contains Word comments; md-word does not carry sidecar comments into Word.
+
+  ```powershell
+  pwsh ./word-md/Convert-WordDocumentToMarkdown.ps1 `
+      (Join-Path $out 'roundtrip.docx') `
+      (Join-Path $out 'roundtrip-again.md') -ExtractImages
+  Get-Content (Join-Path $out 'roundtrip-again.review.yaml')
+  ```
 - [ ] Record warnings, omitted content, and exact outputs. Open the returned DOCX in Word if visual/layout acceptance is needed; this script-level round trip does not prove desktop rendering.
 
 ```text
@@ -228,4 +236,4 @@ Supplement needed? Desired styles/features and owner:
 - [x] All three templates and the converter support seven heading levels. Contents default to five and can show seven.
 - [x] Portal selection prefers the user VS Code install and falls back to the system install; automated tests cover the paths. Actual Windows navigation/focus still needs verification.
 - [x] The revised Word trial logs labels before save and on reopen, and only quits a verified empty instance. Windows validation remains pending.
-- [x] Word → Markdown smoke test with `-ExtractImages`, Markdown check, conversion back, and second extraction passed locally for the Operations Report sample. Desktop Word rendering remains unverified.
+- [x] Word → Markdown smoke test with `-ExtractImages`, Markdown check, conversion back, and second extraction passed locally for the Operations Report sample. The initial sidecar was generated; comment import is covered by word-md Pester tests. Desktop Word rendering remains unverified.

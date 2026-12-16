@@ -1376,14 +1376,16 @@ function Apply-ReviewSidecar([string] $Path, [string[]] $Lines, $Sources) {
     $root = $yaml.Documents[0].RootNode
     if ($root -isnot [YamlDotNet.RepresentationModel.YamlMappingNode]) { throw "Review sidecar '$sidecarName' must be a YAML mapping." }
     foreach ($entry in $root.Children.GetEnumerator()) {
-        if ($entry.Key -isnot [YamlDotNet.RepresentationModel.YamlScalarNode] -or $entry.Key.Value -cnotin 'version', 'exclusions') {
-            throw "Review sidecar '$sidecarName' has an unknown top-level field. Use only 'version' and 'exclusions'."
+        if ($entry.Key -isnot [YamlDotNet.RepresentationModel.YamlScalarNode] -or $entry.Key.Value -cnotin 'version', 'exclusions', 'comments') {
+            throw "Review sidecar '$sidecarName' has an unknown top-level field. Use only 'version', 'exclusions', and 'comments'."
         }
     }
     $version = Get-ReviewScalar (Get-ReviewProperty $root 'version') 'version' $sidecarName
     if ($version -cne '1') { throw "Review sidecar '$sidecarName' uses unsupported version '$version'. Expected version 1." }
     $entries = Get-ReviewProperty $root 'exclusions'
     if ($entries -isnot [YamlDotNet.RepresentationModel.YamlSequenceNode]) { throw "Review sidecar '$sidecarName': 'exclusions' must be a list." }
+    $comments = Get-ReviewProperty $root 'comments'
+    if ($null -ne $comments -and $comments -isnot [YamlDotNet.RepresentationModel.YamlSequenceNode]) { throw "Review sidecar '$sidecarName': 'comments' must be a list." }
 
     $ids = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
     $pathComparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
