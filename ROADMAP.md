@@ -25,7 +25,8 @@ Use the [work-PC checklist](work-pc-checks.md) and [acceptance documents](testdo
 4. **Word to Markdown (`word-md`) — in progress.** The goal is that a DOCX made by md-word converts back to Markdown that md-word accepts, without losing meaning.
    - **Done:** cover metadata and draft status, seven heading levels, appendices as `# Appendix: Title`, caption labels and placement, and PNG-only image links. The converted output of the `testdocs` operations, minimal, draft, technical-report, appendices and headings examples passes md-word `-Check`. Run the tests with `Invoke-Pester ./word-md/tests` from the repository root.
    - **Next:** cross-references. Word `REF` fields and internal links still come back as plain text such as "Table B-1". They need to become `[@name]`, with md-word's naming rules and its `Section ` prefix.
-   - **Then:** automated round-trip tests: Markdown to DOCX with md-word, back with word-md, checked and converted again, across the `testdocs` examples and all three templates.
+   - **Planned:** review comments. Markdown-authored notes can already be kept out of Word with `word-exclude-begin/end`. The next design is a sidecar for Word comment bubbles, with anchors that can be checked when Markdown changes. See the [review comments plan](review-comments-plan.md). Tracked changes are a separate feature.
+   - **Then:** automated round-trip tests: Markdown to DOCX with md-word, back with word-md, checked and converted again, across the `testdocs` examples and all three templates, including review comments when that import feature is implemented.
    - **Known gap, deferred:** table header cells come back bold because of the template's styling. md-word accepts this.
 
 ## Proposed delivery order
@@ -47,4 +48,4 @@ The first priority is the finishing step once desktop Word is available. Appendi
 
 ## Longer term
 
-After the Word workflow has been tried by another engineer, revisit shared template libraries, starter documents, PDF export, Word import and mapping review comments or tracked changes back to Markdown. Prioritize Word import earlier if the first production document requires it. Revisit Markdown-to-PowerPoint once the Word workflow is established.
+After the Word workflow has been tried by another engineer, revisit shared template libraries, starter documents, PDF export, and the local Word import/review interface in the [review comments plan](review-comments-plan.md). Prioritize Word import earlier if the first production document requires it. Plan tracked changes separately from comments. Revisit Markdown-to-PowerPoint once the Word workflow is established.
