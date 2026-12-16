@@ -22,7 +22,7 @@ Describe 'Images' {
             '![Copy](<assets/same picture.png>)', 'Figure: Copy', ''
         ) | Set-Content -LiteralPath $markdown
         $output = Join-Path $folder 'doc.docx'
-        & $Converter -Markdown $markdown -TemplateConfig $Config -Output $output | Out-Null
+        & $Converter -Markdown $markdown -TemplateConfig $Config -NoReviewFile -Output $output | Out-Null
 
         $zip = [IO.Compression.ZipFile]::OpenRead($output)
         try {
@@ -75,7 +75,7 @@ marking: Test
 
 ![Back](wide.png)
 '@ | Set-Content "$folder/test.md"
-        & $Converter -TemplateConfig "$folder/test.json" -Markdown "$folder/test.md" -Output "$folder/test.docx"
+        & $Converter -TemplateConfig "$folder/test.json" -NoReviewFile -Markdown "$folder/test.md" -Output "$folder/test.docx"
         $zip = [IO.Compression.ZipFile]::OpenRead("$folder/test.docx")
         try {
             $reader = [IO.StreamReader]::new($zip.GetEntry('word/document.xml').Open())

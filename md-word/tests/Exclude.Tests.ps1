@@ -17,7 +17,7 @@ BeforeAll {
     function script:Get-WordText([string] $Text) {
         $markdown = New-Document $Text
         $output = [IO.Path]::ChangeExtension($markdown, '.docx')
-        & $Converter -Markdown $markdown -TemplateConfig $Config -Output $output -InformationAction SilentlyContinue
+        & $Converter -Markdown $markdown -TemplateConfig $Config -NoReviewFile -Output $output -InformationAction SilentlyContinue
         $zip = [IO.Compression.ZipFile]::OpenRead($output)
         try {
             $reader = [IO.StreamReader]::new($zip.GetEntry('word/document.xml').Open())
@@ -29,7 +29,7 @@ BeforeAll {
     }
 
     function script:Get-CheckProblem([string] $Text) {
-        @((& pwsh -NoProfile -File $Converter -Markdown (New-Document $Text) -TemplateConfig $Config -Check | ConvertFrom-Json).problems)
+        @((& pwsh -NoProfile -File $Converter -Markdown (New-Document $Text) -TemplateConfig $Config -NoReviewFile -Check | ConvertFrom-Json).problems)
     }
 }
 

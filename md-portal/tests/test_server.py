@@ -59,6 +59,7 @@ class PortalTest(unittest.TestCase):
         shutil.copytree(MD_WORD / 'assets', self.folder / 'assets')
         shutil.copy(MD_WORD / 'sample.md', self.folder / 'my sample (1).md')
         self.markdown = self.folder / 'my sample (1).md'
+        self.markdown.with_suffix('.review.yaml').write_text('version: 1\nexclusions: []\n', encoding='utf-8')
         self.word = self.folder / 'my sample (1).docx'
 
         self.picks = []
@@ -160,7 +161,9 @@ class PortalTest(unittest.TestCase):
         for template in ('operations-report', 'procedure-guide', 'technical-memo'):
             with self.subTest(template):
                 job['templateId'] = template
-                self.assertEqual(self.call('checkMarkdown', **job)['result'], {'ok': True})
+                checked = self.call('checkMarkdown', **job)['result']
+                self.assertTrue(checked['ok'], checked)
+                self.assertIn('review', checked)
                 result = self.call('createWord', **job, replace=True)['result']
                 self.assertTrue(result.pop('resultId'))
                 self.assertEqual(result, {'ok': True, 'name': self.word.name, 'folder': str(self.folder)})
@@ -200,6 +203,16 @@ class PortalTest(unittest.TestCase):
         before = sorted(self.folder.rglob('*'))
         self.call('checkMarkdown', **self.choose())
         self.assertEqual(sorted(self.folder.rglob('*')), before)
+
+    def test_missing_review_sidecar_requires_an_explicit_choice(self):
+        job = self.choose()
+        sidecar = self.markdown.with_suffix('.review.yaml')
+        sidecar.unlink()
+        result = self.call('checkMarkdown', **job)['result']
+        self.assertTrue(result['reviewFileMissing'])
+        self.assertIn(sidecar.name, result['message'])
+        accepted = self.call('checkMarkdown', **job, noReviewFile=True)['result']
+        self.assertTrue(accepted['ok'])
 
     def test_asks_before_replacing(self):
         job = self.choose()
@@ -260,7 +273,7 @@ class PortalTest(unittest.TestCase):
 
     def test_reads_the_list_from_a_converter_with_a_check_mode(self):
         script = self.folder / 'newer converter.ps1'
-        script.write_text('param($Markdown, $TemplateConfig, [switch] $Check)\n'
+        script.write_text('param($Markdown, $TemplateConfig, $ReviewFile, [switch] $NoReviewFile, [switch] $Check)\n'
                           '\'{"problems":[{"line":3,"message":"First"},{"file":"part.md","line":9,"message":"Second"}]}\'\n'
                           'exit 2\n', encoding='utf-8')
         self.portal.converter = script
@@ -282,7 +295,9 @@ class PortalTest(unittest.TestCase):
         self.assertEqual(file['path'], str(self.markdown))
         self.call('checkSetup')
         job = {'templateId': 'operations-report', 'file': file['path'], 'folder': file['folder']}
-        self.assertEqual(self.call('checkMarkdown', **job)['result'], {'ok': True})
+        checked = self.call('checkMarkdown', **job)['result']
+        self.assertTrue(checked['ok'], checked)
+        self.assertIn('review', checked)
         self.assertNotIn('lastFileFolder', self.portal.settings)
 
     def test_says_when_the_example_is_missing(self):
@@ -429,6 +444,7 @@ class SupplementCheckTest(unittest.TestCase):
                 shutil.copy(MD_WORD / 'supplement-sample' / name, templates / 'operations-report')
             document = Path(folder) / 'doc.md'
             document.write_text('---\ntitle: A\nrelease: 1.0\nmarking: B\n---\n\nText.\n\n---\n', encoding='utf-8')
+            document.with_suffix('.review.yaml').write_text('version: 1\nexclusions: []\n', encoding='utf-8')
             portal = portal_server.Portal(MD_WORD / 'Convert-MarkdownToWord.ps1', templates, MD_WORD / 'sample.md',
                                           Path(folder) / 'settings')
             portal.start()
@@ -446,6 +462,7 @@ class SupplementCheckTest(unittest.TestCase):
                 shutil.copy(MD_WORD / 'supplement-sample' / name, templates / 'operations-report')
             document = Path(folder) / 'doc.md'
             document.write_text('---\ntitle: A\nrelease: 1.0\nmarking: B\n---\n\nText.\n\n---\n', encoding='utf-8')
+            document.with_suffix('.review.yaml').write_text('version: 1\nexclusions: []\n', encoding='utf-8')
             portal = portal_server.Portal(MD_WORD / 'Convert-MarkdownToWord.ps1', templates, MD_WORD / 'sample.md',
                                           Path(folder) / 'settings')
             portal.start()

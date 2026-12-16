@@ -21,8 +21,6 @@ revisions:
     author: Example Author
 ---
 
-<!-- word-exclude-begin -->
-
 # Contents
 
 - [1 Introduction](#1-introduction)
@@ -41,8 +39,6 @@ revisions:
   - [A.1 Codes and fixes](#a1-codes-and-fixes)
   - [A.2 Codes by type](#a2-codes-by-type)
 - [Appendix B: Other Routes](#appendix-b-other-routes)
-
-<!-- word-exclude-end -->
 
 # 1 Introduction
 

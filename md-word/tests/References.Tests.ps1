@@ -19,7 +19,7 @@ BeforeAll {
     function script:ConvertTo-WordXml([string] $Text, [string] $ConfigPath = $Config) {
         $markdown = New-Document $Text
         $output = [IO.Path]::ChangeExtension($markdown, '.docx')
-        & $Converter -Markdown $markdown -TemplateConfig $ConfigPath -Output $output -InformationAction SilentlyContinue
+        & $Converter -Markdown $markdown -TemplateConfig $ConfigPath -NoReviewFile -Output $output -InformationAction SilentlyContinue
         $zip = [IO.Compression.ZipFile]::OpenRead($output)
         try {
             $reader = [IO.StreamReader]::new($zip.GetEntry('word/document.xml').Open())
@@ -68,7 +68,7 @@ BeforeAll {
     }
 
     function script:Get-CheckProblem([string] $Text) {
-        @((& pwsh -NoProfile -File $Converter -Markdown (New-Document $Text) -TemplateConfig $Config -Check | ConvertFrom-Json).problems)
+        @((& pwsh -NoProfile -File $Converter -Markdown (New-Document $Text) -TemplateConfig $Config -NoReviewFile -Check | ConvertFrom-Json).problems)
     }
 
     # A copy of the sample template whose heading styles are numbered through seven levels, as a real template's may be.
@@ -277,7 +277,7 @@ Table: Errors
 Describe 'Appendix checks' {
     It 'warns when typed letters and subsection numbers are stale' {
         $path = New-Document "# Appendix C: Ports`n`n## C.4 Clients`n`n### C.4.2 Details"
-        $report = & $Converter -Markdown $path -TemplateConfig $Config -Check | ConvertFrom-Json
+        $report = & $Converter -Markdown $path -TemplateConfig $Config -NoReviewFile -Check | ConvertFrom-Json
         $report.problems.Count | Should -Be 0
         $report.warnings.Count | Should -Be 3
         $report.warnings[0] | Should -Match 'Appendix A'
@@ -374,7 +374,7 @@ Read [@details].
         $null = ConvertTo-WordXml "# One`n## Two`n### Three" $path
         $source = New-Document $DeepBody
         $output = Join-Path $TestDrive 'invalid.docx'
-        { & $Converter -Markdown $source -TemplateConfig $path -Output $output } | Should -Throw '*line 10*supports only 3 heading levels*'
+        { & $Converter -Markdown $source -TemplateConfig $path -NoReviewFile -Output $output } | Should -Throw '*line 10*supports only 3 heading levels*'
         Test-Path $output | Should -BeFalse
     }
 

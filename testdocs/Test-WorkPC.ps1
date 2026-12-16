@@ -163,7 +163,7 @@ function Invoke-Fixture($Case, $Depth, $Name, $Problems, [switch] $Draft) {
         default { "$PSScriptRoot/$Case.md" }
     }
     $output = "$folder/$Name.docx"
-    $options = @('-TemplateConfig', "$folder/depth-$Depth.json", '-Markdown', $source)
+    $options = @('-TemplateConfig', "$folder/depth-$Depth.json", '-Markdown', $source, '-NoReviewFile')
     if ($Depth -eq 5) { $options += '-NoSupplement' }
     if ($Draft) { $options += '-Draft' }
     $report = & pwsh -NoProfile -File $converter @options -Check | ConvertFrom-Json

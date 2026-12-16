@@ -15,7 +15,7 @@ It describes the finished converter in [`../CLAUDE.md`](../CLAUDE.md), so it wil
 - Signature page with two people, and blank signature and date lines.
 - Revision history with two rows. Pages affected: "All" for A, and "Section 3, Appendix A" for B.
 - A new page starts before Section 3.
-- Only one table of contents, the one Word builds. The "Contents" list in the Markdown is between the `word-exclude` markers, so neither it nor its heading appears, and it does not affect the numbering.
+- Only one table of contents, the one Word builds. The sibling `example.review.yaml` excludes the Markdown "Contents" list, so neither it nor its heading appears, and it does not affect the numbering. The sidecar matches that exact block in `example.md`.
 
 ### Headings
 

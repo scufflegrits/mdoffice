@@ -47,6 +47,14 @@ class Problem(Exception):
     """Something the engineer should be told about, in plain words."""
 
 
+class ReviewFileMissing(Problem):
+    """The page must ask before converting without the Markdown review sidecar."""
+
+
+class ReviewFileChanged(Problem):
+    """A sidecar appeared after the user chose to continue without one."""
+
+
 def say(text):
     if sys.stdout:
         print(text, flush=True)
@@ -446,9 +454,11 @@ class Portal:
             raise Problem('The powershell-yaml module is not installed. In PowerShell 7, run: '
                           'Install-Module -Name powershell-yaml -Scope CurrentUser')
         self.parameters = found['parameters']
+        if not {'ReviewFile', 'NoReviewFile'}.issubset(self.parameters):
+            raise Problem('The md-word converter is out of date. Update the project before using the portal.')
         return {'ok': True}
 
-    def job(self, templateId, file, folder, supplement=True):
+    def job(self, templateId, file, folder, supplement=True, noReviewFile=False):
         if templateId not in self.templates:
             raise Problem('That template is no longer available. Reload the page.')
         # The page's Use supplement box. Leaving the supplement out needs the converter's -NoSupplement.
@@ -462,28 +472,47 @@ class Portal:
             raise Problem(f'{Path(file).name} is no longer there. Choose the file again.')
         if not Path(folder).is_dir():
             raise Problem(f'The folder is no longer there: {folder}')
+        review_file = Path(file).with_suffix('.review.yaml')
+        if review_file.is_file():
+            if noReviewFile:
+                raise ReviewFileChanged(f'{review_file.name} appeared after you chose to proceed without it.')
+            if 'ReviewFile' not in self.parameters:
+                raise Problem('The md-word converter cannot read review sidecars. Update the project.')
+            review = {'ReviewFile': str(review_file)}
+        else:
+            if not noReviewFile:
+                raise ReviewFileMissing(f'No review sidecar was found: {review_file.name}.')
+            if 'NoReviewFile' not in self.parameters:
+                raise Problem('The md-word converter cannot proceed without a review sidecar. Update the project.')
+            review = {'NoReviewFile': True}
         return {'Markdown': file, 'TemplateConfig': str(self.templates[templateId]['config']),
-                **({'NoSupplement': True} if leave_out else {})}
+                **({'NoSupplement': True} if leave_out else {}), **review}
 
-    def checkMarkdown(self, templateId, file, folder, supplement=True, forConversion=False):
+    def checkMarkdown(self, templateId, file, folder, supplement=True, forConversion=False, noReviewFile=False):
         with self.converting:
             directory = None
             try:
+                # Validate the selected paths before probing their companion sidecar.
+                self.job(templateId, file, folder, supplement, noReviewFile)
                 if forConversion and 'DiagramFolder' in self.parameters and 'Check' in self.parameters:
                     self.diagram_root.mkdir(mode=0o700, parents=True, exist_ok=True)
                     directory = tempfile.TemporaryDirectory(dir=self.diagram_root, prefix='job-')
-                result = self._check(templateId, file, folder, supplement, directory)
+                result = self._check(templateId, file, folder, supplement, directory, noReviewFile)
                 if directory and result['ok'] and any(Path(directory.name).glob('*.json')):
-                    identity = (templateId, file, folder, supplement)
+                    identity = (templateId, file, folder, supplement, noReviewFile)
                     result['diagramId'] = self.hold_diagrams(directory, identity)
                     directory = None
                 return result
+            except ReviewFileMissing as error:
+                return {'ok': False, 'reviewFileMissing': True, 'message': str(error)}
+            except ReviewFileChanged as error:
+                return {'ok': False, 'reviewFileChanged': True, 'message': str(error)}
             finally:
                 if directory:
                     directory.cleanup()
 
-    def _check(self, templateId, file, folder, supplement, directory):
-        job = self.job(templateId, file, folder, supplement)
+    def _check(self, templateId, file, folder, supplement, directory, noReviewFile=False):
+        job = self.job(templateId, file, folder, supplement, noReviewFile)
         if directory:
             job['DiagramFolder'] = directory.name
         notes = {}
@@ -497,6 +526,9 @@ class Portal:
                     report = json.loads(result['output'])
                     if isinstance(report, dict) and report.get('warnings'):
                         notes['warnings'] = report['warnings']
+                    review = report.get('review') if isinstance(report, dict) else None
+                    if isinstance(review, dict):
+                        notes['review'] = f"Using {review.get('file', 'review sidecar')}; excluding {review.get('exclusions', 0)} span(s)."
                     self.problems = found
                 elif result['ok']:
                     raise Problem('The converter\'s check did not return a list the portal can read.')
@@ -518,22 +550,22 @@ class Portal:
             raise Problem(result['message'] or 'The converter stopped without giving a reason.')
         return {'ok': True, **notes}
 
-    def createWord(self, templateId, file, folder, replace=False, supplement=True, diagramId=None, draft=False):
+    def createWord(self, templateId, file, folder, replace=False, supplement=True, diagramId=None, draft=False, noReviewFile=False):
         with self.converting:
-            identity = (templateId, file, folder, supplement)
+            identity = (templateId, file, folder, supplement, noReviewFile)
             entry = self.diagram_jobs.get(diagramId)
             if entry and entry[0] != identity:
                 raise Problem('The selected document changed. Check it again.')
             if diagramId and not entry:
                 # The overwrite prompt may have outlived its temporary directory.
-                checked = self.checkMarkdown(*identity, forConversion=True)
+                checked = self.checkMarkdown(*identity[:4], forConversion=True, noReviewFile=noReviewFile)
                 if not checked['ok']:
                     raise Problem('The document changed. Check it again to see the problems.')
                 diagramId = checked.get('diagramId')
                 entry = self.diagram_jobs.get(diagramId)
             waiting = False
             try:
-                result = self._create(templateId, file, folder, replace, supplement, entry, draft)
+                result = self._create(templateId, file, folder, replace, supplement, entry, draft, noReviewFile)
                 waiting = result.get('exists', False)
                 if waiting and entry:
                     result['diagramId'] = diagramId
@@ -542,8 +574,8 @@ class Portal:
                 if entry and not waiting:
                     self.releaseDiagrams(diagramId)
 
-    def _create(self, templateId, file, folder, replace, supplement, entry, draft):
-        job = self.job(templateId, file, folder, supplement)
+    def _create(self, templateId, file, folder, replace, supplement, entry, draft, noReviewFile=False):
+        job = self.job(templateId, file, folder, supplement, noReviewFile)
         if draft:
             if 'Draft' not in self.parameters:
                 raise Problem('This converter cannot add a DRAFT watermark. Use a converter that supports -Draft.')

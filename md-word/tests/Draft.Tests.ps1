@@ -20,7 +20,7 @@ BeforeAll {
     function script:Get-Watermark([string] $Status, [switch] $Draft) {
         $markdown = New-Document $Status
         $output = [IO.Path]::ChangeExtension($markdown, '.docx')
-        & $Converter -Markdown $markdown -TemplateConfig $Config -Output $output -Draft:$Draft -InformationAction SilentlyContinue
+        & $Converter -Markdown $markdown -TemplateConfig $Config -NoReviewFile -Output $output -Draft:$Draft -InformationAction SilentlyContinue
         $zip = [IO.Compression.ZipFile]::OpenRead($output)
         try {
             $read = { param($name) $reader = [IO.StreamReader]::new($zip.GetEntry($name).Open()); try { $reader.ReadToEnd() } finally { $reader.Dispose() } }
@@ -50,7 +50,7 @@ BeforeAll {
     }
 
     function script:Get-CheckProblem([string] $Status) {
-        @((& pwsh -NoProfile -File $Converter -Markdown (New-Document $Status) -TemplateConfig $Config -Check | ConvertFrom-Json).problems)
+        @((& pwsh -NoProfile -File $Converter -Markdown (New-Document $Status) -TemplateConfig $Config -NoReviewFile -Check | ConvertFrom-Json).problems)
     }
 }
 

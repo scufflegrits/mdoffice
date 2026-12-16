@@ -29,7 +29,7 @@ BeforeAll {
         [IO.File]::WriteAllText($markdown, $Header + $Text, [Text.UTF8Encoding]::new($false))
         [string[]] $arguments = if ($Check) { '-Check' } else { '-Output', (Join-Path $folder 'doc.docx') }
         if ($NoSupplement) { $arguments += '-NoSupplement' }
-        $output = & pwsh -NoProfile -File $Converter -Markdown $markdown -TemplateConfig $Config @arguments 2>&1
+        $output = & pwsh -NoProfile -File $Converter -Markdown $markdown -TemplateConfig $Config -NoReviewFile @arguments 2>&1
         # PowerShell wraps long error messages across lines, with colours and a margin. Join them back up.
         $text = ($output | Out-String) -replace '\x1b\[[0-9;]*m' -replace '(?m)^\s*\|\s?' -replace '\s+', ' '
         @{ Code = $LASTEXITCODE; Output = ($output | Out-String).Trim(); Text = $text.Trim(); Docx = (Join-Path $folder 'doc.docx') }

@@ -47,12 +47,12 @@ foreach ($name in $Example) {
     $status = 'PASS'
     $notes = @()
     try {
-        & pwsh -NoProfile -File $mdWord $source $config -Output $docx | Out-Null
+        & pwsh -NoProfile -File $mdWord $source $config -NoReviewFile -Output $docx | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "md-word could not convert $name.md" }
         $warnings = $null
         & $wordMd $docx $markdown -ExtractImages -WarningVariable warnings -WarningAction SilentlyContinue | Out-Null
         if ($warnings) { $notes += "$(@($warnings).Count) warning(s): $(($warnings | ForEach-Object Message) -join ' | ')" }
-        $check = (& pwsh -NoProfile -File $mdWord $markdown $config -Check) -join "`n"
+        $check = (& pwsh -NoProfile -File $mdWord $markdown $config -NoReviewFile -Check) -join "`n"
         if ($check -notmatch '"problems":\[\]') { $status = 'FAIL'; $notes += "md-word -Check: $check" }
         $difference = Compare-Object (Get-Outline $source) (Get-Outline $markdown) -SyncWindow 0
         if ($difference) {

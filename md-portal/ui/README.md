@@ -26,20 +26,21 @@ Served by `../server.py`. Opened straight from disk, it runs without the server 
 
 ## Steps
 
-`checkSetup` runs when the page opens. `checkMarkdown` runs as soon as a document and a template are chosen, when either changes, and when **Check again** is clicked. It runs in the background, one at a time. If a choice changes during a check, the old result is not shown.
+`checkSetup` runs when the page opens. `checkMarkdown` runs as soon as a document and a template are chosen, when either changes, and when **Check again** is clicked. It runs in the background, one at a time. If a choice changes during a check, the old result is not shown. The converter looks for `<document>.review.yaml` beside the Markdown. When it is missing, the portal asks before proceeding without sidecar exclusions; the user's choice is remembered for that selected file. A present sidecar is always applied and stale or ambiguous matches stop the check.
 
 **Convert** always checks again, because the file may have changed, then runs the last two steps. It stays available when there are problems. It stops at the first step that fails:
 
 | Step on the page | Function | Success | Failure |
 | --- | --- | --- | --- |
 | PowerShell | `checkSetup()` | `{ ok: true }` | `{ ok: false, message }` |
-| Markdown | `checkMarkdown({ templateId, file, folder, supplement, forConversion })` | `{ ok: true, supplement?, warnings?, diagramId? }` | `{ ok: false, problems: [{ file, line, message }], supplement?, warnings? }` or `{ ok: false, message }` |
-| Word file | `createWord({ templateId, file, folder, supplement, draft, diagramId, replace })` | `{ ok: true, name, folder, resultId }` | `{ ok: false, message }` or `{ ok: false, exists: true, name, folder, diagramId? }` |
+| Markdown | `checkMarkdown({ templateId, file, folder, supplement, forConversion, noReviewFile })` | `{ ok: true, supplement?, warnings?, review?, diagramId? }` | `{ ok: false, problems: [{ file, line, message }], supplement?, warnings? }`, `{ ok: false, reviewFileMissing: true, message }`, or `{ ok: false, message }` |
+| Word file | `createWord({ templateId, file, folder, supplement, draft, diagramId, replace, noReviewFile })` | `{ ok: true, name, folder, resultId }` | `{ ok: false, message }` or `{ ok: false, exists: true, name, folder, diagramId? }` |
 | Page numbers | `updatePages(resultId)` | `{ ok: true }` | `{ ok: false, message, unavailable? }` |
 
 - `checkSetup` covers everything the portal needs: PowerShell 7, the converter script and the template folder.
 - `checkMarkdown` lists every problem, not just the first. `file` and `line` can be left out of a problem. In the result, `supplement` says what the template supplement changes, as a sentence. It is left out when there is none. In the job, `supplement: false` means **Use supplement** is cleared; `checkMarkdown` and `createWord` then pass `-NoSupplement` to the converter.
 - Result fields followed by `?` are optional. `warnings` is an array of strings, for example when Mermaid style checks were skipped. The page shows warnings on the Markdown step when the check passes. They do not block conversion.
+- `review` reports the sidecar filename and number of excluded spans. `noReviewFile: true` means the user explicitly accepted the portal prompt to proceed while the sidecar was missing; the server passes `-NoReviewFile` to md-word. If a sidecar appears after that choice, the server requires a fresh check.
 - Only `createWord` receives `draft`. Selecting **Add DRAFT watermark** sends `draft: true` and passes `-Draft` to the converter. An older converter without that switch reports an error before writing the file. Clearing the box omits the switch. A document marked `status: draft` still gets the watermark. Choosing another file clears the box.
 - If the Word file is open in Word, `createWord` fails with a message saying so.
 - `updatePages` uses the saved result ID from `createWord`. The server checks the ID and file, then returns manual guidance without launching PowerShell. Once automatic finishing is enabled, the server supplies the path to `-Finish -Document`. A manual or review result keeps the file buttons and shows the reason and instructions. A stale ID or missing file returns `unavailable: true` and hides those buttons.

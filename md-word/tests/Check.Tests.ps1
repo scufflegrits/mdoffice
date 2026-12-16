@@ -12,7 +12,7 @@ BeforeAll {
         Copy-Item -Recurse (Join-Path $PSScriptRoot '../assets') $folder
         $markdown = Join-Path $folder 'doc.md'
         [IO.File]::WriteAllText($markdown, $Text, [Text.UTF8Encoding]::new($false))
-        $output = & pwsh -NoProfile -File $Converter -Markdown $markdown -TemplateConfig $Config @Arguments 2>&1
+        $output = & pwsh -NoProfile -File $Converter -Markdown $markdown -TemplateConfig $Config -NoReviewFile @Arguments 2>&1
         @{ Code = $LASTEXITCODE; Output = ($output | Out-String).Trim(); Folder = $folder }
     }
 
@@ -100,7 +100,7 @@ Describe 'Check mode' {
         $run = Invoke-Converter ($Header + "# Fine`n") @('-Check')
         $broken = Join-Path $run.Folder 'broken.json'
         Set-Content $broken '{ "template": "missing.docx" }'
-        & pwsh -NoProfile -File $Converter -Markdown (Join-Path $run.Folder 'doc.md') -TemplateConfig $broken -Check 2>&1 | Out-Null
+        & pwsh -NoProfile -File $Converter -Markdown (Join-Path $run.Folder 'doc.md') -TemplateConfig $broken -NoReviewFile -Check 2>&1 | Out-Null
         $LASTEXITCODE | Should -Be 1
     }
 }
@@ -134,7 +134,8 @@ Describe 'Markdown the converter cannot show' {
         @{ Case = 'HTML in a table cell'; Text = "| A | B |`n| --- | --- |`n| <b>1</b> | 2 |`nTable: Cells"; Line = 3; Expected = 'HTML is not supported: <b>' }
         @{ Case = 'a footnote in a heading'; Text = "## Results[^2]"; Line = 1; Expected = 'Footnotes' }
     ) {
-        $run = Invoke-Check ($Header + $Text + "`n`nMore text.`n")
+        $run = Invoke-Converter ($Header + $Text + "`n`nMore text.`n") @('-Check', '-NoSupplement')
+        $run.Problems = @(($run.Output | ConvertFrom-Json).problems)
         $run.Code | Should -Be 2
         @($run.Problems).Count | Should -Be 1
         $run.Problems[0].line | Should -Be ($Line + 5)

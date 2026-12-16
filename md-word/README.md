@@ -91,10 +91,25 @@ Documents without frontmatter can still use a separate metadata file, such as `p
 
 ## Check a document
 
+The converter looks beside the Markdown for a companion file named `<document>.review.yaml` (for example, `sample.review.yaml`). It contains exact, anchored Markdown spans to leave out of Word and validation. Each match must occur exactly once; a missing or ambiguous match stops conversion so reviewer text cannot silently leak into the DOCX. Use `-ReviewFile path/to/file.yaml` to select another sidecar. The YAML format is versioned:
+
+~~~yaml
+version: 1
+exclusions:
+  - id: reviewer-note
+    file: sample.md
+    match: |-
+      Reviewer comment: move this section after the intake steps.
+~~~
+
+`file` is relative to the main Markdown document and can name a split-document source. `match` is the exact complete line block, including blank lines inside it. Sidecar exclusions are applied before validation, and diagnostics retain their original Markdown line numbers. Existing `word-exclude-begin/end` blocks still work.
+
+If no sidecar exists, an interactive command prompts before continuing. A noninteractive command fails clearly; use `-NoReviewFile` only when you intend to proceed without sidecar exclusions. `-Check` also requires a sidecar unless `-NoReviewFile` is supplied. The portal asks before proceeding without one.
+
 Add `-Check` to list every problem in a document without creating anything:
 
 ~~~powershell
-pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ./sample.md -TemplateConfig ../md-portal/templates/operations-report/template.json -Check
+pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ./sample.md -TemplateConfig ../md-portal/templates/operations-report/template.json -Check -NoReviewFile
 ~~~
 
 It prints JSON, with the file, line and message of each problem, and exits with 0 when there are no problems, 2 when there are problems, and 1 when the check itself could not run, for example because the template is broken. A conversion runs the same check first. If there are problems, it lists them all and creates no Word file.

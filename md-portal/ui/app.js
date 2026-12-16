@@ -4,7 +4,7 @@
 // Everything outside the browser goes through the `portal` functions (see README.md).
 
 const $ = (id) => document.getElementById(id);
-const state = { templates: [], templateId: null, leaveOut: new Set(), file: null, folder: null, folderPicked: false, editor: null, checking: false, passed: false, busy: '' };
+const state = { templates: [], templateId: null, leaveOut: new Set(), file: null, folder: null, folderPicked: false, editor: null, checking: false, passed: false, busy: '', noReviewFileFor: null, review: null };
 
 // The steps run in this order. Each one must succeed before the next starts.
 const STEPS = [
@@ -195,6 +195,7 @@ function showReady() {
   showOutcome('good',
     el('h2', { textContent: 'No problems found' }),
     el('p', { textContent: 'Click Convert to create the Word file.' }),
+    ...(state.review ? [el('p', { className: 'hint', textContent: state.review })] : []),
     ...(state.supplement ? [el('p', { className: 'hint', textContent: state.supplement })] : []));
 }
 
@@ -218,6 +219,16 @@ function askToReplace(result) {
   dialog.showModal();
   return new Promise((resolve) => {
     dialog.addEventListener('close', () => resolve(dialog.returnValue === 'replace'), { once: true });
+  });
+}
+
+function askWithoutReviewFile(result) {
+  $('review-file-text').textContent = `${result.message} Continue without sidecar exclusions? Reviewer notes in Markdown may appear in Word.`;
+  const dialog = $('review-file');
+  dialog.returnValue = 'cancel';
+  dialog.showModal();
+  return new Promise((resolve) => {
+    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'proceed'), { once: true });
   });
 }
 
@@ -262,6 +273,8 @@ function inTurn(work) {
 
 // Returns true if the document can be converted.
 async function checkDocument(job, isLatest, forConversion = false) {
+  state.passed = false;
+  state.review = null;
   const setup = await ensureSetup();
   if (!isLatest()) return false;
   if (!setup.ok) {
@@ -278,6 +291,36 @@ async function checkDocument(job, isLatest, forConversion = false) {
     markdown = { ok: false, message: explain(error) };
   }
   if (!isLatest()) return false;
+  if (markdown.reviewFileMissing) {
+    if (!await askWithoutReviewFile(markdown) || !isLatest()) {
+      state.passed = false;
+      state.review = null;
+      setStep('markdown', 'warn', 'Stopped');
+      showOutcome('warn', el('h2', { textContent: 'Conversion stopped' }),
+        el('p', { textContent: 'Create the review sidecar or choose Check or Convert again to proceed without it.' }));
+      return false;
+    }
+    job.noReviewFile = true;
+    state.noReviewFileFor = job.file;
+    try {
+      markdown = await portal.checkMarkdown({ ...job, forConversion });
+      if (markdown.diagramId) job.diagramId = markdown.diagramId;
+    } catch (error) {
+      markdown = { ok: false, message: explain(error) };
+    }
+    if (!isLatest()) return false;
+  }
+  if (markdown.reviewFileChanged) {
+    state.noReviewFileFor = null;
+    job.noReviewFile = false;
+    try {
+      markdown = await portal.checkMarkdown({ ...job, forConversion });
+      if (markdown.diagramId) job.diagramId = markdown.diagramId;
+    } catch (error) {
+      markdown = { ok: false, message: explain(error) };
+    }
+    if (!isLatest()) return false;
+  }
   if (!markdown.ok) {
     const count = markdown.problems?.length ?? 0;
     fail('markdown', count === 0 ? 'Could not check' : count === 1 ? '1 problem' : `${count} problems`, markdown);
@@ -287,11 +330,13 @@ async function checkDocument(job, isLatest, forConversion = false) {
   else setStep('markdown', 'good', 'No problems');
   state.passed = true;
   state.supplement = markdown.supplement || null;
+  state.review = markdown.review || null;
   return true;
 }
 
 function currentJob() {
-  return { templateId: state.templateId, file: state.file.path, folder: state.folder, supplement: !state.leaveOut.has(state.templateId) };
+  return { templateId: state.templateId, file: state.file.path, folder: state.folder, supplement: !state.leaveOut.has(state.templateId),
+    noReviewFile: state.noReviewFileFor === state.file.path };
 }
 
 function beginSteps() {
@@ -375,7 +420,10 @@ async function pick(button, action) {
 
 function useFile(file) {
   if (!file) return;
-  if (state.file && state.file.path !== file.path) $('draft').checked = false;
+  if (state.file && state.file.path !== file.path) {
+    $('draft').checked = false;
+    state.noReviewFileFor = null;
+  }
   state.file = file;
   if (!state.folderPicked) state.folder = file.folder;
   changed();

@@ -32,6 +32,7 @@ window.portal = (() => {
           <option value="unfinished">it works, but page numbers need updating</option>
           <option value="exists">the Word file already exists</option>
           <option value="problem">the Markdown has problems</option>
+          <option value="review">the review sidecar is missing</option>
           <option value="long">the document is very long</option>
           <option value="locked">the Word file is open in Word</option>
           <option value="missing">PowerShell is not installed</option>
@@ -96,8 +97,9 @@ window.portal = (() => {
         ? { ok: false, message: 'PowerShell 7 was not found on this PC. Install it, then try again.' }
         : { ok: true };
     },
-    async checkMarkdown({ templateId, supplement }) {
+    async checkMarkdown({ templateId, supplement, noReviewFile }) {
       await wait(scenario.value === 'long' ? 9000 : 1200);
+      if (scenario.value === 'review' && !noReviewFile) return { ok: false, reviewFileMissing: true, message: 'No review sidecar was found: sample.review.yaml.' };
       if (scenario.value !== 'problem' && !(templateId === 'report' && supplement)) return { ok: true };
       if (scenario.value !== 'problem') return { ok: true, supplement: 'Uses the template supplement, which overrides the styles Note; adds the styles GroupDivider; adds a style for horizontalLine.' };
       return {

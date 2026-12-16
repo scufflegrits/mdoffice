@@ -20,13 +20,13 @@ BeforeAll {
     }
 
     function script:Get-CheckProblem([string] $Main) {
-        @((& pwsh -NoProfile -File $Converter -Markdown $Main -TemplateConfig $Config -Check | ConvertFrom-Json).problems |
+        @((& pwsh -NoProfile -File $Converter -Markdown $Main -TemplateConfig $Config -NoReviewFile -Check | ConvertFrom-Json).problems |
             ForEach-Object { "$($_.file) $($_.line): $($_.message)" })
     }
 
     function script:Get-WordText([string] $Main) {
         $output = [IO.Path]::ChangeExtension($Main, '.docx')
-        & $Converter -Markdown $Main -TemplateConfig $Config -Output $output -InformationAction SilentlyContinue
+        & $Converter -Markdown $Main -TemplateConfig $Config -NoReviewFile -Output $output -InformationAction SilentlyContinue
         $zip = [IO.Compression.ZipFile]::OpenRead($output)
         try {
             $reader = [IO.StreamReader]::new($zip.GetEntry('word/document.xml').Open())

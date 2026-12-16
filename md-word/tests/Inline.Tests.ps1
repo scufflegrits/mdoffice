@@ -14,7 +14,7 @@ BeforeAll {
         $markdown = Join-Path $folder 'doc.md'
         $output = Join-Path $folder 'doc.docx'
         [IO.File]::WriteAllText($markdown, $Header + $Text, [Text.UTF8Encoding]::new($false))
-        & $Converter -Markdown $markdown -TemplateConfig $ConfigPath -Output $output -InformationAction SilentlyContinue
+        & $Converter -Markdown $markdown -TemplateConfig $ConfigPath -NoReviewFile -Output $output -InformationAction SilentlyContinue
         $zip = [IO.Compression.ZipFile]::OpenRead($output)
         try {
             $read = { param($name) $reader = [IO.StreamReader]::new($zip.GetEntry($name).Open()); try { [xml] $reader.ReadToEnd() } finally { $reader.Dispose() } }
@@ -52,7 +52,7 @@ BeforeAll {
         New-Item -ItemType Directory $folder | Out-Null
         $markdown = Join-Path $folder 'doc.md'
         [IO.File]::WriteAllText($markdown, $Header + $Text, [Text.UTF8Encoding]::new($false))
-        @((& pwsh -NoProfile -File $Converter -Markdown $markdown -TemplateConfig $Config -Check | ConvertFrom-Json).problems)
+        @((& pwsh -NoProfile -File $Converter -Markdown $markdown -TemplateConfig $Config -NoReviewFile -Check | ConvertFrom-Json).problems)
     }
 
     # The runs with the given format, as their text.

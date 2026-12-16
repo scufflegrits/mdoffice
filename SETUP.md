@@ -137,13 +137,13 @@ md-portal runs on its own copy of Python, 3.12.16, which this script downloads i
 - [ ] **Check:** the converter reads the sample document and finds nothing wrong. It prints `{"problems":[]}`.
 
   ~~~powershell
-  pwsh md-word/Convert-MarkdownToWord.ps1 -Check -Markdown md-word/sample.md -TemplateConfig md-portal/templates/operations-report/template.json
+  pwsh md-word/Convert-MarkdownToWord.ps1 -Check -Markdown md-word/sample.md -TemplateConfig md-portal/templates/operations-report/template.json -NoReviewFile
   ~~~
 
 - [ ] **Check:** the converter makes a Word file from it. It prints `Created` and the file's path.
 
   ~~~powershell
-  pwsh md-word/Convert-MarkdownToWord.ps1 -Markdown md-word/sample.md -TemplateConfig md-portal/templates/operations-report/template.json -Output "$env:TEMP\mdoffice-check.docx" -Force
+  pwsh md-word/Convert-MarkdownToWord.ps1 -Markdown md-word/sample.md -TemplateConfig md-portal/templates/operations-report/template.json -NoReviewFile -Output "$env:TEMP\mdoffice-check.docx" -Force
   ~~~
 
 - [ ] If Word is installed, open that file. Press Ctrl+A, then F9, to update its page numbers. Then delete it.

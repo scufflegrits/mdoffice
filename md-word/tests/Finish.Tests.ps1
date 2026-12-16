@@ -23,7 +23,7 @@ Describe 'Finishing a saved document' {
     }
     It 'keeps the converted output when Word is unavailable' {
         $output = Join-Path $TestDrive 'new.docx'
-        & $converter -Markdown "$PSScriptRoot/../sample.md" -TemplateConfig $config -Output $output -Finish -WarningAction SilentlyContinue -WarningVariable messages
+        & $converter -Markdown "$PSScriptRoot/../sample.md" -TemplateConfig $config -NoReviewFile -Output $output -Finish -WarningAction SilentlyContinue -WarningVariable messages
         Assert-WordDocument $output
         ($messages -join ' ') | Should -Match 'F9'
     }
@@ -31,7 +31,7 @@ Describe 'Finishing a saved document' {
         [IO.File]::WriteAllText($path, 'invalid')
         { & $converter -Document $path -Finish } | Should -Throw
         { & $converter -Document $path -Finish -Force } | Should -Throw
-        { & $converter -Markdown 'unused' -TemplateConfig $config -Finish -Check } | Should -Throw '*separately*'
+        { & $converter -Markdown 'unused' -TemplateConfig $config -NoReviewFile -Finish -Check } | Should -Throw '*separately*'
     }
     It 'publishes only a verified working copy' {
         $result = Invoke-WordFinish -Path $path -Worker {

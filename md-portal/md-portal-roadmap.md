@@ -17,7 +17,7 @@ See the [project roadmap](../ROADMAP.md) for priorities across the portal and co
 | --- | --- | --- |
 | Add or replace a template | Engineers bring in a new or updated template without editing folders by hand | Needs the md-word extractor to handle templates as posted |
 | Shared template folder | Everyone converts with the current template | The proof of concept needs only local copies |
-| Import and review Word comments | Reviewers can bring Word comment bubbles into Markdown and manage them beside the text they refer to | Needs a reliable comment anchor and sidecar format in word-md; see the [review comments plan](../review-comments-plan.md) |
+| Import and review Word comments | Reviewers can bring Word comment bubbles into Markdown, exclude anchored spans from DOCX output, and manage notes beside the text they refer to | Needs word-md import and a reliable comment anchor format; md-word sidecar reading is implemented; see the [review comments plan](../review-comments-plan.md) |
 | Fill in document details on the page | No YAML to type | Typing frontmatter works today |
 | Web and SharePoint images | Documents can use images stored online | Sign-in needs to be worked out |
 | Starter document for each template | New engineers do not begin with a blank page | Needs a settled set of frontmatter fields |

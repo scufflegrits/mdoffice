@@ -25,7 +25,7 @@ function Invoke-MermaidRender($Items, $BrowserPath) {
 '@ | Set-Content "$Folder/MermaidRender.ps1"
     function script:Check-Text($Text) {
         [IO.File]::WriteAllText("$Folder/doc.md", $Header + $Text)
-        & $Converter -Markdown "$Folder/doc.md" -TemplateConfig $Config -Check | ConvertFrom-Json
+        & $Converter -Markdown "$Folder/doc.md" -TemplateConfig $Config -NoReviewFile -Check | ConvertFrom-Json
     }
 }
 
@@ -47,7 +47,7 @@ Describe 'Mermaid blocks with a fake browser' {
         $main = Join-Path $Folder main.md
         [IO.File]::WriteAllText($main, "---`ntitle: A`nrelease: 1`nmarking: B`nsections:`n  - section.md`n---`n")
         [IO.File]::WriteAllText((Join-Path $Folder section.md), "# Start`n`n~~~mermaid`nflowchart TD`n A --> B`n~~~`nFigure: Flow`n")
-        & $Converter -Markdown $main -TemplateConfig $Config -Check | Out-Null
+        & $Converter -Markdown $main -TemplateConfig $Config -NoReviewFile -Check | Out-Null
         Get-Content "$Folder/locations" | Should -Be 'section.md|3'
     }
     It 'leaves excluded blocks, examples, indented code and unrelated languages alone' {
@@ -81,7 +81,7 @@ Use `mermaid` here.
     It 'reserves caption space for a tall figure on both orientations' {
         $source = "~~~mermaid`ntall`n~~~`nFigure: Tall"
         ($Header + "$source`n`n<!-- landscape-begin -->`n`n$source`n`n<!-- landscape-end -->`n") | Set-Content "$Folder/tall.md"
-        & $Converter -Markdown "$Folder/tall.md" -TemplateConfig $Config -Output "$Folder/tall.docx" -WarningAction SilentlyContinue
+        & $Converter -Markdown "$Folder/tall.md" -TemplateConfig $Config -NoReviewFile -Output "$Folder/tall.docx" -WarningAction SilentlyContinue
         $zip = [IO.Compression.ZipFile]::OpenRead("$Folder/tall.docx")
         try {
             $reader = [IO.StreamReader]::new($zip.GetEntry('word/document.xml').Open())
@@ -102,7 +102,7 @@ Use `mermaid` here.
     It 'maps a broken diagram past front matter to its section without a duplicate reference error' {
         "---`ntitle: A`nrelease: 1`nmarking: B`nsections:`n  - part.md`n---" | Set-Content "$Folder/main.md"
         "# Start`nSee [@route].`n`n~~~mermaid`n---`ntitle: A`n---`nbroken`n~~~`nFigure: Route" | Set-Content "$Folder/part.md"
-        $result = & $Converter -Markdown "$Folder/main.md" -TemplateConfig $Config -Check | ConvertFrom-Json
+        $result = & $Converter -Markdown "$Folder/main.md" -TemplateConfig $Config -NoReviewFile -Check | ConvertFrom-Json
         $result.problems.Count | Should -Be 1
         $result.problems[0].file | Should -Be part.md
         $result.problems[0].line | Should -Be 8
@@ -112,7 +112,7 @@ Use `mermaid` here.
         ($Header + "Before.`n`n<!-- pagebreak -->`n`n~~~mermaid`nflowchart TD`n~~~`nFigure: New diagram") | Set-Content $doc
         foreach ($scale in 1,1.5,2) {
             $output = "$Folder/scale-$scale.docx"
-            & $Converter -Markdown $doc -TemplateConfig $Config -BrowserPath "$scale" -Output $output -WarningAction SilentlyContinue
+            & $Converter -Markdown $doc -TemplateConfig $Config -NoReviewFile -BrowserPath "$scale" -Output $output -WarningAction SilentlyContinue
             $zip = [IO.Compression.ZipFile]::OpenRead($output)
             try {
                 $reader = [IO.StreamReader]::new($zip.GetEntry('word/document.xml').Open())
@@ -150,7 +150,7 @@ Figure: Other
 <!-- landscape-end -->
 '@
         ($Header + $text) | Set-Content "$Folder/doc.md"
-        $params = @{ Markdown = "$Folder/doc.md"; TemplateConfig = $Config; DiagramFolder = $cache.FullName }
+        $params = @{ Markdown = "$Folder/doc.md"; TemplateConfig = $Config; NoReviewFile = $true; DiagramFolder = $cache.FullName }
         (& $Converter @params -Check | ConvertFrom-Json).problems.Count | Should -Be 0
         & $Converter @params -Output "$Folder/doc.docx" -WarningAction SilentlyContinue
         @(Get-Content "$Folder/calls").Count | Should -Be 1

@@ -134,7 +134,7 @@ An unchanged page count did not catch all entries showing 1 in the first trial. 
 From `md-word`, create a fresh example. Keep it closed and unedited for the trial. If the output already exists, move it aside first.
 
 ~~~powershell
-./Convert-MarkdownToWord.ps1 -Markdown ./format-tests/appendices.md -TemplateConfig ../md-portal/templates/operations-report/template.json -Output ./appendices.docx
+./Convert-MarkdownToWord.ps1 -Markdown ./format-tests/appendices.md -TemplateConfig ../md-portal/templates/operations-report/template.json -NoReviewFile -Output ./appendices.docx
 ~~~
 
 ### Word finishing trial

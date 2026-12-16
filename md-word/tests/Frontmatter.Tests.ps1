@@ -17,7 +17,7 @@ BeforeAll {
         if ($Metadata) { Set-Content -LiteralPath (Join-Path $folder 'doc.metadata.json') $Metadata }
         $output = Join-Path $folder 'doc.docx'
         try {
-            & $script:Converter -Markdown $markdown -TemplateConfig $ConfigPath -Output $output -WarningVariable messages @Arguments | Out-Null
+            & $script:Converter -Markdown $markdown -TemplateConfig $ConfigPath -NoReviewFile -Output $output -WarningVariable messages @Arguments | Out-Null
         } catch {
             return @{ Error = $_.Exception.Message; Created = (Test-Path $output) }
         }
@@ -100,7 +100,7 @@ Describe 'Documents without frontmatter' {
     }
 
     It 'do not mistake a --- line further down for frontmatter' {
-        $result = Convert-Test ("# Heading`n`n---`n" + $Body) '{ "title": "A", "release": "1", "marking": "B" }'
+        $result = Convert-Test ("# Heading`n`n---`n" + $Body) '{ "title": "A", "release": "1", "marking": "B" }' -Arguments @{ NoSupplement = $true }
         $result.Error | Should -Match 'line 3: Horizontal lines are not supported'
         $result.Error | Should -Not -Match 'frontmatter'
     }

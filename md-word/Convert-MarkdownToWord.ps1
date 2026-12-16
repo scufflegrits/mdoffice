@@ -9,6 +9,10 @@ param(
     [Parameter(ParameterSetName='ConvertFinish')]
     [Parameter(ParameterSetName='Convert')] [string] $Metadata,
     [Parameter(ParameterSetName='ConvertFinish')]
+    [Parameter(ParameterSetName='Convert')] [string] $ReviewFile,
+    [Parameter(ParameterSetName='ConvertFinish')]
+    [Parameter(ParameterSetName='Convert')] [switch] $NoReviewFile,
+    [Parameter(ParameterSetName='ConvertFinish')]
     [Parameter(ParameterSetName='Convert')] [string] $Output,
     [Parameter(ParameterSetName='ConvertFinish')]
     [Parameter(ParameterSetName='Convert')] [switch] $Force,
@@ -40,7 +44,7 @@ if ($Check -and $Finish) { throw 'Use -Check or -Finish separately.' }
 # With -Finish, a lone positional path names the saved DOCX. PowerShell binds
 # position zero before it knows whether a second path will follow.
 if ($PSCmdlet.ParameterSetName -eq 'ConvertFinish' -and !$TemplateConfig) {
-    $conversionOptions = 'TemplateConfig','Metadata','Output','Force','BrowserPath','DiagramFolder','Check','Draft','NoSupplement'
+    $conversionOptions = 'TemplateConfig','Metadata','ReviewFile','NoReviewFile','Output','Force','BrowserPath','DiagramFolder','Check','Draft','NoSupplement'
     if (!$Finish -or $Markdown -notlike '*.docx' -or ($PSBoundParameters.Keys | Where-Object { $_ -in $conversionOptions })) {
         throw 'Conversion requires -TemplateConfig. For an existing file use -Finish -Document file.docx.'
     }
@@ -1152,6 +1156,34 @@ function Format-SupplementSummary($Summary) {
 
 $mdPath = (Resolve-Path -LiteralPath $Markdown).ProviderPath
 $mdName = [IO.Path]::GetFileName($mdPath)
+$mdDir = [IO.Path]::GetDirectoryName($mdPath)
+if ($ReviewFile -and $NoReviewFile) { throw 'Use -ReviewFile or -NoReviewFile, not both.' }
+$defaultReviewFile = [IO.Path]::ChangeExtension($mdPath, '.review.yaml')
+$reviewPath = $null
+if ($ReviewFile) {
+    if (-not (Test-Path -LiteralPath $ReviewFile -PathType Leaf)) { throw "The review sidecar was not found: $ReviewFile" }
+    $reviewPath = (Resolve-Path -LiteralPath $ReviewFile).ProviderPath
+} elseif (Test-Path -LiteralPath $defaultReviewFile -PathType Leaf) {
+    $reviewPath = $defaultReviewFile
+} elseif (-not $NoReviewFile) {
+    $message = "No review sidecar was found at '$defaultReviewFile'."
+    if ($Check) {
+        throw "$message Use -ReviewFile to select one, or -NoReviewFile to check without sidecar exclusions."
+    }
+    if ([Console]::IsInputRedirected) {
+        throw "$message This run has no interactive prompt. Use -ReviewFile to select one, or -NoReviewFile to proceed without sidecar exclusions."
+    }
+    $choices = [System.Management.Automation.Host.ChoiceDescription[]] @(
+        [System.Management.Automation.Host.ChoiceDescription]::new('&Proceed', 'Convert without sidecar exclusions.')
+        [System.Management.Automation.Host.ChoiceDescription]::new('&Cancel', 'Stop without creating a Word file.')
+    )
+    try {
+        $answer = $Host.UI.PromptForChoice('Review sidecar not found', "$message Proceed without sidecar exclusions?", $choices, 1)
+    } catch {
+        throw "$message This host cannot prompt. Use -ReviewFile to select one, or -NoReviewFile to proceed without sidecar exclusions."
+    }
+    if ($answer -ne 0) { throw 'Conversion cancelled because no review sidecar was selected.' }
+}
 $configPath = (Resolve-Path -LiteralPath $TemplateConfig).ProviderPath
 $configDir = [IO.Path]::GetDirectoryName($configPath)
 $config = Get-Content -Raw -LiteralPath $configPath | ConvertFrom-Json
@@ -1169,7 +1201,6 @@ if ($Check) {
     } finally { $templateZip.Dispose() }
 }
 $supplement = if ($NoSupplement) { $null } else { Read-Supplement -ConfigDir $configDir -Template $template -Config $config }
-$mdDir = [IO.Path]::GetDirectoryName($mdPath)
 if (-not $Output) { $Output = [IO.Path]::ChangeExtension($mdPath, '.docx') }
 $lines = [IO.File]::ReadAllLines($mdPath, $utf8)
 $metadataFields = 'title', 'release', 'marking'
@@ -1304,10 +1335,110 @@ function Skip-ExcludedText([string[]] $Lines, [int] $First, [int] $Last) {
         $Lines[$begin] = ''
     }
 }
+
+function Get-ReviewProperty($Node, [string] $Name) {
+    if ($Node -isnot [YamlDotNet.RepresentationModel.YamlMappingNode]) { return }
+    foreach ($entry in $Node.Children.GetEnumerator()) {
+        if ($entry.Key -is [YamlDotNet.RepresentationModel.YamlScalarNode] -and $entry.Key.Value -ceq $Name) {
+            return ,$entry.Value
+        }
+    }
+}
+
+function Get-ReviewScalar($Node, [string] $Name, [string] $Path, [switch] $AllowEmpty) {
+    if ($Node -isnot [YamlDotNet.RepresentationModel.YamlScalarNode]) {
+        throw "Review sidecar '$Path': '$Name' must be a text value."
+    }
+    $value = [string] $Node.Value
+    if (!$AllowEmpty -and [string]::IsNullOrWhiteSpace($value)) {
+        throw "Review sidecar '$Path': '$Name' must not be empty."
+    }
+    $value
+}
+
+# A sidecar entry identifies an exact, unique, whole-line span in one source file. Blank matched lines
+# rather than removing them, so diagnostics retain their original line numbers.
+function Apply-ReviewSidecar([string] $Path, [string[]] $Lines, $Sources) {
+    if (!$Path) { return @() }
+    try { Import-Module powershell-yaml -ErrorAction Stop }
+    catch { throw "Reading review sidecars needs the powershell-yaml module. Install it in PowerShell 7 with: Install-Module -Name powershell-yaml -Scope CurrentUser" }
+
+    $sidecarName = [IO.Path]::GetFileName($Path)
+    try {
+        $yaml = [YamlDotNet.RepresentationModel.YamlStream]::new()
+        $yaml.Load([IO.StringReader]::new([IO.File]::ReadAllText($Path, $utf8)))
+    } catch {
+        $problem = $_.Exception
+        while ($problem.InnerException) { $problem = $problem.InnerException }
+        throw "Review sidecar '$sidecarName' is not valid YAML. $($problem.Message)"
+    }
+    if ($yaml.Documents.Count -ne 1) { throw "Review sidecar '$sidecarName' must contain one YAML document." }
+    $root = $yaml.Documents[0].RootNode
+    if ($root -isnot [YamlDotNet.RepresentationModel.YamlMappingNode]) { throw "Review sidecar '$sidecarName' must be a YAML mapping." }
+    foreach ($entry in $root.Children.GetEnumerator()) {
+        if ($entry.Key -isnot [YamlDotNet.RepresentationModel.YamlScalarNode] -or $entry.Key.Value -cnotin 'version', 'exclusions') {
+            throw "Review sidecar '$sidecarName' has an unknown top-level field. Use only 'version' and 'exclusions'."
+        }
+    }
+    $version = Get-ReviewScalar (Get-ReviewProperty $root 'version') 'version' $sidecarName
+    if ($version -cne '1') { throw "Review sidecar '$sidecarName' uses unsupported version '$version'. Expected version 1." }
+    $entries = Get-ReviewProperty $root 'exclusions'
+    if ($entries -isnot [YamlDotNet.RepresentationModel.YamlSequenceNode]) { throw "Review sidecar '$sidecarName': 'exclusions' must be a list." }
+
+    $ids = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    $pathComparison = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
+    $excludedLines = [Collections.Generic.HashSet[int]]::new()
+    $applied = [Collections.Generic.List[string]]::new()
+    foreach ($entry in $entries.Children) {
+        if ($entry -isnot [YamlDotNet.RepresentationModel.YamlMappingNode]) { throw "Review sidecar '$sidecarName': each exclusion must be a mapping." }
+        foreach ($property in $entry.Children.GetEnumerator()) {
+            if ($property.Key -isnot [YamlDotNet.RepresentationModel.YamlScalarNode] -or $property.Key.Value -cnotin 'id', 'file', 'match') {
+                throw "Review sidecar '$sidecarName': exclusion entries use only 'id', 'file', and 'match'."
+            }
+        }
+        $id = Get-ReviewScalar (Get-ReviewProperty $entry 'id') 'id' $sidecarName
+        if ($id -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$') { throw "Review sidecar '$sidecarName': exclusion id '$id' may contain only letters, numbers, dots, underscores and hyphens." }
+        if (!$ids.Add($id)) { throw "Review sidecar '$sidecarName': exclusion id '$id' is repeated." }
+        $file = (Get-ReviewScalar (Get-ReviewProperty $entry 'file') 'file' $sidecarName) -replace '\\', '/'
+        if ([IO.Path]::IsPathRooted($file)) { throw "Review sidecar '$sidecarName': exclusion '$id' must use a path relative to the Markdown file." }
+        $matchText = Get-ReviewScalar (Get-ReviewProperty $entry 'match') 'match' $sidecarName
+        $matchLines = @($matchText.Replace("`r`n", "`n").Replace("`r", "`n").Split("`n"))
+        if ($matchLines.Count -gt 1 -and $matchLines[-1] -ceq '') { $matchLines = @($matchLines[0..($matchLines.Count - 2)]) }
+        if (!$matchLines.Count -or @($matchLines | Where-Object { ![string]::IsNullOrWhiteSpace($_) }).Count -eq 0) {
+            throw "Review sidecar '$sidecarName': exclusion '$id' must match at least one nonblank line."
+        }
+        $targetPath = [IO.Path]::GetFullPath((Join-Path $mdDir $file))
+        $sourceIndex = -1
+        for ($source = 0; $source -lt $Sources.Count; $source++) {
+            if ([IO.Path]::GetFullPath($Sources[$source].Path).Equals($targetPath, $pathComparison)) { $sourceIndex = $source; break }
+        }
+        if ($sourceIndex -lt 0) { throw "Review sidecar '$sidecarName': exclusion '$id' names '$file', which is not part of this document." }
+        $first = $Sources[$sourceIndex].First
+        $last = if ($sourceIndex + 1 -lt $Sources.Count) { $Sources[$sourceIndex + 1].First - 1 } else { $Lines.Length - 1 }
+        $matches = [Collections.Generic.List[int]]::new()
+        for ($start = $first; $start -le ($last - $matchLines.Count + 1); $start++) {
+            $same = $true
+            for ($offset = 0; $offset -lt $matchLines.Count; $offset++) {
+                if ($Lines[$start + $offset] -cne $matchLines[$offset]) { $same = $false; break }
+            }
+            if ($same) { $matches.Add($start) }
+        }
+        if ($matches.Count -eq 0) { throw "Review sidecar '$sidecarName': exclusion '$id' no longer matches text in '$file'. Update or remove the stale entry." }
+        if ($matches.Count -gt 1) { throw "Review sidecar '$sidecarName': exclusion '$id' matches more than once in '$file'. Make the matched text unique." }
+        $start = $matches[0]
+        for ($offset = 0; $offset -lt $matchLines.Count; $offset++) {
+            $line = $start + $offset
+            if (!$excludedLines.Add($line)) { throw "Review sidecar '$sidecarName': exclusion '$id' overlaps another exclusion." }
+        }
+        for ($offset = 0; $offset -lt $matchLines.Count; $offset++) { $Lines[$start + $offset] = '' }
+        $applied.Add($id)
+    }
+    $applied.ToArray()
+}
 # A long document can be split into parts. The main file lists them under 'sections' in its frontmatter, and they are
 # read as one document, so numbers and names work across all of them. Every line keeps its own file and line number.
 $sources = [Collections.Generic.List[object]]::new()
-$sources.Add(@{ File = $mdName; Dir = $mdDir; First = 0 })
+$sources.Add(@{ File = $mdName; Dir = $mdDir; First = 0; Path = $mdPath })
 $allLines = [Collections.Generic.List[string]]::new([string[]] $lines)
 $sourceList = [Collections.Generic.List[int]]::new()
 $numberList = [Collections.Generic.List[int]]::new()
@@ -1343,7 +1474,7 @@ foreach ($group in 'sections', 'appendices') {
             for ($m = 1; $m -lt $partLines.Length; $m++) { if ($partLines[$m].TrimEnd() -ceq '---') { $close = $m; break } }
             for ($m = 0; $m -le $close; $m++) { $partLines[$m] = '' }
         }
-        $sources.Add(@{ File = $display; Dir = [IO.Path]::GetDirectoryName($partPath); First = $allLines.Count; Appendix = $group -eq 'appendices' })
+        $sources.Add(@{ File = $display; Dir = [IO.Path]::GetDirectoryName($partPath); First = $allLines.Count; Appendix = $group -eq 'appendices'; Path = $partPath })
         for ($m = 0; $m -lt $partLines.Length; $m++) {
             $allLines.Add($partLines[$m])
             $sourceList.Add($sources.Count - 1)
@@ -1360,6 +1491,7 @@ for ($k = 0; $k -lt $sources.Count; $k++) {
     if ($k -gt 0) { [void] $fileStarts.Add($sources[$k].First) }
     Skip-ExcludedText -Lines $lines -First $sources[$k].First -Last $last
 }
+$reviewExclusions = @(Apply-ReviewSidecar -Path $reviewPath -Lines $lines -Sources $sources)
 # Links can be defined anywhere in a file, as [label]: address lines, and used as [text][label] or [label].
 # The definitions are read first, then blanked, so they do not appear in Word and line numbers stay the same.
 $definitionPattern = '^ {0,3}\[(?<label>[^\]\[^@][^\]\[]*)\]:[ \t]*(?:<(?<url>[^<>]*)>|(?<url>\S+))(?:[ \t]+(?:"[^"]*"|''[^'']*''|\([^)]*\)))?[ \t]*$'
@@ -1920,6 +2052,7 @@ if ($Check) {
     $result = [ordered] @{ problems = @($problems) }
     if ($checkWarnings.Count) { $result.warnings = $checkWarnings.ToArray() }
     if ($supplement) { $result.supplement = $supplement.Summary }
+    if ($reviewPath) { $result.review = [ordered] @{ file = [IO.Path]::GetFileName($reviewPath); exclusions = $reviewExclusions.Count } }
     [pscustomobject] $result | ConvertTo-Json -Depth 3 -Compress
     if ($problems.Count -gt 0) { exit 2 }
     exit 0

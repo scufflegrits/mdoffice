@@ -21,7 +21,7 @@ BeforeAll {
     function script:Get-Section([string] $Text, [string] $ConfigPath = $Config, [string] $Top = $Header) {
         $markdown = New-Markdown $Text $Top
         $output = [IO.Path]::ChangeExtension($markdown, '.docx')
-        & $Converter -Markdown $markdown -TemplateConfig $ConfigPath -Output $output -InformationAction SilentlyContinue
+        & $Converter -Markdown $markdown -TemplateConfig $ConfigPath -NoReviewFile -Output $output -InformationAction SilentlyContinue
         $zip = [IO.Compression.ZipFile]::OpenRead($output)
         try {
             $reader = [IO.StreamReader]::new($zip.GetEntry('word/document.xml').Open())
@@ -47,7 +47,7 @@ BeforeAll {
 
     function script:Get-CheckProblem([string] $Text) {
         $markdown = New-Markdown $Text
-        @((& pwsh -NoProfile -File $Converter -Markdown $markdown -TemplateConfig $Config -Check | ConvertFrom-Json).problems)
+        @((& pwsh -NoProfile -File $Converter -Markdown $markdown -TemplateConfig $Config -NoReviewFile -Check | ConvertFrom-Json).problems)
     }
 
     function script:New-SectionTemplate([switch] $RemoveCoverBreak) {
@@ -94,10 +94,10 @@ Describe 'Landscape pages' {
         $extracted = Join-Path $TestDrive 'extracted.json'
         $message = '*needs its own section*'
 
-        $check = & pwsh -NoProfile -File $Converter -Markdown $markdown -TemplateConfig $configPath -Check 2>&1
+        $check = & pwsh -NoProfile -File $Converter -Markdown $markdown -TemplateConfig $configPath -NoReviewFile -Check 2>&1
         $LASTEXITCODE | Should -Be 1
         ($check | Out-String) | Should -BeLike $message
-        { & $Converter -Markdown $markdown -TemplateConfig $configPath -Output $output } | Should -Throw $message
+        { & $Converter -Markdown $markdown -TemplateConfig $configPath -NoReviewFile -Output $output } | Should -Throw $message
         $output | Should -Not -Exist
         { & $extractor -Template $template -Output $extracted } | Should -Throw $message
         $extracted | Should -Not -Exist

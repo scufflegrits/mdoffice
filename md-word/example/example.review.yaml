@@ -1,0 +1,23 @@
+version: 1
+exclusions:
+  - id: markdown-contents
+    file: example.md
+    match: |-
+      # Contents
+
+      - [1 Introduction](#1-introduction)
+        - [1.1 Who should read this](#11-who-should-read-this)
+        - [1.2 Text formatting](#12-text-formatting)
+      - [2 Before you begin](#2-before-you-begin)
+        - [2.1 Network ports](#21-network-ports)
+        - [2.2 Server size](#22-server-size)
+        - [2.3 Checklist](#23-checklist)
+      - [3 Install the server](#3-install-the-server)
+        - [3.1 Install the software](#31-install-the-software)
+        - [3.2 Configure the service](#32-configure-the-service)
+      - [4 How requests move](#4-how-requests-move)
+        - [2026 request volumes](#2026-request-volumes)
+      - [Appendix A: Error Codes](#appendix-a-error-codes)
+        - [A.1 Codes and fixes](#a1-codes-and-fixes)
+        - [A.2 Codes by type](#a2-codes-by-type)
+      - [Appendix B: Other Routes](#appendix-b-other-routes)

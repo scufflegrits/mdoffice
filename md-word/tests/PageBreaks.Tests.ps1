@@ -19,7 +19,7 @@ BeforeAll {
     function script:Get-BodyParagraph([string] $Text) {
         $markdown = New-Markdown $Text
         $output = [IO.Path]::ChangeExtension($markdown, '.docx')
-        & $Converter -Markdown $markdown -TemplateConfig $Config -Output $output -InformationAction SilentlyContinue
+        & $Converter -Markdown $markdown -TemplateConfig $Config -NoReviewFile -Output $output -InformationAction SilentlyContinue
         $zip = [IO.Compression.ZipFile]::OpenRead($output)
         try {
             $reader = [IO.StreamReader]::new($zip.GetEntry('word/document.xml').Open())
@@ -46,7 +46,7 @@ BeforeAll {
 
     function script:Get-CheckProblem([string] $Text) {
         $markdown = New-Markdown $Text
-        @((& pwsh -NoProfile -File $Converter -Markdown $markdown -TemplateConfig $Config -Check | ConvertFrom-Json).problems)
+        @((& pwsh -NoProfile -File $Converter -Markdown $markdown -TemplateConfig $Config -NoReviewFile -Check | ConvertFrom-Json).problems)
     }
 }
 
