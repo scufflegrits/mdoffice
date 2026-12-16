@@ -21,7 +21,7 @@ Describe 'Bundled template covers' {
 
         Get-TestFrontmatter $result.Markdown | Should -BeNullOrEmpty
         foreach ($field in 'title', 'release', 'marking') {
-            $result.Warnings | Should -Contain "The cover's '$field' still shows its placeholder. Add '${field}: ...' to the frontmatter before converting with md-word."
+            $result.Warnings | Should -Contain "The Word cover's '$field' still shows its placeholder. The converter could not write this field to the Markdown output; add '${field}: ...' to the output's YAML frontmatter before converting with md-word."
         }
         $result.Warnings | Where-Object { $_ -match 'document_number|prepared_by|approved_by' } | Should -BeNullOrEmpty
         $body = Get-TestBody $result.Markdown
@@ -82,12 +82,13 @@ Describe 'Cover styles without content controls' {
     }
 
     It 'warns about each missing required field and invents none' {
-        $result = Invoke-TestConversion -Docx (New-CoverDocx 'empty' '')
+        $blankCover = (Get-TestParagraph '' 'Title') + (Get-TestParagraph '' 'CoverRelease') + (Get-TestParagraph '' 'CoverMarking')
+        $result = Invoke-TestConversion -Docx (New-CoverDocx 'empty' $blankCover)
         $result.Markdown | Should -Be "# Overview`n"
         $result.Warnings | Should -Be @(
-            "The cover's 'title' was not found. Add 'title: ...' to the frontmatter before converting with md-word."
-            "The cover's 'release' was not found. Add 'release: ...' to the frontmatter before converting with md-word."
-            "The cover's 'marking' was not found. Add 'marking: ...' to the frontmatter before converting with md-word."
+            "The Word cover's 'title' was not found. The converter could not write this field to the Markdown output; add 'title: ...' to the output's YAML frontmatter before converting with md-word."
+            "The Word cover's 'release' was not found. The converter could not write this field to the Markdown output; add 'release: ...' to the output's YAML frontmatter before converting with md-word."
+            "The Word cover's 'marking' was not found. The converter could not write this field to the Markdown output; add 'marking: ...' to the output's YAML frontmatter before converting with md-word."
         )
     }
 }

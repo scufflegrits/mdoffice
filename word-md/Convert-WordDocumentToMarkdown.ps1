@@ -141,6 +141,7 @@ function Read-CoverParagraph($Node, [string] $StyleName, $Cover) {
         $tag = $control.SelectSingleNode('w:sdtPr/w:tag', $ns).GetAttribute('val', $w)
         if ($metadataTags.ContainsKey($tag)) { @{ Key = $metadataTags[$tag]; Control = $control } }
     })
+    if ($controls.Count) { $Cover.Seen = $true }
     foreach ($item in $controls) {
         $content = $item.Control.SelectSingleNode('w:sdtContent', $ns)
         $text = if ($content) { (Get-NodeText $content).Trim() } else { '' }
@@ -149,10 +150,12 @@ function Read-CoverParagraph($Node, [string] $StyleName, $Cover) {
         Add-CoverValue $Cover $item.Key $text 2 $item.Control
     }
     $inGroup = $Node.SelectSingleNode('ancestor::w:sdt[starts-with(w:sdtPr/w:tag/@w:val,"mdword:optional:")]', $ns)
+    if ($inGroup) { $Cover.Seen = $true }
     $key = $coverStyles[$StyleName]
     if ($controls.Count) { return [bool]($key -or $inGroup) }
     if ($inGroup) { return $true }
     if (!$key) { return $false }
+    $Cover.Seen = $true
     $text = (Get-NodeText $Node).Trim()
     if ($key -ne 'title' -and $key -ne 'marking' -and $text -match '^(?<label>Release|Document number|Prepared by|Approved by)\s*:?\s+(?<value>\S.*)$') {
         $key = $coverLabels[$Matches.label]
@@ -185,9 +188,9 @@ function Resolve-CoverMetadata($Cover, $Document) {
     $metadata = [ordered]@{}
     foreach ($key in $metadataFields) {
         if ($Cover[$key]) { $metadata[$key] = $Cover[$key].Value; continue }
-        if ($key -notin $requiredMetadata) { continue }
+        if (!$Cover.Seen -or $key -notin $requiredMetadata) { continue }
         $reason = if ($Cover.Placeholders[$key]) { 'still shows its placeholder' } else { 'was not found' }
-        Write-Warning "The cover's '$key' $reason. Add '${key}: ...' to the frontmatter before converting with md-word."
+        Write-Warning "The Word cover's '$key' $reason. The converter could not write this field to the Markdown output; add '${key}: ...' to the output's YAML frontmatter before converting with md-word."
     }
     $draft = $false
     if ($Cover.Status) {
@@ -404,7 +407,7 @@ function Resolve-Captions($Blocks) {
 }
 
 function Read-WordDocument($Document) {
-    $cover = @{ Placeholders = @{}; Status = $null }
+    $cover = @{ Placeholders = @{}; Status = $null; Seen = $false }
     $blocks = [Collections.Generic.List[object]]::new()
     foreach ($node in $Document.SelectNodes('/w:document/w:body/* | /w:document/w:body/w:sdt/w:sdtContent/*',$ns)) {
         if ($node.LocalName -eq 'tbl') {
