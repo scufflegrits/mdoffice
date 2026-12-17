@@ -82,4 +82,68 @@ Describe 'Table layout' {
             Get-RowKeep (Convert-Text "| Name | Value |`n| --- | --- |`nTable: Empty`n") | Should -Be @($false)
         }
     }
+
+    Context 'column widths' {
+        BeforeAll {
+            function script:Get-Width($Document) {
+                @($Document.SelectNodes('//w:body/w:tbl/w:tblGrid/w:gridCol', $Ns) | ForEach-Object { [int] $_.GetAttribute('w', $WordNs) })
+            }
+            # The share each column had before minimum widths: proportional to the square root of its longest cell.
+            function script:Get-Proportional([int[]] $Lengths, [double] $Inches = 6.7) {
+                $weights = $Lengths | ForEach-Object { [Math]::Sqrt([Math]::Min(96, [Math]::Max(6, $_))) }
+                $total = ($weights | Measure-Object -Sum).Sum
+                $cumulative = 0.0; $left = 0
+                foreach ($weight in $weights) {
+                    $cumulative += $weight
+                    $right = [int] [Math]::Round($Inches * 1440 * $cumulative / $total)
+                    $right - $left
+                    $left = $right
+                }
+            }
+            $script:TableWidth = [int] (6.7 * 1440)
+        }
+
+        It 'keeps proportional widths when every word fits' {
+            $sentence = 'The service restarts after the configuration file changes on any server'
+            $widths = Get-Width (Convert-Text "| ID | Description |`n| --- | --- |`n| 7 | $sentence |`nTable: Plain`n")
+            $widths | Should -Be @(Get-Proportional 6, $sentence.Length)
+            ($widths | Measure-Object -Sum).Sum | Should -Be $TableWidth
+        }
+
+        It 'widens a column so its longest word is not broken' {
+            $address = 'https://downloads.example.com/agents/release/current/installer.msi'
+            $text = "| Name | Notes | Location |`n| --- | --- | --- |`n| Agent installer for servers | Use the current release on every server in the group | $address |`nTable: Addresses`n"
+            $widths = Get-Width (Convert-Text $text)
+            $proportional = @(Get-Proportional 27, 52, $address.Length)
+            $widths[2] | Should -BeGreaterThan $proportional[2]
+            $widths[2] | Should -BeGreaterOrEqual ([Math]::Min(0.45 * $TableWidth, $address.Length * 115 + 216) - 1)
+            $widths[0] | Should -BeLessThan $proportional[0]
+            $widths[1] | Should -BeLessThan $proportional[1]
+            ($widths | Measure-Object -Sum).Sum | Should -Be $TableWidth
+        }
+
+        It 'lets a hyphenated word wrap at its hyphens' {
+            $joined = 'short-words-joined-by-many-hyphens-into-one-long-line'
+            Get-Width (Convert-Text "| Name | Value |`n| --- | --- |`n| a | $joined |`nTable: Hyphens`n") | Should -Be @(Get-Proportional 6, $joined.Length)
+        }
+
+        It 'scales the minimums down when the long words cannot all fit' {
+            $word = 'x' * 40
+            $text = "| A | B | C |`n| --- | --- | --- |`n| $word | $word | $word |`nTable: Crowded`n"
+            $widths = Get-Width (Convert-Text $text)
+            ($widths | Measure-Object -Sum).Sum | Should -Be $TableWidth
+            ($widths | Measure-Object -Maximum).Maximum - ($widths | Measure-Object -Minimum).Minimum | Should -BeLessOrEqual 1
+        }
+
+        It 'uses the landscape width for minimums on a landscape page' {
+            $address = 'https://downloads.example.com/agents/release/current/installer.msi'
+            $text = "<!-- landscape-begin -->`n`n| Name | Notes | Location |`n| --- | --- | --- |`n| Agent installer for servers | Use the current release on every server in the group | $address |`nTable: Wide`n`n<!-- landscape-end -->`n"
+            $widths = Get-Width (Convert-Text $text)
+            $total = ($widths | Measure-Object -Sum).Sum
+            $total | Should -BeGreaterThan $TableWidth
+            $widths[2] | Should -BeGreaterOrEqual ([Math]::Min(0.45 * $total, $address.Length * 115 + 216) - 1)
+            $widths[2] | Should -BeGreaterThan (0.45 * $TableWidth)
+        }
+    }
 }
+

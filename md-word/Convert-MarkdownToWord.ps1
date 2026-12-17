@@ -529,6 +529,25 @@ function Split-TableRow([string] $Line) {
     if ($start -lt $row.Length) { $row.Substring($start).Trim().Replace('\|', '|') }
 }
 
+# Shares $Total among columns in proportion to their weights, but gives each at least its minimum.
+# A column below its minimum is fixed there and the rest is shared again among the others, so a table
+# whose words all fit keeps its proportional widths exactly. Minimums that cannot all fit are scaled down.
+function Get-ColumnShare([double[]] $Weights, [double[]] $Minimums, [double] $Total) {
+    $count = $Weights.Count
+    $minimumTotal = ($Minimums | Measure-Object -Sum).Sum
+    if ($minimumTotal -ge $Total) { return @($Minimums | ForEach-Object { $_ * $Total / $minimumTotal }) }
+    $fixed = [bool[]]::new($count)
+    while ($true) {
+        $left = $Total
+        $weight = 0.0
+        for ($i = 0; $i -lt $count; $i++) { if ($fixed[$i]) { $left -= $Minimums[$i] } else { $weight += $Weights[$i] } }
+        $shares = for ($i = 0; $i -lt $count; $i++) { if ($fixed[$i]) { $Minimums[$i] } else { $left * $Weights[$i] / $weight } }
+        $short = @(for ($i = 0; $i -lt $count; $i++) { if (!$fixed[$i] -and $shares[$i] -lt $Minimums[$i]) { $i } })
+        if ($short.Count -eq 0) { return @($shares) }
+        foreach ($i in $short) { $fixed[$i] = $true }
+    }
+}
+
 # The header row keeps with the first body row, so it is never left alone at the foot of a page.
 # -KeepWithCaption keeps the last row with a caption written below the table.
 function Format-WordTable([object[]] $Rows, [string[]] $Alignments, $Config, [switch] $KeepWithCaption) {
@@ -536,17 +555,24 @@ function Format-WordTable([object[]] $Rows, [string[]] $Alignments, $Config, [sw
     # Use the longest visible cell, including the header. The square root and
     # length bounds keep even very long descriptions within a 4:1 width ratio.
     $weights = [double[]]::new($columns)
-    $totalWeight = 0.0
+    $minimums = [double[]]::new($columns)
+    $tableWidth = [int] ($Config.pageWidthInches * 1440)
     for ($column = 0; $column -lt $columns; $column++) {
         $length = 6
-        foreach ($row in $Rows) {
-            $length = [Math]::Max($length, (Get-InlinePlainText $row[$column] -IncludeReferences).Length)
-            if ($length -ge 96) { break }
+        $word = 0.0
+        for ($r = 0; $r -lt $Rows.Count; $r++) {
+            $text = Get-InlinePlainText $Rows[$r][$column] -IncludeReferences
+            $length = [Math]::Max($length, $text.Length)
+            # Word breaks lines at spaces and after hyphens, so the longest piece between them cannot wrap.
+            # Bold header text is about a tenth wider.
+            $longest = ($text -split '(?<=-)|\s+' | Measure-Object -Property Length -Maximum).Maximum
+            $word = [Math]::Max($word, $longest * $(if ($r -eq 0) { 1.1 } else { 1.0 }))
         }
         $weights[$column] = [Math]::Sqrt([Math]::Min(96, $length))
-        $totalWeight += $weights[$column]
+        # About 115 twips a character in a table cell, plus 216 twips of cell padding, and never most of the table.
+        $minimums[$column] = [Math]::Min(0.45 * $tableWidth, $word * 115 + 216)
     }
-    $tableWidth = [int] ($Config.pageWidthInches * 1440)
+    $shares = Get-ColumnShare -Weights $weights -Minimums $minimums -Total $tableWidth
     $widths = [int[]]::new($columns)
     $cumulative = 0.0
     $left = 0
@@ -555,8 +581,8 @@ function Format-WordTable([object[]] $Rows, [string[]] $Alignments, $Config, [sw
     [void] $xml.Append(('<w:tbl><w:tblPr><w:tblStyle w:val="{0}"/><w:tblW w:w="5000" w:type="pct"/><w:tblLayout w:type="fixed"/><w:tblLook w:val="04A0" w:firstRow="1" w:noVBand="1"/></w:tblPr><w:tblGrid>' -f $style))
     for ($i = 0; $i -lt $columns; $i++) {
         # Round boundaries so column widths sum to the section width in twips.
-        $cumulative += $weights[$i]
-        $right = [int] ($tableWidth * $cumulative / $totalWeight)
+        $cumulative += $shares[$i]
+        $right = [int] [Math]::Round($cumulative)
         $widths[$i] = $right - $left
         $left = $right
         [void] $xml.Append(('<w:gridCol w:w="{0}"/>' -f $widths[$i]))
