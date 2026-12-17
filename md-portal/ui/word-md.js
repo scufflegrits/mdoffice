@@ -53,10 +53,13 @@ function refreshWordMd() {
   $('extract-note').textContent = $('extract-images').checked
     ? `Pictures are saved in ${stem}_media. An existing ${stem}_media folder is replaced as a whole, or removed if the document has no pictures.`
     : `No pictures are saved, and an existing ${stem}_media folder is left as it is.`;
+  $('split-note').textContent = $('split-parts').checked
+    ? `${stem}.md lists the parts, and each top-level heading starts a file in ${stem}_parts, as the Markdown to Word tab expects for a split document. An existing ${stem}_parts folder is replaced as a whole.`
+    : `One Markdown file. An existing ${stem}_parts folder is left as it is.`;
   $('docx-hint').textContent = wm.file ? '' : 'Choose a Word document first.';
   $('convert-docx').disabled = wm.busy || !wm.file;
   $('convert-docx').textContent = wm.busy ? 'Converting…' : 'Convert';
-  for (const control of [$('choose-docx'), $('choose-md-folder'), $('use-source-folder'), $('extract-images')]) control.disabled = wm.busy;
+  for (const control of [$('choose-docx'), $('choose-md-folder'), $('use-source-folder'), $('extract-images'), $('split-parts')]) control.disabled = wm.busy;
 }
 
 function drawWordSteps() {
@@ -97,7 +100,9 @@ function ensureWordMdSetup() {
 function askToReplaceSet(result) {
   $('replace-set-text').textContent = `These are already in ${result.folder}. Replacing them cannot be undone.`;
   $('replace-set-items').replaceChildren(...result.items.map((item) => el('li', {
-    textContent: item.folder ? `${item.name} (will be replaced, or removed if the document has no pictures)` : `${item.name} (will be replaced)`,
+    textContent: !item.folder ? `${item.name} (will be replaced)`
+      : item.name.endsWith('_parts') ? `${item.name} (will be replaced as a whole)`
+        : `${item.name} (will be replaced, or removed if the document has no pictures)`,
   })));
   const dialog = $('replace-set');
   dialog.returnValue = 'cancel';
@@ -115,7 +120,7 @@ async function convertDocx() {
   try {
     const setup = await ensureWordMdSetup();
     if (!setup.ok) return;
-    const job = { file: wm.file.path, folder: outputFolder(), extractImages: $('extract-images').checked };
+    const job = { file: wm.file.path, folder: outputFolder(), extractImages: $('extract-images').checked, split: $('split-parts').checked };
     let result = await runWordStep(() => portal.convertToMarkdown({ ...job, replace: false }));
     // The server asks again if something new appeared while the question was open or while converting.
     while (result.exists) {
@@ -158,9 +163,11 @@ async function runWordStep(action) {
 function showConverted(result) {
   const files = [result.markdown, result.reviewFile];
   if (result.media) files.push(`${result.media} (pictures)`);
+  if (result.parts) files.push(`${result.parts} (one file per section)`);
   const notes = [];
   if (!result.media && !result.mediaLeftInPlace && $('extract-images').checked) notes.push('The document has no pictures to save.');
   if (result.mediaLeftInPlace) notes.push('Extract images was off, so the existing picture folder was left as it was. The Markdown does not link to it.');
+  if (result.partsLeftInPlace) notes.push(`Split was off, so the existing ${result.markdown.replace(/\.md$/, '')}_parts folder was left as it was. ${result.markdown} no longer lists it.`);
   const actions = [];
   if (wm.editor) {
     const open = el('button', { type: 'button', className: 'primary', textContent: `Open in ${wm.editor}` });
@@ -260,6 +267,7 @@ $('use-source-folder').addEventListener('click', async () => {
 });
 
 $('extract-images').addEventListener('change', refreshWordMd);
+$('split-parts').addEventListener('change', refreshWordMd);
 $('convert-docx').addEventListener('click', convertDocx);
 
 // Called by app.js with the result of start(), or picked up here if app.js got it first.

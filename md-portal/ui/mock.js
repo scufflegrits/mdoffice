@@ -140,7 +140,7 @@ window.portal = (() => {
         ? { ok: false, message: 'PowerShell 7 was not found on this PC. Install it, then try again.' }
         : { ok: true };
     },
-    async convertToMarkdown({ file, folder, extractImages, replace }) {
+    async convertToMarkdown({ file, folder, extractImages, split, replace }) {
       await wait(scenario.value === 'long' ? 9000 : 1500);
       const stem = file.split('\\').pop().replace(/\.docx$/i, '');
       const backups = scenario.value === 'leftover'
@@ -149,6 +149,7 @@ window.portal = (() => {
       if (scenario.value === 'exists' && !replace) {
         const items = [{ name: `${stem}.md`, folder: false }, { name: `${stem}.review.yaml`, folder: false }];
         if (extractImages) items.push({ name: `${stem}_media`, folder: true });
+        if (split) items.push({ name: `${stem}_parts`, folder: true });
         return { ok: false, exists: true, items, folder, backups };
       }
       if (scenario.value === 'publish') {
@@ -157,7 +158,8 @@ window.portal = (() => {
       lastMarkdown = { name: `${stem}.md`, folder, path: `${folder}\\${stem}.md` };
       return {
         ok: true, resultId: 'example-md', folder, markdown: `${stem}.md`, reviewFile: `${stem}.review.yaml`,
-        media: extractImages ? `${stem}_media` : null, mediaLeftInPlace: false, backups,
+        media: extractImages ? `${stem}_media` : null, mediaLeftInPlace: false,
+        parts: split ? `${stem}_parts` : null, partsLeftInPlace: false, backups,
         warnings: scenario.value === 'notes' ? [
           "Cover: the release still shows its placeholder. Set 'release' in the frontmatter.",
           "Comment 4 by Morgan Lee could not be matched to the Markdown. Its text is kept in the review sidecar without an anchor.",
