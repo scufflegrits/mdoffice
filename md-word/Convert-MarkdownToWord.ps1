@@ -529,7 +529,9 @@ function Split-TableRow([string] $Line) {
     if ($start -lt $row.Length) { $row.Substring($start).Trim().Replace('\|', '|') }
 }
 
-function Format-WordTable([object[]] $Rows, [string[]] $Alignments, $Config) {
+# The header row keeps with the first body row, so it is never left alone at the foot of a page.
+# -KeepWithCaption keeps the last row with a caption written below the table.
+function Format-WordTable([object[]] $Rows, [string[]] $Alignments, $Config, [switch] $KeepWithCaption) {
     $columns = $Rows[0].Count
     # Use the longest visible cell, including the header. The square root and
     # length bounds keep even very long descriptions within a 4:1 width ratio.
@@ -566,8 +568,9 @@ function Format-WordTable([object[]] $Rows, [string[]] $Alignments, $Config) {
         [void] $xml.Append('</w:trPr>')
         for ($column = 0; $column -lt $columns; $column++) {
             $runs = ConvertTo-InlineRun $Rows[$r][$column] -Bold:($r -eq 0)
+            $keep = ($r -eq 0 -and $Rows.Count -gt 1) -or ($KeepWithCaption -and $r -eq $Rows.Count - 1)
             [void] $xml.Append(('<w:tc><w:tcPr><w:tcW w:w="{0}" w:type="dxa"/></w:tcPr>' -f $widths[$column]))
-            [void] $xml.Append((Format-WordParagraph $Config.styles.cell $runs -Alignment $Alignments[$column]))
+            [void] $xml.Append((Format-WordParagraph $Config.styles.cell $runs -Alignment $Alignments[$column] -KeepNext:$keep))
             [void] $xml.Append('</w:tc>')
         }
         [void] $xml.Append('</w:tr>')
@@ -2340,7 +2343,7 @@ try {
                         ChapterStyle = $block['ChapterStyle']
                         Text = $block.Text
                         Style = $captionStyle
-                        KeepNext = $above -and $kind -eq 'figure'
+                        KeepNext = $above
                         NewPage = $above -and $newPage
                         Reference = if ($block.ContainsKey('Reference')) { $block.Reference } else { $null }
                     }
@@ -2348,7 +2351,7 @@ try {
                     if ($above) { [void] $body.Append($captionXml) }
                     if ($kind -eq 'table') {
                         if ($newPage -and -not $above) { [void] $body.Append((Format-WordParagraph $config.styles.body '' -NewPage)) }
-                        [void] $body.Append((Format-WordTable -Rows $block.Rows -Alignments $block.Alignments -Config $pageConfig))
+                        [void] $body.Append((Format-WordTable -Rows $block.Rows -Alignments $block.Alignments -Config $pageConfig -KeepWithCaption:(!$above)))
                     } else {
                         $image = @{ Id = $nextId++; Bytes = $block.Bytes; Alt = $block.Alt; Size = $block.Size }
                         $drawing = Add-Image -Image $image -Relations $rels -Zip $zip -Config $pageConfig -Stored $storedImages
