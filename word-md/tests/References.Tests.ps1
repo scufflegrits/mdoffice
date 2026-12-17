@@ -380,3 +380,29 @@ Describe 'Comments next to references' {
         $review.comments[0].unmappedReason | Should -BeNullOrEmpty
     }
 }
+
+Describe 'Reference names through md-word' -Skip:(!(Get-Module -ListAvailable powershell-yaml)) {
+    BeforeAll {
+        $script:MdWord = Join-Path $script:RepoRoot 'md-word/Convert-MarkdownToWord.ps1'
+        $script:Config = Join-Path $script:RepoRoot 'md-portal/templates/operations-report/template.json'
+    }
+
+    # md-word runs in its own process so its exit codes do not end Pester.
+    It 'recovers every reference in testdocs/<Example>.md with the same name' -ForEach @(
+        @{ Example = 'operations' }, @{ Example = 'appendices' }, @{ Example = 'headings' }, @{ Example = 'technical-report' }
+    ) {
+        $source = Join-Path $script:RepoRoot "testdocs/$Example.md"
+        $docx = Join-Path $TestDrive "$Example.docx"
+        & pwsh -NoProfile -File $MdWord $source $Config -NoReviewFile -Output $docx | Out-Null
+        $LASTEXITCODE | Should -Be 0
+        $result = Invoke-TestConversion -Docx $docx -ExtractImages
+        $expected = @([regex]::Matches([IO.File]::ReadAllText($source), '\[@[^\]]+\]') | ForEach-Object Value)
+        $expected.Count | Should -BeGreaterThan 0
+        @([regex]::Matches($result.Markdown, '\[@[^\]]+\]') | ForEach-Object Value) | Should -Be $expected
+        $result.Markdown | Should -Not -Match 'Section \[@'
+        @($result.Warnings | Where-Object { $_ -match 'reference|link' }) | Should -BeNullOrEmpty
+        $check = (& pwsh -NoProfile -File $MdWord $result.Path $Config -NoReviewFile -Check) -join "`n" | ConvertFrom-Json
+        $LASTEXITCODE | Should -Be 0
+        $check.problems.Count | Should -Be 0
+    }
+}

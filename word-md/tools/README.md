@@ -28,9 +28,8 @@ Lists each body paragraph, including table cells, with its style, list numbering
 ./word-md/tools/Test-RoundTrip.ps1 -OutputFolder ./rt -Template technical-memo -Example operations
 ```
 
-For each `testdocs` example, md-word makes a Word file, word-md converts it back with `-ExtractImages`, and md-word `-Check` validates the result. The frontmatter, headings and captions must match the original. word-md also writes a `.review.yaml` sidecar; this helper does not compare its comment records. Prints PASS or FAIL per example with any word-md warnings, and keeps every file in the output folder.
+For each `testdocs` example, md-word makes a Word file, word-md converts it back with `-ExtractImages`, and md-word `-Check` validates the result. The frontmatter, headings, captions and `[@name]` references must match the original. word-md also writes a `.review.yaml` sidecar; this helper does not compare its comment records. Prints PASS or FAIL per example with any word-md warnings, and keeps every file in the output folder.
 
 - It needs md-word's dependencies, including the `powershell-yaml` module.
 - It leaves out `mermaid.md`, which needs a browser.
-- References are not compared yet. Word cross-references still come back as plain text, so they pass the check without being recovered.
 - It is a quick manual check, not the full round-trip test suite planned in the [roadmap](../../ROADMAP.md).

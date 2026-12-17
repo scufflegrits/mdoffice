@@ -4,8 +4,8 @@
 Converts testdocs examples to Word with md-word, back with word-md, and checks the result with md-word.
 .DESCRIPTION
 For each example: md-word makes a .docx, word-md turns it back into Markdown with -ExtractImages, md-word
--Check validates that Markdown, and the frontmatter, heading and caption lines are compared with the
-original, in order. Frontmatter field order and quoting are ignored. Prints one line per example and writes everything to
+-Check validates that Markdown, and the frontmatter, heading and caption lines and the [@name] references are
+compared with the original, in order. Frontmatter field order and quoting are ignored. Prints one line per example and writes everything to
 -OutputFolder, which must not exist yet, so it can be inspected afterwards.
 
 Needs md-word's dependencies (the powershell-yaml module). Leaves out mermaid.md, which needs a browser.
@@ -30,13 +30,15 @@ $output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPat
 if (Test-Path -LiteralPath $output) { throw "Choose a folder that does not exist yet: $output" }
 [void] [IO.Directory]::CreateDirectory($output)
 
-# The lines that must survive: frontmatter fields in any order (quotes removed), then headings and captions in order.
+# The lines that must survive: frontmatter fields in any order (quotes removed), then headings and captions in order,
+# then every [@name] reference in order.
 function Get-Outline([string] $File) {
     $lines = @(Get-Content -LiteralPath $File)
     $end = if ($lines[0] -eq '---') { [Array]::IndexOf($lines, '---', 1) } else { -1 }
     $fields = if ($end -gt 0) { $lines[1..($end - 1)] | ForEach-Object { $_ -replace "^([a-z_]+): '(.*)'$", '$1: $2' -replace "''", "'" } | Sort-Object }
     $body = $lines[($end + 1)..($lines.Count - 1)] | Where-Object { $_ -match '^(#{1,7} |Table: |Figure: )' }
-    @($fields) + @($body)
+    $references = [regex]::Matches(($lines -join "`n"), '\[@[^\]]+\]') | ForEach-Object { "reference $($_.Value)" }
+    @($fields) + @($body) + @($references)
 }
 
 $failed = 0

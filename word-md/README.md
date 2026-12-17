@@ -39,6 +39,17 @@ If Word has a comment without a complete range in the document body, the convert
 
 The converter does not insert comments into Markdown, create Word comment bubbles, or resolve/reject comments. It preserves the Word comment text and stored author/initials/date. Word replies may be retained as separate comment records, but parent/reply relationships and resolved status are not currently recorded.
 
+## Cross-references
+
+A Word cross-reference to a heading or caption comes back as md-word's `[@name]`, so the reference stays live when the Markdown is converted to Word again. The name is made the way md-word makes it, from the heading or caption text: lower case, punctuation removed, spaces as hyphens, with any typed section number, `Appendix A:` label or `Table 1.` label left out. "3.2 Install the server" becomes `[@install-the-server]`.
+
+- **What is read.** `REF` fields, in either of Word's field forms, and links to a bookmark inside the document. Page numbers (`PAGEREF`), caption numbers (`SEQ`, `STYLEREF`) and the contents and exhibit lists are not references and keep their text.
+- **The word "Section".** md-word writes "Section " in front of a reference to an appendix subsection, a heading with a typed number or a numbered heading. word-md takes that word out before such a reference, so "See Section 3.2." becomes `See [@install-the-server].` and converts back with one "Section".
+- **Links.** A link becomes `[@name]` only when its words are what md-word would show, such as "Table 1" or the heading's text. Other wording is kept as plain text. Links to web and email addresses stay links. No `#fragment` links are written, because md-word rejects them.
+- **Kept as text, with a warning.** A reference that cannot be written as `[@name]` keeps the text Word showed. The warning gives the paragraph, the target and what to do. This covers a missing bookmark, a bookmark on ordinary text, a name two headings or captions share, a heading with no letters or digits, a figure whose picture could not be kept, references inside headings and captions (md-word does not allow them there), the `REF` switches `\p`, `\f` and `\d`, broken fields and links to Word's own contents bookmarks.
+- **Literal text.** Text in the document that merely looks like `[@name]` is escaped as `\[@name\]`, so md-word reads it as text.
+- **Comments.** Comment anchors are matched as Word showed each reference, so a comment on "see Section 3.2" still maps after the reference becomes `[@name]`.
+
 ## Tests and round trips
 
 Run the tests from the repository root:
