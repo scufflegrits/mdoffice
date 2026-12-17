@@ -1025,8 +1025,10 @@ try {
     foreach ($paragraph in $doc.SelectNodes('/w:document/w:body//w:p', $ns)) { $paragraphNumbers[$paragraph] = $paragraphNumbers.Count + 1 }
     $index = New-WordDocumentIndex $zip
     $model = Read-WordDocument $doc
-    $markdown = Expand-ReferenceMarkers (ConvertTo-MarkdownDocument $model $directory)
-    $model.Comments = @(Read-WordComments $zip $doc $markdown)
+    $marked = ConvertTo-MarkdownDocument $model $directory
+    $markdown = Expand-ReferenceMarkers $marked
+    # Comments quote Word's text, so anchors are matched where each reference reads as Word showed it.
+    $model.Comments = @(Read-WordComments $zip $doc (Expand-ReferenceMarkers $marked -Shown))
     $reviewYaml = ConvertTo-ReviewYaml $model.Comments
     foreach ($path in @($destination, $reviewDestination) + @($model.Images.Values)) {
         if ([IO.Directory]::Exists($path)) { throw "A directory exists at $path" }

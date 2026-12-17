@@ -344,3 +344,39 @@ Describe 'References kept as text' {
         $result.Warnings[1] | Should -Match 'has no shown text'
     }
 }
+
+Describe 'Comments next to references' {
+    BeforeAll {
+        function script:Get-Run([string] $Text) { "<w:r><w:t xml:space=""preserve"">$([Security.SecurityElement]::Escape($Text))</w:t></w:r>" }
+        function script:Get-Ref([string] $Bookmark, [string] $Shown) {
+            '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' + "<w:r><w:instrText xml:space=""preserve""> REF $Bookmark \h </w:instrText></w:r>" +
+            '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' + (Get-Run $Shown) + '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+        }
+        $script:Target = '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>' + (Get-Run '3 Setup') + '</w:p>' +
+            '<w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:bookmarkStart w:id="9" w:name="_Ref1"/>' + (Get-Run '3.2 Installation') + '<w:bookmarkEnd w:id="9"/></w:p>'
+        $script:Comment = '<w:comment w:id="0" w:author="Reviewer" w:initials="R" w:date="2026-12-16T10:00:00Z"><w:p><w:r><w:t>Check this.</w:t></w:r></w:p></w:comment>'
+        function script:Get-Review($Result) {
+            Import-Module powershell-yaml
+            Get-Content -LiteralPath ([IO.Path]::ChangeExtension($Result.Path, '.review.yaml')) -Raw | ConvertFrom-Yaml
+        }
+    }
+
+    It 'maps a comment whose selected text includes a reference' -Skip:(!(Get-Module -ListAvailable powershell-yaml)) {
+        $body = $Target + "<w:p>$(Get-Run 'Before you start, ')<w:commentRangeStart w:id=""0""/>$(Get-Run 'read Section ')$(Get-Ref '_Ref1' '3.2')<w:commentRangeEnd w:id=""0""/>$(Get-Run ' twice.')</w:p>"
+        $result = Convert-References $body -Comments $Comment
+        $result.Markdown | Should -Match '(?m)^Before you start, read \[@installation\] twice\.$'
+        $review = Get-Review $result
+        $review.comments[0].anchor.quote | Should -Be 'read Section 3.2'
+        $review.comments[0].unmappedReason | Should -BeNullOrEmpty
+        $result.Warnings | Should -BeNullOrEmpty
+    }
+
+    It 'maps a comment whose context includes a reference' -Skip:(!(Get-Module -ListAvailable powershell-yaml)) {
+        $body = $Target + "<w:p>$(Get-Run 'See ')$(Get-Ref '_Ref1' 'Installation')$(Get-Run ' and ')<w:commentRangeStart w:id=""0""/>$(Get-Run 'then restart')<w:commentRangeEnd w:id=""0""/>$(Get-Run '. Then restart again.')</w:p>"
+        $result = Convert-References $body -Comments $Comment
+        $result.Markdown | Should -Match '(?m)^See \[@installation\] and then restart\. Then restart again\.$'
+        $review = Get-Review $result
+        $review.comments[0].anchor.prefix | Should -Match 'See Installation and $'
+        $review.comments[0].unmappedReason | Should -BeNullOrEmpty
+    }
+}
