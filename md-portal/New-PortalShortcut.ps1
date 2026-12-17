@@ -40,7 +40,7 @@ try {
     $link.Arguments = '"' + (Join-Path $PSScriptRoot 'server.py') + '"'
     $link.WorkingDirectory = $PSScriptRoot
     $link.IconLocation = (Join-Path $PSScriptRoot 'icons\portal.ico') + ',0'
-    $link.Description = 'Convert a Markdown file into a Word document'
+    $link.Description = 'Convert Markdown to Word, or Word back to Markdown'
     $link.Save()
 } finally {
     [void] [Runtime.InteropServices.Marshal]::ReleaseComObject($shell)

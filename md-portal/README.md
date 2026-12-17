@@ -1,8 +1,8 @@
 # md-portal
 
-A small web page that turns a Markdown file into a Word document matching an approved template. Pick a template by its cover, pick your file, and click Convert.
+A small web page that turns a Markdown file into a Word document matching an approved template, or a Word document back into Markdown. Pick a template by its cover, pick your file, and click Convert.
 
-It is the front end for [md-word](../md-word/README.md), the PowerShell converter that does the actual work.
+It is the front end for [md-word](../md-word/README.md) and [word-md](../word-md/README.md), the PowerShell converters that do the actual work.
 
 **Status:** proof of concept. The portal server and converter have been tested together on a Mac and a Windows 11 lab VM. Managed Windows validation is pending.
 
@@ -38,6 +38,21 @@ Behind the page, a Python server running only on your PC opens the file windows 
 
 The server accepts connections only from your own PC, and only from the page it opened.
 
+### Word to Markdown
+
+The **Word to Markdown** tab turns a `.docx` back into Markdown with word-md.
+
+1. Browse to the Word document.
+2. Choose where to save. The portal remembers the folder you chose last time, even after a restart; until you choose one, it saves beside the Word document. **Use the Word document's folder** switches back and remembers that choice.
+3. Leave **Extract images** on to save the pictures beside the Markdown, then click Convert.
+
+The result is `<name>.md`, its review sidecar `<name>.review.yaml` with any Word comments, and the pictures in `<name>_media`: the names the Markdown to Word tab expects, so the files can go straight back. Nothing else in the folder is touched.
+
+- **Nothing is replaced without asking.** If any of those files is already there, the page lists them before converting. The picture folder is replaced as a whole, or removed if the new document has no pictures. With **Extract images** off, an existing picture folder is left as it is.
+- **Safe replacement.** The portal converts into a hidden `.word-md-staging-…` folder first, moves the old files into a `.word-md-backup-…` folder, moves the new ones in, and only then deletes the backup. If something fails, the old files are put back. If even that fails, the page says where the backup is. A backup left by a crash is listed on the next conversion in that folder, with an offer to remove it.
+- **Notes from the converter** are listed under the result, for example a cover field that still shows its placeholder or a comment it could not place. They do not mean the conversion failed.
+- **Open in VS Code** opens the Markdown file; **Open folder** shows it in the folder.
+
 ### Mermaid diagrams
 
 Use the [converter templates and instructions](../md-word/README.md#running-mermaid-checks). A standalone check discards the pictures. During conversion the portal holds them for the save step, including the overwrite prompt. The converter redraws changed diagrams. Cancelling releases the job, and abandoned jobs expire after 15 minutes. A warning about missing project Python means the diagram style rules were skipped.
@@ -48,7 +63,7 @@ To set up a new Windows PC from the project's ZIP file, follow the checklist in 
 
 The first time on a PC, set up the project's Python. In PowerShell 7, from the project folder, run `pwsh runtime/Get-Python.ps1`. See [`../runtime/README.md`](../runtime/README.md). If it is missing, the portal says so and does not start.
 
-- **Windows:** run `pwsh New-PortalShortcut.ps1` once, then double-click **Markdown to Word** on the desktop. The shortcut starts the portal with the project's `pythonw.exe`, which has no window, so nothing extra appears on screen or in the taskbar. To see the portal's messages instead, for example when something goes wrong, double-click `start-portal.cmd`.
+- **Windows:** run `pwsh New-PortalShortcut.ps1` once, then double-click **Markdown to Word** on the desktop. The shortcut opens both tabs. The shortcut starts the portal with the project's `pythonw.exe`, which has no window, so nothing extra appears on screen or in the taskbar. To see the portal's messages instead, for example when something goes wrong, double-click `start-portal.cmd`.
 - **Command line:** `python server.py` (`python3` on a Mac). Started with any other Python, it starts again on the project's own. For a quick try without it, add `--any-python`.
 
 Click **Quit** on the page to stop it. Closing the browser leaves it running. Starting it again only opens the page again.
@@ -59,11 +74,12 @@ To see every outcome without converting anything, open [`ui/index.html`](ui/inde
 
 ## Settings
 
-The portal looks for `../md-word/Convert-MarkdownToWord.ps1`, `templates/` and `../md-word/sample.md`, the example document. To use others, create `config.json` beside `server.py`. Git ignores it.
+The portal looks for `../md-word/Convert-MarkdownToWord.ps1`, `../word-md/Convert-WordDocumentToMarkdown.ps1`, `templates/` and `../md-word/sample.md`, the example document. To use others, create `config.json` beside `server.py`. Git ignores it.
 
 ~~~json
 {
   "converter": "C:/Tools/md-word/Convert-MarkdownToWord.ps1",
+  "wordMdConverter": "C:/Tools/word-md/Convert-WordDocumentToMarkdown.ps1",
   "templates": "C:/Tools/templates",
   "example": "C:/Tools/md-word/example/example.md"
 }
@@ -94,6 +110,7 @@ The first version is a proof of concept for one person's PC, with templates stor
 | --- | --- |
 | `server.py` | The local server |
 | `dialogs.py` | Opens the file and folder windows |
+| `publish.py` | Puts the Word to Markdown results in place as one set, with a backup and rollback |
 | `New-PortalShortcut.ps1` | Puts a **Markdown to Word** shortcut on the Windows desktop |
 | `start-portal.cmd` | Starts the portal with a window that shows its messages |
 | `icons/` | The portal's icon, and `make_icons.py`, which draws it |

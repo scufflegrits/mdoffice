@@ -8,6 +8,7 @@ See the [project roadmap](../ROADMAP.md) for priorities across the portal and co
 
 ## Delivered in the proof of concept
 
+- **Word to Markdown.** A second tab runs word-md: choose a `.docx` and a remembered output folder, confirm before anything is replaced, and get the Markdown, its review sidecar and its pictures as one set.
 - **Mermaid figures.** The converter renders diagrams locally. The portal reports check results and reuses the pictures during the same conversion job.
 - **Template supplements.** The portal identifies available supplements, lets the user leave one out and shows the changes reported by the converter. Current support covers paragraph and character styles.
 
@@ -93,7 +94,7 @@ Fetching images belongs in the md-word converter, not the portal, so the command
 
 ### PowerPoint
 
-The portal is named and structured so that another converter can sit behind it. Each converter takes a Markdown file and a template, and returns a finished file or a list of problems.
+The portal is structured so that another converter can sit behind it: md-word and word-md already share the wrapper. A converter takes an input file and explicit output paths, plus a template where it needs one (word-md does not), and returns a finished file, warnings, or a list of problems. See "Converter contract" in `CLAUDE.md`.
 
 Slides need their own Markdown rules, such as a new slide at each heading. A long document will not turn into a good slide deck by itself.
 

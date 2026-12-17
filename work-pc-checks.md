@@ -89,6 +89,23 @@ Start the portal from the **Markdown to Word** desktop shortcut.
 | **Quit** | The page says the portal has stopped. In Task Manager, no `pythonw.exe` is left. | | |
 | Security software | No alert or block from the security software at any point | | |
 
+The portal's converter wrapper changed on 2026-12-16 (it now returns converter warnings), so run the checks above again even if they passed before.
+
+Then the **Word to Markdown** tab, with a Word document made above and an output folder whose path has spaces:
+
+| Check | Expected | Result | Notes |
+| --- | --- | --- | --- |
+| **PowerShell** step | Green when the tab first opens | | |
+| **Browse...** for the Word document | Offers only Word documents (`.docx`), in front of the browser | | |
+| Convert | **Markdown files** goes green; the `.md`, `.review.yaml` and `_media` folder are in the chosen folder, and the pictures show in VS Code's preview | | |
+| Convert again | The page lists the three items and asks first. **Keep them** changes nothing. **Replace** replaces them | | |
+| Replace while the `.md` is open in an editor that locks it, or read-only | The page says the files could not be put in place and the old ones were kept. No `.word-md-` folder is left | | |
+| **Open folder** | File Explorer opens in front, with the Markdown file selected, also with spaces in the path | | |
+| **Open in VS Code** | VS Code opens the Markdown file, in front | | |
+| Restart the portal | The tab shows the output folder chosen last time | | |
+| Output folder in OneDrive | Converting and replacing work; no `.word-md-` folder is left afterwards | | |
+| **Markdown to Word** after it | Converting the new Markdown back to Word works, and that tab's **Open in Word** opens the Word file | | |
+
 ## 4. Word
 
 Open the Word file made in section 3. Follow the [manual field update steps](md-word/docs/finish.md#manual-steps), including the headers and footers, and compare it with the template.

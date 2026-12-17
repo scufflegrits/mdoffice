@@ -129,6 +129,8 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | Open in Word, Open folder | Cannot | Pass |  | Partly (lab VM) | Open folder opens the right folder with the file selected, in front of Edge, after the fix that brings it to the front. Word is not installed on the VM, so Open in Word brought up Windows' "How do you want to open this file?" picker; it is not known yet whether Word comes to the front. Try it on a work PC. |
 | Existing Word file: ask before replacing | Pass | Pass |  |  | A file open in Word not tried |
 | Desktop shortcut with no window (`New-PortalShortcut.ps1`) | Cannot | Cannot |  | Pass (lab VM) | The shortcut runs `pythonw.exe`: no console or Terminal window, nothing in the taskbar, one process. With Edge closed, the shortcut again reopened the page on the running portal and left no second process. Quit stopped it and removed `running.json`. |
+| Word to Markdown tab | Pass | Pass |  |  | 2026-12-16. 24 unittests with the real md-word and word-md: plain, pictured and commented documents, the same Markdown as the command line, asking before replacing, asking again when a file appears, picture folder rules, injected publish and rollback failures, a converter failure and a timeout, leftover folders, the shared lock, the remembered folder, and separate results. Driven in headless Brave against the real server: convert, the replace dialog, replace. Not yet on Windows. |
+| Safe replacement (`publish.py`) | Pass |  |  |  | 9 unittests, with injected move failures. |
 | Page numbers step | Not built | Not built |  |  | Shows the manual steps |
 | Add or replace a template | Not built | Not built |  |  | On the roadmap |
 

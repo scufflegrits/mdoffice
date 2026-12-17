@@ -1,12 +1,12 @@
 # md-portal
 
-A small web page, running on the engineer's own PC, that converts a Markdown file into a Word document without the engineer touching PowerShell.
+A small web page, running on the engineer's own PC, that converts a Markdown file into a Word document, or a Word document back into Markdown, without the engineer touching PowerShell.
 
 ## Read this first
 
 - **This is a proof of concept. Keep it small.** Build only what is under "Proof of concept". Everything else belongs in `md-portal-roadmap.md`.
 - **Do not build roadmap items** unless the user asks for one by name. If a new idea comes up, suggest a roadmap entry and carry on.
-- **The portal is a front end, not a converter.** It runs the existing md-word PowerShell script. Never copy or rewrite conversion logic in Python.
+- **The portal is a front end, not a converter.** It runs the existing md-word and word-md PowerShell scripts. Never copy or rewrite conversion logic in Python.
 - The md-word code in this repository is an older snapshot. Read the script you actually have for its real parameters and behavior.
 - **This repository is public and one-way.** Never push from the development copy to it, and never put real templates, documents, names or server paths in it.
 - The user's current instruction beats this file.
@@ -69,6 +69,8 @@ The page, the server and the sample templates are built and work on a Mac with t
 - **Full check.** The portal uses the converter's `-Check` parameter if it has one, and expects JSON: `{"problems": [{"file": "...", "line": 1, "message": "..."}]}`. The converter in this repository has it. If the development copy does not, the portal does a trial conversion in a temporary folder, which finds only the first problem.
 - **Template supplements.** Built on 2026-12-13. A template with a `supplement.json` beside its JSON shows a **Use supplement** tick box under its cover, ticked each time the page opens. Clearing it passes the converter's `-NoSupplement`; a converter without that parameter gets a clear message instead. A passed check says what the supplement changes. The portal only reads that from the converter's `-Check` JSON. See "Template supplements" in `../md-word/CLAUDE.md`.
 - **Real templates.** The covers and templates here are samples. Keep real ones outside the repository and point `config.json` at them.
+- **Word to Markdown tab.** Built on 2026-12-16 at the user's request. It runs `../word-md/Convert-WordDocumentToMarkdown.ps1`. The output folder is remembered apart from the Word save folder; the Markdown, review sidecar and picture folder are one set, checked and confirmed before converting, converted into a staging folder and put in place by `publish.py`. See "Word to Markdown" in `ui/README.md`. Tested on a Mac with the real converters and in headless Brave. Still to check on Windows: Explorer's **Open folder** with spaces in the path, a locked file during replacement, and an output folder in OneDrive.
+- **One conversion at a time.** A check or conversion of either kind is refused, not queued, while another runs. The two tabs share the lock.
 
 **To connect the development converter:** set its path in `config.json`, then run `python -m unittest discover tests` on the project's Python. The tests use the converter in `../md-word/`, so expect to update them as it changes.
 
@@ -152,6 +154,17 @@ The server can read and write files as the engineer, so other programs and web p
 - Reject requests whose `Host` or `Origin` is not the portal's own address.
 - **Open in Word** and **Open folder** work only on the result of the latest conversion, not on any path sent by the page.
 - Do not write document content to logs.
+
+## Converter contract
+
+Every converter the portal runs goes through `run-converter.ps1`, so a new one (the template extractor, PowerPoint) fits without changing the wrapper. A converter must:
+
+- Take named parameters, with explicit output paths. The portal chooses every path; nothing is written beside the input unless the portal asks.
+- Fail by throwing, or with a non-zero exit code. The wrapper turns either into `ok: false` with the message.
+- Give guidance with `Write-Warning`. The wrapper returns warnings in `warnings`, apart from the output, and a warning is never a failure.
+- Never prompt. The portal runs PowerShell with `-NonInteractive`.
+- Name the modules it needs. The portal's setup check sends them in the request (`modules`), and the wrapper reports which are installed.
+- Own any Office application it starts. Word or PowerPoint started through COM is not a child of PowerShell, so the portal's 30-minute timeout cannot stop it. The converter records the instance it started, closes only that one, and has its own time limit shorter than the portal's. See `../md-word/docs/finish.md`.
 
 ## Keep the future possible, without building it
 
