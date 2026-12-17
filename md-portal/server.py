@@ -175,13 +175,18 @@ def find_powershell():
     return found
 
 
-def run_powershell(script, parameters=None):
+def run_powershell(script, parameters=None, modules=()):
+    """Runs a converter through run-converter.ps1. Without parameters, it reports the converter's parameters
+    and which of the named modules are installed. The reply's 'warnings' holds the converter's Write-Warning
+    messages, apart from its output."""
     powershell = find_powershell()
     if not powershell:
         raise Problem('PowerShell 7 was not found on this PC. Install it, then try again.')
     job = {'script': str(script)}
     if parameters is not None:
         job['parameters'] = parameters
+    if modules:
+        job['modules'] = list(modules)
     request = base64.b64encode(json.dumps(job).encode('utf-8')).decode('ascii')
     try:
         done = subprocess.run([powershell, '-NoProfile', '-NonInteractive', '-File', str(HERE / 'run-converter.ps1'), request],
@@ -447,7 +452,7 @@ class Portal:
     def checkSetup(self):
         if not self.converter.is_file():
             raise Problem(f'The converter was not found: {self.converter}')
-        found = run_powershell(self.converter)
+        found = run_powershell(self.converter, modules=['powershell-yaml'])
         if not found['ok']:
             raise Problem('The converter could not be read. ' + found['message'])
         if 'powershell-yaml' not in found.get('modules', []):

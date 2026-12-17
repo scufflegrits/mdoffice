@@ -487,3 +487,38 @@ class SupplementCheckTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+@unittest.skipUnless(portal_server.find_powershell(), 'PowerShell 7 is not installed')
+class ConverterWrapperTest(unittest.TestCase):
+    """run-converter.ps1, which runs every converter for the server."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.folder = Path(temporary.name)
+
+    def script(self, text):
+        path = self.folder / 'converter with spaces.ps1'
+        path.write_text(text, encoding='utf-8')
+        return path
+
+    def test_warnings_come_back_apart_from_the_output(self):
+        path = self.script("param([string] $Name)\nWrite-Warning \"Check $Name.\"\n'done'\nWrite-Warning 'Second.'\nWrite-Host 'noise'\n")
+        result = portal_server.run_powershell(path, {'Name': 'the title'})
+        self.assertTrue(result['ok'])
+        self.assertEqual(result['output'], 'done')
+        self.assertEqual(result['warnings'], ['Check the title.', 'Second.'])
+
+    def test_a_converter_that_throws_fails_and_keeps_its_warnings_out_of_the_message(self):
+        path = self.script("Write-Warning 'Before.'\nthrow 'The Word file could not be read.'\n")
+        result = portal_server.run_powershell(path, {})
+        self.assertFalse(result['ok'])
+        self.assertEqual(result['message'], 'The Word file could not be read.')
+
+    def test_reports_only_the_modules_asked_for(self):
+        path = self.script('param([switch] $ExtractImages)\n')
+        self.assertEqual(portal_server.run_powershell(path)['modules'], [])
+        result = portal_server.run_powershell(path, modules=['no-such-module-here'])
+        self.assertIn('ExtractImages', result['parameters'])
+        self.assertEqual(result['modules'], [])
