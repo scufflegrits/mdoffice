@@ -18,6 +18,7 @@ window.portal = (() => {
   ];
   const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
   const say = (text) => { document.getElementById('mock-note').textContent = text; };
+  let lastMarkdown = null; // The Markdown the last Word to Markdown conversion pretended to save.
 
   const bar = document.createElement('div');
   bar.innerHTML = `
@@ -153,6 +154,7 @@ window.portal = (() => {
       if (scenario.value === 'publish') {
         return { ok: false, message: `The new files could not be put in place (Access is denied: ${folder}\\${stem}.md). The old ones were left as they were.` };
       }
+      lastMarkdown = { name: `${stem}.md`, folder, path: `${folder}\\${stem}.md` };
       return {
         ok: true, resultId: 'example-md', folder, markdown: `${stem}.md`, reviewFile: `${stem}.review.yaml`,
         media: extractImages ? `${stem}_media` : null, mediaLeftInPlace: false, backups,
@@ -165,6 +167,7 @@ window.portal = (() => {
     async removeBackup() { say('The backup folder would be removed now.'); },
     async openMarkdown() { say('VS Code would open the Markdown file now.'); },
     async openMarkdownFolder() { say('The folder would open now, with the Markdown file selected.'); },
+    async useMarkdownResult() { return lastMarkdown; },
     async openProblem(index) { say(`VS Code would open the file at problem ${index + 1} now.`); },
     async openInWord() { say('Word would open the file now.'); },
     async openFolder() { say('The folder would open now.'); },

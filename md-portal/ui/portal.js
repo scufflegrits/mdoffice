@@ -58,6 +58,7 @@ if (location.protocol === 'file:') {
     removeBackup: (backupId) => call('removeBackup', { backupId }),
     openMarkdown: (resultId) => call('openMarkdown', { resultId }),
     openMarkdownFolder: (resultId) => call('openMarkdownFolder', { resultId }),
+    useMarkdownResult: (resultId) => call('useMarkdownResult', { resultId }),
     quit: () => call('quit'),
   };
 }

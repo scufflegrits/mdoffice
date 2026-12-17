@@ -170,6 +170,17 @@ function showConverted(result) {
   const folder = el('button', { type: 'button', textContent: 'Open folder' });
   folder.addEventListener('click', () => wordAttempt(() => portal.openMarkdownFolder(result.resultId)));
   actions.push(folder);
+  // Selects the new Markdown on the other tab, as Browse would. The engineer still chooses the template and
+  // where to save, and the usual check and question about replacing a Word file still come first.
+  const back = el('button', { type: 'button', textContent: 'Convert back to Word' });
+  back.addEventListener('click', async () => {
+    const file = await wordAttempt(() => portal.useMarkdownResult(result.resultId));
+    if (!file) return;
+    showTab('word');
+    useFile(file);
+    $('choose-file').focus();
+  });
+  actions.push(back);
   wordOutcome('good',
     el('h2', { textContent: `Saved ${result.markdown}` }),
     el('p', { className: 'where', textContent: result.folder }),

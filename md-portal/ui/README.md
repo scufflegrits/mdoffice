@@ -71,6 +71,7 @@ The second tab runs word-md. It has two steps along the bottom, **PowerShell** a
 | `convertToMarkdown({ file, folder, extractImages, replace, confirmed })` | See below |
 | `removeBackup(backupId)` | `{ ok: true }`. Removes a leftover backup folder the last answer listed. |
 | `openMarkdown(resultId)`, `openMarkdownFolder(resultId)` | Nothing. VS Code with the Markdown file, or the folder with the file selected. Latest Word to Markdown result only. |
+| `useMarkdownResult(resultId)` | `{ name, folder, path }` for the Markdown file, as `chooseFile()` returns. **Convert back to Word** calls it, then shows the Markdown to Word tab with that file selected. It converts nothing and does not change the remembered Markdown folder. Latest Word to Markdown result only. |
 
 - **Output folder.** It starts as `wordMd.folder` from `start()`. Without one, the page shows the Word document's folder and sends that; it is not remembered until **Browse** or **Use the Word document's folder** is clicked. Choosing another Word document does not change the folder.
 - **Output set.** `<stem>.md`, `<stem>.review.yaml` and, with **Extract images**, `<stem>_media`: the converter's own names. Nothing else in the folder is touched. With **Extract images** off, the picture folder is not part of the set and is left as it is.
