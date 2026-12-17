@@ -567,6 +567,9 @@ function Test-AppendixHeading($Node, [string] $StyleId) {
 function Test-HeadingOrder($Blocks) {
     $previous = 0
     $inAppendix = $false
+    $counts = [int[]]::new($maxHeadingLevel + 1)
+    $appendixCount = 0
+    $letter = ''
     foreach ($block in $Blocks) {
         if ($block.Type -ne 'Heading') { continue }
         if ($block.Level -gt $previous + 1) {
@@ -673,6 +676,9 @@ function Get-ReferenceTargets($Document, $Blocks) {
         Names = @{}
     }
     $inAppendix = $false
+    $counts = [int[]]::new($maxHeadingLevel + 1)
+    $appendixCount = 0
+    $letter = ''
     foreach ($block in $Blocks) {
         if ($block.Source -is [Xml.XmlNode] -and !$targets.Blocks.ContainsKey($block.Source)) { $targets.Blocks[$block.Source] = $block }
         $target = $null
@@ -686,10 +692,25 @@ function Get-ReferenceTargets($Document, $Blocks) {
             # which shows "Appendix A", or an unnumbered heading, which shows its text.
             $prefix = if ($inAppendix) { $block.Level -gt 1 }
                 else { $parts.Kind -eq 'number' -or [bool](Get-ParagraphNumbering $block.Source ([string](Get-Val $block.Source 'w:pPr/w:pStyle'))) }
-            $target = @{ Kind = 'heading'; Name = ConvertTo-ReferenceName $parts.Rest; Text = $block.Text; Source = $block.Source; Prefix = $prefix }
+            # md-word's number for the heading, as a reference to it shows it: "3.2", "Appendix A" or "A.1".
+            if ($block.Appendix) {
+                $appendixCount++
+                $letter = ([string][char](65 + (($appendixCount - 1) % 26))) * [int][Math]::Ceiling($appendixCount / 26)
+            }
+            $counts[$block.Level]++
+            for ($k = $block.Level + 1; $k -lt $counts.Count; $k++) { $counts[$k] = 0 }
+            $number = if (!$inAppendix) { $counts[1..$block.Level] -join '.' }
+                elseif ($block.Level -eq 1) { "Appendix $letter" }
+                else { "$letter." + ($counts[2..$block.Level] -join '.') }
+            $shown = @($block.Text, $number)
+            if ($parts.Kind -eq 'number') { $shown += $parts.Prefix.TrimEnd('.') }
+            $target = @{ Kind = 'heading'; Name = ConvertTo-ReferenceName $parts.Rest; Text = $block.Text; Source = $block.Source; Prefix = $prefix; Shown = $shown }
         } elseif ($block.ContainsKey('Caption') -and $block.CaptionSource) {
             $kind = if ($block.Type -eq 'Table') { 'table' } else { 'figure' }
-            $target = @{ Kind = $kind; Name = ConvertTo-ReferenceName $block.Caption; Text = $block.CaptionText; Source = $block.CaptionSource }
+            # A reference to a caption shows its label and number, such as "Table B-1".
+            $label = $block.CaptionText.Trim()
+            $label = ($label.Substring(0, $label.Length - $block.Caption.Length) -replace '[\s.:\-\u2013\u2014]+$', '').Trim()
+            $target = @{ Kind = $kind; Name = ConvertTo-ReferenceName $block.Caption; Text = $block.CaptionText; Source = $block.CaptionSource; Prefix = $false; Shown = @($label) }
         }
         if (!$target) { continue }
         $targets.Paragraphs[$target.Source] = $target
@@ -723,6 +744,9 @@ function Resolve-ReferenceItem($Item, $Targets, [string] $Context) {
     $target = $null
     if ($reference.Problem) { $problem = "$what $($reference.Problem)." }
     elseif (!$reference.Bookmark) { $problem = "$what names no bookmark." }
+    elseif ($reference.Kind -eq 'Link' -and $reference.Bookmark -like '_Toc*') {
+        $problem = "$what goes to a contents bookmark Word made ('$($reference.Bookmark)'), not to a reference md-word can write."
+    }
     elseif (!$Targets.Bookmarks.TryGetValue($reference.Bookmark, [ref] $paragraph)) {
         $problem = "$what points to bookmark '$($reference.Bookmark)', which is not in the document."
     } elseif (!$Targets.Paragraphs.TryGetValue($paragraph, [ref] $target)) {
@@ -737,6 +761,15 @@ function Resolve-ReferenceItem($Item, $Targets, [string] $Context) {
     } elseif ($Targets.Names[$target.Name].Count -gt 1) {
         $problem = "$what points to $($target.Kind) '$($target.Text)', but more than one heading or caption is named '$($target.Name)'. Reword one of them, then add [@$($target.Name)]."
         $keep = 'Its text was kept.'
+    }
+    if (!$problem -and $reference.Kind -eq 'Link') {
+        # [@name] shows md-word's own wording, so a link with other words keeps them, as text.
+        $words = $shown -replace '\s+', ' '
+        if ($target.Prefix -and $words -match '^Section[ \u00A0](.+)$') { $words = $Matches[1] }
+        if ($words -cnotin @($target.Shown | ForEach-Object { ([string] $_).Trim() -replace '\s+', ' ' })) {
+            $problem = "$what goes to $($target.Kind) '$($target.Text)', but [@$($target.Name)] would show md-word's wording instead of '$shown'."
+            $keep = "Its words were kept as text; replace them with [@$($target.Name)] if a live reference matters more than the wording."
+        }
     }
     if ($problem) {
         Write-Warning "${where}: $problem $keep"

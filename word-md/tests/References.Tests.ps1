@@ -235,3 +235,52 @@ Describe 'Section prefix' {
         [regex]::Matches($xml, '>Section <').Count | Should -Be 1
     }
 }
+
+Describe 'Internal links' {
+    BeforeAll {
+        function script:Get-Run([string] $Text) { "<w:r><w:t xml:space=""preserve"">$([Security.SecurityElement]::Escape($Text))</w:t></w:r>" }
+        function script:Get-Bookmarked([string] $Text, [string] $Style, [string] $Bookmark, [int] $Id = 1) {
+            "<w:p><w:pPr><w:pStyle w:val=""$Style""/></w:pPr><w:bookmarkStart w:id=""$Id"" w:name=""$Bookmark""/>$(Get-Run $Text)<w:bookmarkEnd w:id=""$Id""/></w:p>"
+        }
+        function script:Get-Link([string] $Anchor, [string] $Text) { "<w:hyperlink w:anchor=""$Anchor"">$(Get-Run $Text)</w:hyperlink>" }
+        function script:Get-LastLine([string] $Markdown) { (Get-TestBody $Markdown) -split "`n" | Select-Object -Last 1 }
+        $script:Caption = "<w:p><w:pPr><w:pStyle w:val=""TableCaption""/></w:pPr><w:bookmarkStart w:id=""5"" w:name=""PortsTable""/>$(Get-Run 'Table 1')<w:bookmarkEnd w:id=""5""/>$(Get-Run '. Required ports')</w:p>" + (Get-TestTable @(, @('Port', 'Use')))
+    }
+
+    It 'writes a link to a heading that shows its text as [@name]' {
+        $result = Convert-References ((Get-Bookmarked 'Routes' 'Heading1' 'routes') + "<w:p>$(Get-Run 'See ')$(Get-Link 'routes' 'Routes').</w:p>")
+        Get-LastLine $result.Markdown | Should -Be 'See [@routes]'
+        $result.Warnings | Should -BeNullOrEmpty
+    }
+
+    It 'writes a link showing a caption label, or a typed section number, as [@name]' {
+        $body = (Get-TestParagraph '3 Setup' 'Heading1') + (Get-Bookmarked '3.2 Installation' 'Heading2' 'install' 2) + $Caption +
+            "<w:p>$(Get-Run 'Use ')$(Get-Link 'PortsTable' 'Table 1')$(Get-Run ' and ')$(Get-Link 'install' 'Section 3.2')</w:p>"
+        $result = Convert-References $body
+        Get-LastLine $result.Markdown | Should -Be 'Use [@required-ports] and [@installation]'
+        $result.Warnings | Should -BeNullOrEmpty
+    }
+
+    It 'keeps other link wording as text without a fragment link, with a warning' {
+        $result = Convert-References ((Get-Bookmarked 'Routes' 'Heading1' 'routes') + "<w:p>$(Get-Link 'routes' 'the routing rules')</w:p>")
+        Get-LastLine $result.Markdown | Should -Be 'the routing rules'
+        $result.Markdown | Should -Not -Match '\]\(#'
+        $result.Warnings | Should -HaveCount 1
+        $result.Warnings[0] | Should -Match "the link 'the routing rules' goes to heading 'Routes', but \[@routes\] would show md-word's wording.*replace them with \[@routes\]"
+    }
+
+    It 'keeps a link to a contents bookmark as text, with a warning' {
+        $result = Convert-References ((Get-Bookmarked 'Routes' 'Heading1' '_Toc123') + "<w:p>$(Get-Link '_Toc123' 'Routes')</w:p>")
+        Get-LastLine $result.Markdown | Should -Be 'Routes'
+        $result.Warnings | Should -Match "contents bookmark Word made \('_Toc123'\)"
+    }
+
+    It 'keeps web and email links' {
+        $rels = '<Relationship Id="rIdWeb" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.com/a" TargetMode="External"/>' +
+            '<Relationship Id="rIdMail" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="mailto:help@example.com" TargetMode="External"/>'
+        $body = "<w:p><w:hyperlink r:id=""rIdWeb"">$(Get-Run 'site')</w:hyperlink>$(Get-Run ' or ')<w:hyperlink r:id=""rIdMail"">$(Get-Run 'mail')</w:hyperlink></w:p>"
+        $docx = New-TestDocx -Path (Join-Path $TestDrive 'links.docx') -Body $body -Relationships $rels
+        $result = Invoke-TestConversion -Docx $docx
+        Get-TestBody $result.Markdown | Should -Be '[site](<https://example.com/a>) or [mail](<mailto:help@example.com>)'
+    }
+}
