@@ -37,7 +37,7 @@ MISSING_PYTHON = ("md-portal runs on the project's own Python, which is not set 
                   'In PowerShell 7, from the project folder, run:  pwsh runtime/Get-Python.ps1\n'
                   'Then start the portal again. See runtime/README.md.')
 PAGES = {'/': 'index.html', '/index.html': 'index.html', '/style.css': 'style.css',
-         '/app.js': 'app.js', '/portal.js': 'portal.js'}
+         '/app.js': 'app.js', '/portal.js': 'portal.js', '/word-md.js': 'word-md.js'}
 TYPES = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
          '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml',
          '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg'}

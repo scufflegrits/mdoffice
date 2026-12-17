@@ -16,8 +16,9 @@ const STEPS = [
 const MARKS = { good: '✓', bad: '✕', warn: '!' };
 const SHOW_TIME_AFTER = 5; // Seconds. Shorter waits only need the spinner.
 
-function el(tag, props = {}, ...children) {
+function el(tag, { dataset, ...props } = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
+  Object.assign(node.dataset, dataset);
   node.append(...children);
   return node;
 }
@@ -111,7 +112,7 @@ function showOutcome(kind, ...children) {
 }
 
 function drawSteps() {
-  $('steps').replaceChildren(...STEPS.map((step) => el('li', { className: 'step', id: `step-${step.id}` },
+  $('steps').replaceChildren(...STEPS.map((step) => el('li', { className: 'step', id: `step-${step.id}`, dataset: { working: step.working } },
     el('span', { className: 'mark', ariaHidden: 'true' }),
     el('span', {},
       el('span', { className: 'label', textContent: step.label }),
@@ -138,7 +139,7 @@ function waitStep(id) {
 function startStep(id) {
   const item = $(`step-${id}`);
   if (item.classList.contains('working')) return;
-  const text = STEPS.find((step) => step.id === id).working;
+  const text = item.dataset.working;
   const started = Date.now();
   setStep(id, 'working', text);
   item.setAttribute('aria-current', 'step');
@@ -481,6 +482,9 @@ async function start() {
   $('warnings').textContent = (setup.warnings || []).join('\n');
   showTemplates();
   changed();
+  // The Word to Markdown tab may load before or after this point, so it can pick up the setup either way.
+  window.portalSetup = setup;
+  window.startWordMd?.(setup);
 
   const powerShell = await ensureSetup();
   if (!powerShell.ok && latest === 0) fail('setup', 'Not ready', powerShell);

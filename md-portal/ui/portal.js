@@ -50,6 +50,14 @@ if (location.protocol === 'file:') {
     openInWord: (resultId) => call('openInWord', { resultId }),
     openFolder: (resultId) => call('openFolder', { resultId }),
     openProblem: (index) => call('openProblem', { index }),
+    chooseWordFile: () => call('chooseWordFile'),
+    chooseMarkdownFolder: () => call('chooseMarkdownFolder'),
+    useSourceFolder: (file) => call('useSourceFolder', { file }),
+    checkWordMdSetup: () => step('checkWordMdSetup'),
+    convertToMarkdown: (job) => step('convertToMarkdown', job),
+    removeBackup: (backupId) => call('removeBackup', { backupId }),
+    openMarkdown: (resultId) => call('openMarkdown', { resultId }),
+    openMarkdownFolder: (resultId) => call('openMarkdownFolder', { resultId }),
     quit: () => call('quit'),
   };
 }

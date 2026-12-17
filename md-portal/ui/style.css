@@ -78,6 +78,12 @@ button.link { min-height: 0; padding: 0; border: 0; background: none; color: var
   padding: 1rem 2rem;
 }
 
+/* Tabs for the two directions */
+.tabs { display: flex; gap: .25rem; margin-left: 2rem; margin-right: auto; }
+.tabs button { border-color: transparent; background: none; color: var(--soft); border-radius: 4px 4px 0 0; border-bottom: 3px solid transparent; }
+.tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
+.tabs button:hover:not([aria-selected="true"]) { color: var(--ink); border-color: transparent; border-bottom-color: var(--line); }
+
 main {
   flex: 1;
   width: 100%;
@@ -129,6 +135,7 @@ main {
   background: var(--panel);
   box-shadow: var(--shadow);
 }
+main.single { grid-template-columns: minmax(0, 1fr); max-width: 52rem; }
 .source { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
 .row { display: flex; gap: 1rem; align-items: center; justify-content: space-between; margin-top: .25rem; }
 .row button { flex: none; }
@@ -137,7 +144,8 @@ main {
 .path .where { display: block; color: var(--soft); font-size: .875rem; line-height: 1.4; }
 .none, .hint { color: var(--soft); }
 .draft-option { display: flex; align-items: center; gap: .4rem; cursor: pointer; }
-#draft-note { margin-bottom: 1rem; }
+#draft-note, #extract-note + .hint { margin-bottom: 1rem; }
+#replace-set-items { margin-bottom: 1.25rem; }
 .buttons { display: flex; gap: .75rem; }
 .buttons button { min-height: 3rem; }
 .buttons .primary { flex: 1; }
@@ -195,6 +203,7 @@ main {
 .step.good .mark { background: var(--good); }
 .step.bad .mark { background: var(--bad); }
 .step.warn .mark { background: var(--warn); }
+.steps.two { grid-template-columns: repeat(2, minmax(0, 1fr)); max-width: 36rem; }
 @keyframes turn { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .step.working .mark { animation: none; } }
 
@@ -206,6 +215,10 @@ main {
 .outcome .where { color: var(--soft); font-size: .875rem; overflow-wrap: anywhere; }
 .actions { display: flex; flex-wrap: wrap; gap: .75rem; }
 .outcome .actions { margin-top: .25rem; }
+.saved, .notes, #replace-set-items { margin: 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
+.notes-title { margin-top: .5rem; color: var(--warn); }
+.backup { overflow-wrap: anywhere; }
+.backup button { min-height: 2rem; margin-left: .5rem; padding: .125rem .75rem; font-size: .875rem; }
 .problems { display: grid; gap: .375rem; margin: 0; padding: 0; list-style: none; }
 .problems li { display: grid; grid-template-columns: 6rem minmax(0, 1fr) auto; gap: 1rem; align-items: center; padding: .375rem .375rem .375rem .75rem; border-radius: 4px; background: var(--bad-tint); overflow-wrap: anywhere; }
 .problems .spot { font-weight: 600; }
@@ -228,7 +241,9 @@ dialog .actions { justify-content: flex-end; }
 .stopped p { margin-top: .5rem; color: var(--soft); }
 
 @media (max-width: 56rem) {
-  .bar { padding: 1rem; }
+  .bar { flex-wrap: wrap; padding: 1rem; }
+  .tabs { order: 3; width: 100%; margin: .75rem 0 0; }
+  .steps.two { grid-template-columns: minmax(0, 1fr); }
   main { grid-template-columns: minmax(0, 1fr); gap: 2rem; padding: .5rem 1rem 2rem; }
   .panel { padding: 1rem; }
   .covers { grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); }

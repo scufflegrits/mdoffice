@@ -3,16 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Markdown to Word</title>
+  <title>Markdown and Word</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="bar">
-    <h1>Markdown to Word</h1>
+    <h1>Markdown and Word</h1>
+    <div class="tabs" role="tablist" aria-label="Direction">
+      <button type="button" role="tab" id="tab-word" aria-controls="main" aria-selected="true">Markdown to Word</button>
+      <button type="button" role="tab" id="tab-markdown" aria-controls="word-md" aria-selected="false" tabindex="-1">Word to Markdown</button>
+    </div>
     <button type="button" class="quiet" id="quit">Quit</button>
   </header>
 
-  <main id="main">
+  <main id="main" role="tabpanel" aria-labelledby="tab-word">
     <section class="panel source" aria-labelledby="file-title">
       <div>
         <h2 id="file-title">1. Choose your Markdown document</h2>
@@ -53,9 +57,45 @@
     </section>
   </main>
 
-  <section class="flow" aria-label="Progress">
+  <section class="flow" id="flow" aria-label="Progress">
     <ol class="steps" id="steps"></ol>
     <div class="outcome" id="outcome" role="status" aria-live="polite"></div>
+  </section>
+
+  <main id="word-md" class="single" role="tabpanel" aria-labelledby="tab-markdown" hidden>
+    <section class="panel source" aria-labelledby="docx-title">
+      <div>
+        <h2 id="docx-title">1. Choose your Word document</h2>
+        <div class="path" id="docx-path"><span class="none">None chosen</span></div>
+      </div>
+      <button type="button" id="choose-docx" aria-describedby="docx-title docx-path">Browse…</button>
+    </section>
+
+    <section class="panel" aria-labelledby="to-markdown-title">
+      <h2 id="to-markdown-title">2. Convert to Markdown</h2>
+      <div>
+        <h3 id="md-folder-title">Save Markdown files to</h3>
+        <div class="row">
+          <div class="path" id="md-folder-path"><span class="none">Same folder as the Word document</span></div>
+          <button type="button" id="choose-md-folder" aria-describedby="md-folder-title md-folder-path">Browse…</button>
+        </div>
+        <button type="button" class="link" id="use-source-folder" hidden>Use the Word document’s folder</button>
+      </div>
+      <div>
+        <label class="draft-option"><input type="checkbox" id="extract-images" checked aria-describedby="extract-note"> Extract images</label>
+        <p class="hint" id="extract-note"></p>
+        <p class="hint">The Markdown file, its review sidecar and the picture folder are saved together. Nothing is replaced without asking.</p>
+        <div class="buttons">
+          <button type="button" class="primary" id="convert-docx" disabled>Convert</button>
+        </div>
+        <p class="hint" id="docx-hint"></p>
+      </div>
+    </section>
+  </main>
+
+  <section class="flow" id="word-md-flow" aria-label="Progress" hidden>
+    <ol class="steps two" id="word-md-steps"></ol>
+    <div class="outcome" id="word-md-outcome" role="status" aria-live="polite"></div>
   </section>
 
   <dialog id="replace" aria-labelledby="replace-title">
@@ -76,7 +116,18 @@
     </form>
   </dialog>
 
+  <dialog id="replace-set" aria-labelledby="replace-set-title">
+    <h2 id="replace-set-title">Replace the existing Markdown files?</h2>
+    <p id="replace-set-text"></p>
+    <ul id="replace-set-items"></ul>
+    <form method="dialog" class="actions">
+      <button value="cancel" autofocus>Keep them</button>
+      <button value="replace" class="primary">Replace</button>
+    </form>
+  </dialog>
+
   <script src="portal.js"></script>
   <script src="app.js"></script>
+  <script src="word-md.js"></script>
 </body>
 </html>

@@ -4,7 +4,8 @@ Served by `../server.py`. Opened straight from disk, it runs without the server 
 
 | File | Purpose |
 | --- | --- |
-| `index.html`, `style.css`, `app.js` | The page |
+| `index.html`, `style.css`, `app.js` | The page, and the Markdown to Word tab |
+| `word-md.js` | The Word to Markdown tab, and switching between the tabs |
 | `portal.js` | Connects the page to the server, or loads `mock.js` when opened from disk |
 | `mock.js` | Pretends to be the server |
 
@@ -14,7 +15,7 @@ Served by `../server.py`. Opened straight from disk, it runs without the server 
 
 | Function | Returns |
 | --- | --- |
-| `start()` | `{ templates: [{ id, name, cover, supplement }], rememberedTemplateId, editor, warnings }`. `cover` is an image address. `supplement` is true when the template has a template supplement beside it, and the page then shows a **Use supplement** tick box under its cover. `editor` is `'VS Code'`, or `null` if it is not installed, which hides the buttons that open it. `warnings` lists templates that were skipped and why. |
+| `start()` | `{ templates: [{ id, name, cover, supplement }], rememberedTemplateId, editor, warnings, wordMd: { folder } }`. `wordMd.folder` is the Word to Markdown output folder chosen last time, or `null` if there is none or it has gone. `cover` is an image address. `supplement` is true when the template has a template supplement beside it, and the page then shows a **Use supplement** tick box under its cover. `editor` is `'VS Code'`, or `null` if it is not installed, which hides the buttons that open it. `warnings` lists templates that were skipped and why. |
 | `rememberTemplate(templateId)` | Nothing. Saves the template to select next time, or forgets it if given `null`. |
 | `chooseFile()` | `{ name, folder, path }`, or `null` if cancelled |
 | `useExample()` | Selects the example document without opening a window, and returns the same as `chooseFile()` |
@@ -56,3 +57,25 @@ Served by `../server.py`. Opened straight from disk, it runs without the server 
 A running step shows a spinner, and after 5 seconds the time so far. There is no percentage, because the converter does not report one.
 
 All functions are asynchronous. Outside the four steps, a failure throws a `PortalError` whose message can be shown as it is. The page does not yet restore the last save folder; `start()` can supply it when that is added.
+
+## Word to Markdown
+
+The second tab runs word-md. It has two steps along the bottom, **PowerShell** and **Markdown files**, and its own result, so the Markdown to Word result and its buttons are not replaced.
+
+| Function | Returns |
+| --- | --- |
+| `chooseWordFile()` | `{ name, folder, path }` for a `.docx`, or `null` if cancelled |
+| `chooseMarkdownFolder()` | The folder path, or `null`. The server remembers it for next time. |
+| `useSourceFolder(file)` | The Word document's folder, which the server also remembers. `file` must be the path `chooseWordFile` returned. |
+| `checkWordMdSetup()` | `{ ok: true }` or `{ ok: false, message }`. Runs the first time the tab opens. |
+| `convertToMarkdown({ file, folder, extractImages, replace, confirmed })` | See below |
+| `removeBackup(backupId)` | `{ ok: true }`. Removes a leftover backup folder the last answer listed. |
+| `openMarkdown(resultId)`, `openMarkdownFolder(resultId)` | Nothing. VS Code with the Markdown file, or the folder with the file selected. Latest Word to Markdown result only. |
+
+- **Output folder.** It starts as `wordMd.folder` from `start()`. Without one, the page shows the Word document's folder and sends that; it is not remembered until **Browse** or **Use the Word document's folder** is clicked. Choosing another Word document does not change the folder.
+- **Output set.** `<stem>.md`, `<stem>.review.yaml` and, with **Extract images**, `<stem>_media`: the converter's own names. Nothing else in the folder is touched. With **Extract images** off, the picture folder is not part of the set and is left as it is.
+- **Asking first.** `convertToMarkdown` with `replace: false` returns `{ ok: false, exists: true, folder, items: [{ name, folder }], backups }` when any of the set is there, before converting anything. `folder: true` marks the picture folder, which is replaced as a whole, or removed if the document has no pictures. After the person agrees, the page sends `replace: true` and `confirmed`, the item names it showed. The server converts into a staging folder, then checks again; anything that appeared and was not confirmed gets another `exists` answer, and nothing changes.
+- **Success.** `{ ok: true, resultId, folder, markdown, reviewFile, media, mediaLeftInPlace, warnings, backups }`. `media` is the picture folder's name, or `null` when there were no pictures or **Extract images** was off. `mediaLeftInPlace` is true when **Extract images** was off and a picture folder was already there. `warnings` holds the converter's notes, such as placeholders on the cover or comments it could not place; they do not mean failure.
+- **Failure.** `{ ok: false, message }`. The output folder is as it was. If the old files could not all be put back after a failed replacement, the message gives the backup folder that holds them.
+- **Leftovers.** A crash can leave `.word-md-staging-*` and `.word-md-backup-*` folders in the output folder. The server deletes staging folders when it next converts there. Backup folders are listed in `backups` as `{ id, name, path }`, and the page offers to remove each one, because it may hold the only copy of earlier files.
+- **One at a time.** A check or conversion of either kind is refused while another runs, with a message saying so.

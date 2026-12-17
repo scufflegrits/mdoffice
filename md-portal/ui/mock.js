@@ -12,6 +12,10 @@ window.portal = (() => {
     ['service request intake (draft 2).md', 'S:\\Engineering\\Shared Documents\\Service Desk\\Work in progress'],
   ];
   const folders = [`${docs}\\Word files`, `${docs}\\Server Installation`, 'S:\\Engineering\\For review'];
+  const wordFiles = [
+    ['Network change request.docx', `${docs}\\Reviews`],
+    ['Site survey (returned with comments).docx', 'S:\\Engineering\\Shared Documents\\Surveys'],
+  ];
   const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
   const say = (text) => { document.getElementById('mock-note').textContent = text; };
 
@@ -36,6 +40,9 @@ window.portal = (() => {
           <option value="long">the document is very long</option>
           <option value="locked">the Word file is open in Word</option>
           <option value="missing">PowerShell is not installed</option>
+          <option value="notes">Word to Markdown: the converter has notes</option>
+          <option value="leftover">Word to Markdown: an earlier conversion left a backup</option>
+          <option value="publish">Word to Markdown: a file cannot be replaced</option>
         </select>
       </label>
       <span id="mock-note" role="status"></span>
@@ -85,6 +92,7 @@ window.portal = (() => {
         ],
         rememberedTemplateId: null,
         editor: 'VS Code',
+        wordMd: { folder: null },
       };
     },
     async rememberTemplate() { /* The real server saves it. */ },
@@ -122,6 +130,41 @@ window.portal = (() => {
       await wait(900);
       return { ok: scenario.value !== 'unfinished' };
     },
+    chooseWordFile: () => pick('Choose a Word document', wordFiles.map(([name, folder]) => [`${folder}\\${name}`, { name, folder, path: `${folder}\\${name}` }])),
+    chooseMarkdownFolder: () => pick('Choose where to save the Markdown files', folders.map((folder) => [folder, folder])),
+    useSourceFolder: async (file) => file.slice(0, file.lastIndexOf('\\')),
+    async checkWordMdSetup() {
+      await wait(600);
+      return scenario.value === 'missing'
+        ? { ok: false, message: 'PowerShell 7 was not found on this PC. Install it, then try again.' }
+        : { ok: true };
+    },
+    async convertToMarkdown({ file, folder, extractImages, replace }) {
+      await wait(scenario.value === 'long' ? 9000 : 1500);
+      const stem = file.split('\\').pop().replace(/\.docx$/i, '');
+      const backups = scenario.value === 'leftover'
+        ? [{ id: 'old', name: `.word-md-backup-${stem}-20261215-170412`, path: `${folder}\\.word-md-backup-${stem}-20261215-170412` }]
+        : [];
+      if (scenario.value === 'exists' && !replace) {
+        const items = [{ name: `${stem}.md`, folder: false }, { name: `${stem}.review.yaml`, folder: false }];
+        if (extractImages) items.push({ name: `${stem}_media`, folder: true });
+        return { ok: false, exists: true, items, folder, backups };
+      }
+      if (scenario.value === 'publish') {
+        return { ok: false, message: `The new files could not be put in place (Access is denied: ${folder}\\${stem}.md). The old ones were left as they were.` };
+      }
+      return {
+        ok: true, resultId: 'example-md', folder, markdown: `${stem}.md`, reviewFile: `${stem}.review.yaml`,
+        media: extractImages ? `${stem}_media` : null, mediaLeftInPlace: false, backups,
+        warnings: scenario.value === 'notes' ? [
+          "Cover: the release still shows its placeholder. Set 'release' in the frontmatter.",
+          "Comment 4 by Morgan Lee could not be matched to the Markdown. Its text is kept in the review sidecar without an anchor.",
+        ] : [],
+      };
+    },
+    async removeBackup() { say('The backup folder would be removed now.'); },
+    async openMarkdown() { say('VS Code would open the Markdown file now.'); },
+    async openMarkdownFolder() { say('The folder would open now, with the Markdown file selected.'); },
     async openProblem(index) { say(`VS Code would open the file at problem ${index + 1} now.`); },
     async openInWord() { say('Word would open the file now.'); },
     async openFolder() { say('The folder would open now.'); },
