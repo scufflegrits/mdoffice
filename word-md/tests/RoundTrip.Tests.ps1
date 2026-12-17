@@ -183,7 +183,17 @@ BeforeAll {
             if ($line -match '^\s*<!--\s*word-exclude-end\s*-->\s*$') { $excluded = $false; continue }
             if (!$excluded) { $line }
         }
-        $structure = $body | Where-Object { $_ -match '^(#{1,7} |Table: |Figure: )' } | ForEach-Object { $_ -replace '^(#{1,7} .*?)\s+#+\s*$', '$1' }
+        # md-word captions a picture alone on its line from its alt text when no Figure: line follows, so that
+        # caption counts as written. Captions inside a list item are indented.
+        $body = @($body)
+        $structure = for ($i = 0; $i -lt $body.Count; $i++) {
+            $line = $body[$i]
+            $next = if ($i + 1 -lt $body.Count) { $body[$i + 1] } else { '' }
+            if ($line -match '^\s*!\[([^\]]+)\]\([^)]*\)\s*$' -and $next -notmatch '^\s*Figure: ') { "Figure: $($Matches[1])"; continue }
+            if ($line -match '^\s*!\[([^\]]+)\]\[[^\]]*\]\s*$' -and $next -notmatch '^\s*Figure: ') { "Figure: $($Matches[1])"; continue }
+            if ($line -match '^#{1,7} ') { $line -replace '^(#{1,7} .*?)\s+#+\s*$', '$1' }
+            elseif ($line -match '^\s*((Table|Figure): .*)$') { $Matches[1] }
+        }
         $references = [regex]::Matches(($body -join "`n"), '(?<!\\)\[@[^\]]+\]') | ForEach-Object { "reference $($_.Value)" }
         @($fields) + @($structure) + @($references)
     }
@@ -329,12 +339,29 @@ Describe 'Round trip of formatting.md' -Tag RoundTrip -Skip:(!$HasYaml) {
         $Formatting.BExit | Should -Be 0
     }
 
-    # Commands, inline code, strikethrough, lists, checklists, table alignment and landscape markers still lose
-    # formatting (task D). Until they are recovered the exact round trip reports itself as not passed, with the
-    # first difference as the reason; it never counts as a pass while any difference remains.
-    It 'round-trips exactly' {
-        try { Assert-RoundTrip $Formatting $FormattingSource }
-        catch { Set-ItResult -Inconclusive -Because "formatting is still lost: $($_.Exception.Message -replace '\s+', ' ')" }
+    It 'keeps code, commands, breaks, lists, checklists, table alignment and landscape pages' {
+        $m1 = $Formatting.M1
+        $m1 | Should -Match '(?m)^Plain `code`, code with stars `\*\*not bold\*\*`, and code with a backtick ``a ` b``\.$'
+        $m1 | Should -Match '~~old text~~'
+        $m1 | Should -Match '(?m)\\\n'
+        $m1 | Should -Not -Match '<br'
+        $m1 | Should -Match '(?m)^```\n<!-- word-exclude-begin -->\nTable: not a caption\n1\. not a step\n<!-- pagebreak -->\n```$'
+        $m1 | Should -Match '(?m)^> echo ''second line'' \| sort > "my file\.txt"\n>\n> ls -l'
+        $m1 | Should -Match '(?m)^4\. Fourth\n5\. Fifth$'
+        $m1 | Should -Match '(?m)^   - Second bullet\n     1\. A numbered item inside a bullet$'
+        $m1 | Should -Match '(?m)^   This paragraph belongs to step 2\.$'
+        $m1 | Should -Match '(?m)^- \[ \] Empty\n- \[x\] Checked with a small x$'
+        $m1 | Should -Match '(?m)^   \| --- \| ---: \|$'
+        $m1 | Should -Match '(?m)^\| :--- \| :---: \| ---: \| --- \|$'
+        $m1 | Should -Match '(?m)^<!-- landscape-begin -->\n\n\| Region \|'
+        $m1 | Should -Match '(?m)^Table: Landscape table\n\n<!-- landscape-end -->$'
+    }
+
+    It 'round-trips exactly with <Template>' -ForEach @(
+        @{ Template = 'operations-report' }, @{ Template = 'procedure-guide' }, @{ Template = 'technical-memo' }
+    ) {
+        $trip = if ($Template -eq 'operations-report') { $Formatting } else { Invoke-RoundTrip $FormattingSource (Get-TemplateConfig $Template) }
+        Assert-RoundTrip $trip $FormattingSource
     }
 }
 

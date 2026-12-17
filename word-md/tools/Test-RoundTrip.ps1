@@ -8,7 +8,8 @@ For each example: md-word makes a .docx, word-md turns it back into Markdown wit
 compared with the original, in order. Frontmatter field order and quoting are ignored. Prints one line per example and writes everything to
 -OutputFolder, which must not exist yet, so it can be inspected afterwards.
 
-Needs md-word's dependencies (the powershell-yaml module). Leaves out mermaid.md, which needs a browser.
+Needs md-word's dependencies (the powershell-yaml module). Leaves out mermaid.md unless asked
+for, because it needs a browser: md-word finds Edge on Windows; elsewhere set MDWORD_BROWSER.
 This is a quick manual check, not the full round-trip test suite.
 .EXAMPLE
 ./word-md/tools/Test-RoundTrip.ps1 -OutputFolder ~/Desktop/round-trip
@@ -19,7 +20,7 @@ This is a quick manual check, not the full round-trip test suite.
 param(
     [Parameter(Mandatory)] [string] $OutputFolder,
     [ValidateSet('operations-report', 'procedure-guide', 'technical-memo')] [string] $Template = 'operations-report',
-    [string[]] $Example = @('minimal', 'operations', 'draft', 'headings', 'appendices', 'technical-report')
+    [string[]] $Example = @('minimal', 'operations', 'draft', 'headings', 'appendices', 'technical-report', 'formatting')
 )
 $ErrorActionPreference = 'Stop'
 $repository = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
@@ -31,14 +32,31 @@ if (Test-Path -LiteralPath $output) { throw "Choose a folder that does not exist
 [void] [IO.Directory]::CreateDirectory($output)
 
 # The lines that must survive: frontmatter fields in any order (quotes removed), then headings and captions in order,
-# then every [@name] reference in order.
+# then every [@name] reference in order. Fenced code and word-exclude blocks are not structure, a heading's closing
+# #s are not part of it, and a picture alone on its line without a Figure: line is captioned from its alt text, as
+# md-word does.
 function Get-Outline([string] $File) {
     $lines = @(Get-Content -LiteralPath $File)
     $end = if ($lines[0] -eq '---') { [Array]::IndexOf($lines, '---', 1) } else { -1 }
     $fields = if ($end -gt 0) { $lines[1..($end - 1)] | ForEach-Object { $_ -replace "^([a-z_]+): '(.*)'$", '$1: $2' -replace "''", "'" } | Sort-Object }
-    $body = $lines[($end + 1)..($lines.Count - 1)] | Where-Object { $_ -match '^(#{1,7} |Table: |Figure: )' }
-    $references = [regex]::Matches(($lines -join "`n"), '\[@[^\]]+\]') | ForEach-Object { "reference $($_.Value)" }
-    @($fields) + @($body) + @($references)
+    $fence = $null
+    $excluded = $false
+    $body = @(foreach ($line in $lines[($end + 1)..($lines.Count - 1)]) {
+        if ($fence) { if ($line -match "^\s*$([regex]::Escape($fence))[``~]*\s*$") { $fence = $null }; continue }
+        if ($line -match '^\s{0,3}(```+|~~~+)') { $fence = $Matches[1]; continue }
+        if ($line -match '^\s*<!--\s*word-exclude-begin\s*-->\s*$') { $excluded = $true; continue }
+        if ($line -match '^\s*<!--\s*word-exclude-end\s*-->\s*$') { $excluded = $false; continue }
+        if (!$excluded) { $line }
+    })
+    $structure = for ($i = 0; $i -lt $body.Count; $i++) {
+        $line = $body[$i]
+        $next = if ($i + 1 -lt $body.Count) { $body[$i + 1] } else { '' }
+        if ($line -match '^\s*!\[([^\]]+)\](\([^)]*\)|\[[^\]]*\])\s*$' -and $next -notmatch '^\s*Figure: ') { "Figure: $($Matches[1])" }
+        elseif ($line -match '^#{1,7} ') { $line -replace '^(#{1,7} .*?)\s+#+\s*$', '$1' }
+        elseif ($line -match '^\s*((Table|Figure): .*)$') { $Matches[1] }
+    }
+    $references = [regex]::Matches(($body -join "`n"), '(?<!\\)\[@[^\]]+\]') | ForEach-Object { "reference $($_.Value)" }
+    @($fields) + @($structure) + @($references)
 }
 
 $failed = 0

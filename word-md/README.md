@@ -58,23 +58,40 @@ Run the tests from the repository root:
 ./word-md/tools/Invoke-WordMdTests.ps1
 ~~~
 
-`tests/RoundTrip.Tests.ps1` runs full round trips: md-word makes DOCX A from a `testdocs` example, word-md converts it back, md-word checks that Markdown and makes DOCX B, and word-md converts B back again. A supported example must pass the check without warnings, keep its frontmatter, headings, captions and `[@name]` references, give A and B the same structure, pictures and reference destinations, and come back identical the second time. The tests cover all three templates, swapped appendices, contents depth 7, `-Draft`, the split document, and `mermaid.md` when a browser is found (`MDWORD_BROWSER`, or Brave or Chrome on a Mac). They need md-word's `powershell-yaml` module and take about half a minute. `formatting.md` is reported as inconclusive, not passed, because of the first two gaps below.
+`tests/RoundTrip.Tests.ps1` runs full round trips: md-word makes DOCX A from a `testdocs` example, word-md converts it back, md-word checks that Markdown and makes DOCX B, and word-md converts B back again. A supported example must pass the check without warnings, keep its frontmatter, headings, captions and `[@name]` references, give A and B the same structure, pictures and reference destinations, and come back identical the second time. The tests cover all three templates, swapped appendices, contents depth 7, `-Draft`, the split document, and `mermaid.md` when a browser is found (`MDWORD_BROWSER`, or Brave or Chrome on a Mac). They need md-word's `powershell-yaml` module and take about half a minute. `formatting.md` must round-trip exactly in all three templates, and focused tests check that its code, commands, line breaks, lists, checklists, table alignment and landscape pages come back as written. `tests/Formatting.Tests.ps1` covers each of these one at a time, with small Word documents and with md-word.
 
 For a manual Markdown-to-Word-to-Markdown check, see [the round-trip helper](tools/README.md#check-a-round-trip). For the reverse Markdown-to-Word direction and its exclusion sidecar format, see the [md-word guide](../md-word/README.md#check-a-document).
 
-## Known gaps
+## Formatting
 
-Found by the round-trip tests on 16 December 2026. The first two make md-word `-Check` reject the result; the rest pass the check but lose formatting or meaning.
+word-md writes what md-word reads, so a document md-word made converts back to the same Markdown structure:
 
-| Gap | Example in `testdocs` | What comes back |
-| --- | --- | --- |
-| Line breaks | `formatting.md`, Line breaks | `<br>`, which md-word rejects as HTML |
-| Fenced and indented code blocks | `formatting.md`, Code blocks; `technical-report.md` | The code as an ordinary paragraph, escaped, with lines joined by `<br>` |
-| Command input (`>` lines) | `formatting.md`, Commands | Ordinary paragraphs |
-| Inline code | `` `owner` `` in `technical-report.md` | Plain text. md-word sets a code font rather than a character style, which word-md does not recognise |
-| Strikethrough | `~~old~~` in `formatting.md` | Plain text |
-| Nested lists and list paragraphs | Bullets under a step in `technical-report.md` | One flat level; the step's extra paragraphs lose their indent and a list that started at 4 starts at 1 |
-| Checklists | `- [x]` items | `☒` and a tab at the start of an ordinary paragraph |
-| Table alignment | `:---:` and `---:` columns | Default alignment. Header cells also come back bold, which md-word accepts |
-| Landscape pages | `<!-- landscape-begin -->` | The pages' content without the markers, so it converts back in portrait |
+| In Word | In the Markdown |
+| --- | --- |
+| A line break in a paragraph, list item or quote | A backslash at the end of the line. A line after it that would start a list, quote or heading is escaped |
+| A line break in a heading, caption or table cell, or several paragraphs in one cell | A space, with a warning, because md-word cannot hold a break there |
+| md-word's code block, or consecutive one-line code paragraphs | A fenced block with the text exactly as stored, inside a fence longer than any backticks in it |
+| Command lines (Word's `macro` style) | `>` lines, exactly as stored, with `>` alone for an empty line |
+| Text in a code font, such as Consolas | Inline code. Neighbouring runs with the same formatting are joined first |
+| Struck-out text | `~~text~~` |
+| Nested lists | Indented items. Depth comes from md-word's list styles (List Bullet 2, List Number 3), or from the list level in other documents |
+| A list that starts at 4 | `4.`, with the following items counted on |
+| List Continue paragraphs, and commands, code, notes and checklists md-word indented | Indented under the item they belong to. A table or picture stays inside a list when the same list carries on after it |
+| Checklist items | `- [ ]` and `- [x]` |
+| Table columns aligned the same way in every row | `:---`, `:---:` or `---:` |
+| A table header that is bold throughout | Plain header text, because md-word bolds header cells itself |
+| A landscape section | `<!-- landscape-begin -->` and `<!-- landscape-end -->` around it |
 
+A numbered list directly after another numbered list gets a warning: md-word numbers the two as one list, so put a line of text between them if the second should start again at 1.
+
+### What does not come back
+
+These are written differently from the original Markdown, but convert to the same Word document:
+
+- Bullet characters (`*`, `+`) and `1)` markers come back as `-` and `1.`; `[X]` comes back as `[x]`.
+- A fenced block's language (` ```json `) is not stored in Word.
+- Picture paths point at the extracted pictures, link-reference definitions become inline links, and picture titles are dropped.
+- A picture md-word captioned from its alt text gets an explicit `Figure:` line.
+- Lines md-word joined into one paragraph (a note that ran over two lines) come back as one line.
+- `<!-- word-exclude -->` blocks are not in the Word document, and a `<!-- pagebreak -->` straight after a landscape section is dropped by md-word, because the section break already starts a new page.
+- Mermaid diagrams come back as their pictures with captions, not as diagram code.
