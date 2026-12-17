@@ -391,7 +391,15 @@ class StartFolderTest(unittest.TestCase):
         reply = unittest.mock.Mock(returncode=0, stdout='{"path": null}', stderr='')
         with unittest.mock.patch.object(portal_server.subprocess, 'run', return_value=reply) as run:
             portal_server.ask('file', 'Title', start)
-        return run.call_args.args[0][-1]
+        return run.call_args.args[0][-2]
+
+    def test_window_is_told_which_files_to_offer(self):
+        reply = unittest.mock.Mock(returncode=0, stdout='{"path": null}', stderr='')
+        with unittest.mock.patch.object(portal_server.subprocess, 'run', return_value=reply) as run:
+            portal_server.ask('file', 'Title')
+            self.assertEqual(run.call_args.args[0][-1], 'markdown')
+            portal_server.ask('file', 'Title', '', 'docx')
+            self.assertEqual(run.call_args.args[0][-1], 'docx')
 
     def test_nothing_chosen_starts_in_documents(self):
         self.assertEqual(self.ask_start(''), str(portal_server.documents_folder()))

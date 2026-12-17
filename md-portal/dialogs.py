@@ -3,7 +3,9 @@
 server.py runs this as a separate process, because tkinter windows are
 unreliable outside a program's main thread.
 
-Usage: dialogs.py file|folder TITLE [START_FOLDER]
+Usage: dialogs.py file|folder TITLE [START_FOLDER] [FILE_TYPE]
+
+FILE_TYPE is markdown (the default) or docx.
 """
 import json
 import subprocess
@@ -11,18 +13,25 @@ import sys
 from pathlib import Path
 
 ICONS = Path(__file__).resolve().parent / 'icons'
+# What a file window may choose: the name tkinter shows, its patterns, and the extensions macOS filters on.
+FILE_TYPES = {
+    'markdown': ('Markdown files', '*.md *.markdown', ['md', 'markdown']),
+    'docx': ('Word documents', '*.docx', ['docx']),
+}
 
 MAC_SCRIPT = '''
 on run argv
     set pickType to item 1 of argv
     set windowTitle to item 2 of argv
     set startFolder to item 3 of argv
+    set fileTypes to {}
+    if (count of argv) > 3 then set fileTypes to items 4 thru -1 of argv
     tell current application to activate
     if pickType is "file" then
         if startFolder is "" then
-            set picked to choose file with prompt windowTitle of type {"md", "markdown"}
+            set picked to choose file with prompt windowTitle of type fileTypes
         else
-            set picked to choose file with prompt windowTitle of type {"md", "markdown"} default location (POSIX file startFolder)
+            set picked to choose file with prompt windowTitle of type fileTypes default location (POSIX file startFolder)
         end if
     else
         if startFolder is "" then
@@ -36,8 +45,8 @@ end run
 '''
 
 
-def pick_on_mac(kind, title, start):
-    done = subprocess.run(['osascript', '-', kind, title, start], input=MAC_SCRIPT,
+def pick_on_mac(kind, title, start, file_type):
+    done = subprocess.run(['osascript', '-', kind, title, start, *FILE_TYPES[file_type][2]], input=MAC_SCRIPT,
                           capture_output=True, text=True, encoding='utf-8')
     if done.returncode == 0:
         return done.stdout.rstrip('\n')
@@ -46,7 +55,7 @@ def pick_on_mac(kind, title, start):
     raise RuntimeError(done.stderr.strip())
 
 
-def pick_with_tkinter(kind, title, start):
+def pick_with_tkinter(kind, title, start, file_type):
     import tkinter
     from tkinter import filedialog
     if sys.platform == 'win32':
@@ -62,7 +71,8 @@ def pick_with_tkinter(kind, title, start):
     root.update()
     options = {'parent': root, 'title': title, 'initialdir': start or None}
     if kind == 'file':
-        return filedialog.askopenfilename(filetypes=[('Markdown files', '*.md *.markdown')], **options) or None
+        name, patterns, _ = FILE_TYPES[file_type]
+        return filedialog.askopenfilename(filetypes=[(name, patterns)], **options) or None
     return filedialog.askdirectory(mustexist=True, **options) or None
 
 
@@ -80,6 +90,9 @@ def set_icon(root):
 if __name__ == '__main__':
     kind, title = sys.argv[1:3]
     start = sys.argv[3] if len(sys.argv) > 3 else ''
+    file_type = sys.argv[4] if len(sys.argv) > 4 else 'markdown'
+    if file_type not in FILE_TYPES:
+        raise SystemExit(f'Unknown file type: {file_type}')
     pick = pick_on_mac if sys.platform == 'darwin' else pick_with_tkinter
     # ASCII-only JSON, so accented file names survive any console encoding.
-    print(json.dumps({'path': pick(kind, title, start)}))
+    print(json.dumps({'path': pick(kind, title, start, file_type)}))

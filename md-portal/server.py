@@ -1,15 +1,17 @@
 """The local server behind the md-portal page.
 
-Runs only on this PC. It opens file windows, runs the md-word converter and
-reports what happened. It has no conversion rules of its own.
+Runs only on this PC. It opens file windows, runs the md-word and word-md
+converters and reports what happened. It has no conversion rules of its own.
 
-Usage: python server.py [--no-browser] [--converter FILE] [--templates FOLDER] [--example FILE] [--any-python]
+Usage: python server.py [--no-browser] [--converter FILE] [--word-md-converter FILE] [--templates FOLDER]
+                        [--example FILE] [--any-python]
 
 It runs on the project's own Python, which ../runtime/Get-Python.ps1 puts in ../runtime/python/.
 Started with any other Python, it starts again on that one.
 """
 import argparse
 import base64
+import contextlib
 import hmac
 import json
 import os
@@ -27,6 +29,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
+import publish
+
 HERE = Path(__file__).resolve().parent
 PROJECT_PYTHON = HERE.parent / 'runtime' / 'python' / ('python.exe' if os.name == 'nt' else 'bin/python3')
 MISSING_PYTHON = ("md-portal runs on the project's own Python, which is not set up on this PC yet.\n"
@@ -41,6 +45,10 @@ NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 CONVERTER_TIMEOUT = 30 * 60
 # Enable only when the converter ships its desktop Word worker.
 WORD_FINISH_ENABLED = False
+# Folders the Word to Markdown tab makes inside the chosen output folder. See publish.py.
+WORD_MD_STAGING = '.word-md-staging-'
+WORD_MD_BACKUP = '.word-md-backup-'
+ANOTHER_CONVERSION = 'Another conversion is running. Wait for it to finish, then try again.'
 
 
 class Problem(Exception):
@@ -127,10 +135,10 @@ def windows_documents_folder():
             ctypes.windll.ole32.CoTaskMemFree(path)
 
 
-def ask(kind, title, start=''):
-    """Shows a file or folder window. Returns a Path, or None if cancelled."""
+def ask(kind, title, start='', file_type='markdown'):
+    """Shows a file or folder window. Returns a Path, or None if cancelled. file_type is markdown or docx."""
     start = start if start and Path(start).is_dir() else str(documents_folder())
-    done = subprocess.run([sys.executable, str(HERE / 'dialogs.py'), kind, title, start],
+    done = subprocess.run([sys.executable, str(HERE / 'dialogs.py'), kind, title, start, file_type],
                           capture_output=True, text=True, creationflags=NO_WINDOW)
     if done.returncode != 0:
         raise Problem('The file window could not be opened. ' + (done.stderr.strip().splitlines() or [''])[-1])
@@ -342,10 +350,18 @@ class Portal:
     """One method for each function the page calls. See ui/README.md."""
 
     ACTIONS = ('start', 'rememberTemplate', 'chooseFile', 'useExample', 'chooseFolder', 'checkSetup', 'checkMarkdown',
-               'releaseDiagrams', 'createWord', 'updatePages', 'openInWord', 'openFolder', 'openProblem')
+               'releaseDiagrams', 'createWord', 'updatePages', 'openInWord', 'openFolder', 'openProblem',
+               'chooseWordFile', 'chooseMarkdownFolder', 'useSourceFolder', 'checkWordMdSetup', 'convertToMarkdown',
+               'removeBackup', 'openMarkdown', 'openMarkdownFolder')
 
-    def __init__(self, converter, templates_folder, example, settings):
+    def __init__(self, converter, templates_folder, example, settings, word_md_converter=None):
         self.converter = Path(converter)
+        self.word_md_converter = Path(word_md_converter or HERE.parent / 'word-md' / 'Convert-WordDocumentToMarkdown.ps1')
+        self.word_md_parameters = []
+        self.word_files = set()  # Word documents picked in a window, apart from Markdown files.
+        self.markdown_result = None  # The Word to Markdown result, apart from md-word's self.result.
+        self.markdown_result_id = None
+        self.backups = {}  # Leftover backup folders reported to the page, by an ID the page sends back.
         self.templates_folder = Path(templates_folder)
         self.example = Path(example)
         self.settings_file = Path(settings) / 'settings.json'
@@ -357,7 +373,7 @@ class Portal:
         self.result = None
         self.result_id = None
         self.window_open = threading.Lock()
-        self.converting = threading.RLock()
+        self.converting = threading.RLock()  # Held by whatever is converting. See one_at_a_time().
         self.diagram_jobs = {}
         self.diagram_root = Path(settings) / 'temporary-diagrams'
 
@@ -383,6 +399,17 @@ class Portal:
         timer.start()
         return key
 
+    @contextlib.contextmanager
+    def one_at_a_time(self):
+        """Refuses to start a check or conversion of either kind while another is running, instead of waiting.
+        The lock is re-entrant, so a conversion can call its own check."""
+        if not self.converting.acquire(blocking=False):
+            raise Problem(ANOTHER_CONVERSION)
+        try:
+            yield
+        finally:
+            self.converting.release()
+
     def remember(self, **values):
         self.settings.update(values)
         try:
@@ -402,7 +429,17 @@ class Portal:
             'rememberedTemplateId': self.settings.get('rememberedTemplateId'),
             'editor': 'VS Code' if find_vscode() else None,
             'warnings': skipped,
+            'wordMd': {'folder': self.remembered_markdown_folder()},
         }
+
+    def remembered_markdown_folder(self):
+        """The Word to Markdown output folder chosen last time, if it is still there. The page may use it,
+        so it is trusted like a folder chosen in a window."""
+        folder = self.settings.get('lastWordMdOutputFolder')
+        if not isinstance(folder, str) or not Path(folder).is_dir():
+            return None
+        self.folders.add(folder)
+        return folder
 
     def rememberTemplate(self, templateId):
         """Selects this template the next time the page opens. None forgets it."""
@@ -412,11 +449,11 @@ class Portal:
 
     # Choosing the input
 
-    def ask_once(self, kind, title, start=''):
+    def ask_once(self, kind, title, start='', file_type='markdown'):
         if not self.window_open.acquire(blocking=False):
             return None  # A window is already open.
         try:
-            return ask(kind, title, start)
+            return ask(kind, title, start, file_type)
         finally:
             self.window_open.release()
 
@@ -494,7 +531,7 @@ class Portal:
                 **({'NoSupplement': True} if leave_out else {}), **review}
 
     def checkMarkdown(self, templateId, file, folder, supplement=True, forConversion=False, noReviewFile=False):
-        with self.converting:
+        with self.one_at_a_time():
             directory = None
             try:
                 # Validate the selected paths before probing their companion sidecar.
@@ -556,7 +593,7 @@ class Portal:
         return {'ok': True, **notes}
 
     def createWord(self, templateId, file, folder, replace=False, supplement=True, diagramId=None, draft=False, noReviewFile=False):
-        with self.converting:
+        with self.one_at_a_time():
             identity = (templateId, file, folder, supplement, noReviewFile)
             entry = self.diagram_jobs.get(diagramId)
             if entry and entry[0] != identity:
@@ -609,7 +646,7 @@ class Portal:
         return {'ok': True, 'resultId': self.result_id, **about}
 
     def updatePages(self, resultId):
-        with self.converting:
+        with self.one_at_a_time():
             try:
                 path = self.latest(resultId)
             except Problem as error:
@@ -657,6 +694,163 @@ class Portal:
         subprocess.Popen([editor, '--goto', f"{problem['path']}:{problem['line'] or 1}"], creationflags=NO_WINDOW)
         name = Path(problem['path']).name
         bring_to_front(before, lambda kind, title: 'Visual Studio Code' in title and name in title)
+
+
+    # Word to Markdown. See "Word to Markdown" in ui/README.md.
+
+    def chooseWordFile(self):
+        path = self.ask_once('file', 'Choose a Word document', self.settings.get('lastWordFileFolder', ''), 'docx')
+        if not path:
+            return None
+        path = Path(os.path.abspath(path))
+        if path.suffix.lower() != '.docx':
+            raise Problem('Choose a Word document whose name ends in .docx.')
+        self.word_files.add(str(path))
+        self.folders.add(str(path.parent))
+        self.remember(lastWordFileFolder=str(path.parent))
+        return {'name': path.name, 'folder': str(path.parent), 'path': str(path)}
+
+    def chooseMarkdownFolder(self):
+        start = self.settings.get('lastWordMdOutputFolder') or self.settings.get('lastWordFileFolder', '')
+        path = self.ask_once('folder', 'Choose where to save the Markdown files', start)
+        if not path:
+            return None
+        return self.use_markdown_folder(os.path.abspath(path))
+
+    def useSourceFolder(self, file):
+        """Saves next to the Word document, and remembers that choice like a folder chosen with Browse."""
+        if file not in self.word_files:
+            raise Problem('Choose the Word document again with the Browse button.')
+        return self.use_markdown_folder(str(Path(file).parent))
+
+    def use_markdown_folder(self, folder):
+        self.folders.add(folder)
+        self.remember(lastWordMdOutputFolder=folder)
+        return folder
+
+    def checkWordMdSetup(self):
+        if not self.word_md_converter.is_file():
+            raise Problem(f'The Word to Markdown converter was not found: {self.word_md_converter}')
+        found = run_powershell(self.word_md_converter)
+        if not found['ok']:
+            raise Problem('The Word to Markdown converter could not be read. ' + found['message'])
+        if not {'ExtractImages', 'MediaDirectory', 'ReviewFile'}.issubset(found['parameters']):
+            raise Problem('The Word to Markdown converter is out of date. Update the project before using this tab.')
+        self.word_md_parameters = found['parameters']
+        return {'ok': True}
+
+    def convertToMarkdown(self, file, folder, extractImages=True, replace=False, confirmed=None):
+        """Converts into a staging folder, then puts the Markdown, its review sidecar and, with Extract images,
+        its picture folder in place as one set. An existing item is replaced only if the page confirmed it."""
+        with self.one_at_a_time():
+            if file not in self.word_files or folder not in self.folders:
+                raise Problem('Choose the Word document and folder again with the Browse buttons.')
+            source, target = Path(file), Path(folder)
+            if not source.is_file():
+                raise Problem(f'{source.name} is no longer there. Choose the Word document again.')
+            if not target.is_dir():
+                raise Problem(f'The folder is no longer there: {folder}')
+            if not self.word_md_parameters:
+                self.checkWordMdSetup()
+            names = markdown_output_set(source, bool(extractImages))
+            refuse_wrong_kinds(target, names)
+            backups = self.tidy_leftovers(target)
+            accepted = {name for name in (confirmed or []) if isinstance(name, str)} if replace else set()
+            about = {'folder': folder, 'backups': backups}
+            waiting = self.unconfirmed(target, names, accepted, about)
+            if waiting:
+                return waiting
+            staging = publish.make_staging(target, WORD_MD_STAGING)
+            try:
+                parameters = {'InputPath': str(source), 'OutputPath': str(staging / names[0]), 'ReviewFile': str(staging / names[1])}
+                if extractImages:
+                    parameters.update(ExtractImages=True, MediaDirectory=str(staging / names[2]))
+                self.markdown_result = None
+                result = run_powershell(self.word_md_converter, parameters)
+                if not result['ok']:
+                    raise Problem(result['message'] or 'The converter stopped without giving a reason.')
+                if not (staging / names[0]).is_file():
+                    raise Problem('The converter finished, but the Markdown file is not there.')
+                # Something may have appeared while the question was open or while converting.
+                waiting = self.unconfirmed(target, names, accepted, about)
+                if waiting:
+                    return waiting
+                try:
+                    publish.publish(staging, target, names, WORD_MD_BACKUP, source.stem)
+                except publish.PublishError as error:
+                    raise Problem(str(error)) from error
+            finally:
+                shutil.rmtree(staging, ignore_errors=True)
+            self.markdown_result = target / names[0]
+            self.markdown_result_id = secrets.token_urlsafe(24)
+            media = target / names[2] if extractImages and (target / names[2]).is_dir() else None
+            left = not extractImages and (target / (source.stem + '_media')).is_dir()
+            return {'ok': True, 'resultId': self.markdown_result_id, 'folder': folder, 'markdown': names[0],
+                    'reviewFile': names[1], 'media': media.name if media else None, 'mediaLeftInPlace': left,
+                    'warnings': [str(text) for text in result.get('warnings') or []], 'backups': backups}
+
+    def unconfirmed(self, target, names, accepted, about):
+        """The exists answer, if an item of the set is there and the page has not confirmed replacing it."""
+        existing = [name for name in names if (target / name).exists()]
+        if not set(existing) - accepted:
+            return None
+        items = [{'name': name, 'folder': name == names[-1] and len(names) == 3} for name in existing]
+        return {'ok': False, 'exists': True, 'items': items, **about}
+
+    def tidy_leftovers(self, folder):
+        """Deletes staging folders a crash left in folder, and lists its backup folders for the page."""
+        staging, backups = publish.leftovers(folder, WORD_MD_STAGING, WORD_MD_BACKUP)
+        for stale in staging:
+            shutil.rmtree(stale, ignore_errors=True)
+        found = []
+        for backup in backups:
+            key = next((k for k, v in self.backups.items() if v == backup), None) or secrets.token_urlsafe(16)
+            self.backups[key] = backup
+            found.append({'id': key, 'name': backup.name, 'path': str(backup)})
+        return found
+
+    def removeBackup(self, backupId):
+        backup = self.backups.pop(backupId, None) if isinstance(backupId, str) else None
+        if not backup:
+            raise Problem('That folder is out of date. Convert again to see the current list.')
+        shutil.rmtree(backup, ignore_errors=True)
+        if backup.exists():
+            raise Problem(f'The folder could not be removed: {backup}')
+        return {'ok': True}
+
+    def latest_markdown(self, result_id):
+        if not result_id or result_id != self.markdown_result_id:
+            raise Problem('Another conversion has replaced this result. Check the output folder.')
+        if not self.markdown_result or not self.markdown_result.is_file():
+            raise Problem('The Markdown file is no longer there. Convert again.')
+        return self.markdown_result
+
+    def openMarkdown(self, resultId):
+        path, editor = self.latest_markdown(resultId), find_vscode()
+        if not editor:
+            raise Problem('VS Code was not found on this PC.')
+        before = windows_now()
+        subprocess.Popen([editor, str(path)], creationflags=NO_WINDOW)
+        bring_to_front(before, lambda kind, title: 'Visual Studio Code' in title and path.name in title)
+
+    def openMarkdownFolder(self, resultId):
+        show_in_folder(self.latest_markdown(resultId))
+
+
+def markdown_output_set(source, extract_images):
+    """The converter's own output names for a Word document: Markdown, review sidecar, and picture folder."""
+    names = [source.stem + '.md', source.stem + '.review.yaml']
+    return names + [source.stem + '_media'] if extract_images else names
+
+
+def refuse_wrong_kinds(folder, names):
+    """A folder where a file goes, or a file where the picture folder goes, cannot be replaced safely."""
+    for name in names:
+        path = folder / name
+        if name.endswith('_media') and path.exists() and not path.is_dir():
+            raise Problem(f'A file called {name} is in the way of the picture folder. Move or rename it, then convert again.')
+        if not name.endswith('_media') and path.is_dir():
+            raise Problem(f'A folder called {name} is in the way. Move or rename it, then convert again.')
 
 
 # ---------------------------------------------------------------- Web server
@@ -781,8 +975,9 @@ def main():
             raise SystemExit(subprocess.call([str(PROJECT_PYTHON), str(Path(__file__).resolve()), *sys.argv[1:]]))
 
     config = read_json(HERE / 'config.json')
-    parser = argparse.ArgumentParser(description='Convert Markdown to Word from a web page on this PC.')
+    parser = argparse.ArgumentParser(description='Convert between Markdown and Word from a web page on this PC.')
     parser.add_argument('--converter', default=config.get('converter', '../md-word/Convert-MarkdownToWord.ps1'))
+    parser.add_argument('--word-md-converter', default=config.get('wordMdConverter', '../word-md/Convert-WordDocumentToMarkdown.ps1'))
     parser.add_argument('--templates', default=config.get('templates', 'templates'))
     parser.add_argument('--example', default=config.get('example', '../md-word/sample.md'))
     parser.add_argument('--no-browser', action='store_true', help='print the address instead of opening it')
@@ -797,7 +992,8 @@ def main():
         return
 
     # Relative paths start from this folder, wherever the portal is started from.
-    portal = Portal(HERE / options.converter, HERE / options.templates, HERE / options.example, settings_folder())
+    portal = Portal(HERE / options.converter, HERE / options.templates, HERE / options.example, settings_folder(),
+                    HERE / options.word_md_converter)
     # The single-instance check above excludes a live portal using this settings directory.
     for stale in portal.diagram_root.glob('job-*'):
         if stale.is_dir() and not stale.is_symlink():
