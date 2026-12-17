@@ -724,6 +724,30 @@ function Get-ListDepth($Node, [string] $StyleId) {
 }
 $listTextIndents = $null
 
+# The body elements that sit in a landscape section. A section ends at a paragraph holding a w:sectPr, which
+# describes the section it ends; the w:sectPr at the end of the body describes the last one. md-word writes
+# <!-- landscape-begin --> and <!-- landscape-end --> as such sections.
+function Get-LandscapeNodes($Document, $BodyNodes) {
+    $set = [Collections.Generic.HashSet[object]]::new()
+    $group = [Collections.Generic.List[object]]::new()
+    $isLandscape = {
+        param($section)
+        $size = if ($section) { $section.SelectSingleNode('w:pgSz', $ns) }
+        if (!$size) { return $false }
+        $size.GetAttribute('orient', $w) -eq 'landscape' -or ($size.HasAttribute('w', $w) -and $size.HasAttribute('h', $w) -and [int]$size.GetAttribute('w', $w) -gt [int]$size.GetAttribute('h', $w))
+    }
+    foreach ($node in $BodyNodes) {
+        $group.Add($node)
+        $section = $node.SelectSingleNode('w:pPr/w:sectPr', $ns)
+        if ($section) {
+            if (& $isLandscape $section) { foreach ($item in $group) { [void]$set.Add($item) } }
+            $group.Clear()
+        }
+    }
+    if (& $isLandscape $Document.SelectSingleNode('/w:document/w:body/w:sectPr', $ns)) { foreach ($item in $group) { [void]$set.Add($item) } }
+    , $set
+}
+
 # The headings and captions md-word can refer to, found from what will be written, with the bookmarks in them.
 # Each target has the name md-word will give it. Names are counted across distinct targets, so two bookmarks on
 # one caption are not a clash.
@@ -878,7 +902,9 @@ function Resolve-References($Document, $Blocks) {
 function Read-WordDocument($Document) {
     $cover = @{ Placeholders = @{}; Status = $null; Seen = $false }
     $blocks = [Collections.Generic.List[object]]::new()
-    foreach ($node in $Document.SelectNodes('/w:document/w:body/* | /w:document/w:body/w:sdt/w:sdtContent/*',$ns)) {
+    $bodyNodes = @($Document.SelectNodes('/w:document/w:body/* | /w:document/w:body/w:sdt/w:sdtContent/*',$ns))
+    $landscape = Get-LandscapeNodes $Document $bodyNodes
+    foreach ($node in $bodyNodes) {
         if ($node.LocalName -eq 'tbl') {
             $rows = foreach ($row in $node.SelectNodes('w:tr',$ns)) {
                 $cells = foreach ($cell in $row.SelectNodes('w:tc',$ns)) {
@@ -973,7 +999,7 @@ function Read-WordDocument($Document) {
     $blocks = Resolve-Captions $blocks
     Test-HeadingOrder $blocks
     Resolve-References $Document $blocks
-    @{Metadata=(Resolve-CoverMetadata $cover $Document); Blocks=$blocks; Images=$index.Images}
+    @{Metadata=(Resolve-CoverMetadata $cover $Document); Blocks=$blocks; Images=$index.Images; Landscape=$landscape}
 }
 
 # Escapes Markdown punctuation in plain text.
@@ -1103,10 +1129,22 @@ function ConvertTo-MarkdownDocument($Model,$Directory) {
     $numbers = @{}
     $lastTopList = $null
     $previous = ''
+    $inLandscape = $false
     $blocks = $Model.Blocks
     for ($i = 0; $i -lt $blocks.Count; $i++) {
         $block = $blocks[$i]
         $kind = $block.Type
+        # A landscape section is fenced with md-word's markers. A page break has no element of its own and stays
+        # in the section it is in. The markers end any list.
+        $wantLandscape = if ($block.Source -and $Model.Landscape) { $Model.Landscape.Contains($block.Source) } else { $inLandscape }
+        if ($wantLandscape -ne $inLandscape) {
+            if ($lines.Count) { $lines.Add('') }
+            $lines.Add($(if ($wantLandscape) { '<!-- landscape-begin -->' } else { '<!-- landscape-end -->' }))
+            $inLandscape = $wantLandscape
+            $open.Clear()
+            $previous = 'Marker'
+            if ($kind -eq 'Page') { continue }
+        }
         # Which open item this block belongs to, if any, and the indent that gives it.
         $owner = $null
         if ($kind -eq 'List') {
@@ -1211,6 +1249,7 @@ function ConvertTo-MarkdownDocument($Model,$Directory) {
         foreach ($text in $out) { foreach ($line in ($text -split "`n")) { $lines.Add($(if ($line) { $indent + $line } else { '' })) } }
         $previous=$kind
     }
+    if ($inLandscape) { $lines.Add(''); $lines.Add('<!-- landscape-end -->') }
     ($lines -join "`n").TrimEnd() + "`n"
 }
 

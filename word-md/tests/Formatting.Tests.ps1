@@ -291,3 +291,35 @@ Describe 'Table alignment and header' {
         $trip.Body | Should -Be $table
     }
 }
+
+Describe 'Landscape sections' {
+    BeforeAll {
+        $script:Portrait = '<w:p><w:pPr><w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr></w:pPr></w:p>'
+        $script:Landscape = '<w:p><w:pPr><w:sectPr><w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/></w:sectPr></w:pPr></w:p>'
+    }
+
+    It 'fences a landscape section with md-word''s markers' {
+        $body = (Get-Para (Get-Run 'Before.')) + $Portrait + (Get-TestTable @(, @('A', 'B'))) + (Get-Para (Get-Run 'Wide.')) + $Landscape + (Get-Para (Get-Run 'After.'))
+        $result = Convert-Formatting $body
+        Get-TestBody $result.Markdown | Should -Be ((
+            'Before.', '', '<!-- landscape-begin -->', '', '| A | B |', '| --- | --- |', '', 'Wide.', '', '<!-- landscape-end -->', '', 'After.') -join "`n")
+        $result.Warnings | Should -BeNullOrEmpty
+    }
+
+    It 'takes a section that is wider than it is tall as landscape' {
+        $body = (Get-Para (Get-Run 'Wide.')) + '<w:p><w:pPr><w:sectPr><w:pgSz w:w="16838" w:h="11906"/></w:sectPr></w:pPr></w:p>' + (Get-Para (Get-Run 'After.'))
+        Get-TestBody (Convert-Formatting $body).Markdown | Should -Be (('<!-- landscape-begin -->', '', 'Wide.', '', '<!-- landscape-end -->', '', 'After.') -join "`n")
+    }
+
+    It 'closes a landscape section that runs to the end of the document' {
+        $docx = New-TestDocx -Path (Join-Path $TestDrive 'end.docx') -Styles (Get-FormattingStyles) -Body ((Get-Para (Get-Run 'Tall.')) + $Portrait + (Get-Para (Get-Run 'Wide.')) + '<w:sectPr><w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/></w:sectPr>')
+        Get-TestBody (Invoke-TestConversion -Docx $docx).Markdown | Should -Be (('Tall.', '', '<!-- landscape-begin -->', '', 'Wide.', '', '<!-- landscape-end -->') -join "`n")
+    }
+
+    It 'round-trips a landscape section through md-word' -Skip:(!$HasYaml) {
+        $source = ('Portrait text.', '', '<!-- landscape-begin -->', '', '| Region | Site |', '| --- | --- |', '| North | Hall 7 |', 'Table: Landscape table', '', '<!-- landscape-end -->', '', 'Portrait again.') -join "`n"
+        $trip = Invoke-MdWordRoundTrip $source
+        $trip.Problems | Should -BeNullOrEmpty
+        $trip.Body | Should -Be $source
+    }
+}
