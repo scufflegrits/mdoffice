@@ -13,7 +13,7 @@ To choose what to work on next, see the [development roadmap](ROADMAP.md). The [
 | Component | Purpose | Start here |
 | --- | --- | --- |
 | `md-word` | Converts Markdown into a Word document using a template. | [User guide](md-word/README.md) |
-| `word-md` | Converts Word documents into Markdown and saves review comments in a companion YAML sidecar. | [User guide](word-md/README.md) |
+| `word-md` | Converts Word documents into Markdown, optionally split into one file per section, and saves review comments, replies and resolved status in a companion YAML sidecar. | [User guide](word-md/README.md) |
 | `md-portal` | Provides a local browser interface for checking and converting documents. | [User guide](md-portal/README.md) |
 | `runtime` | Fetches the pinned Python build used by the portal and supporting tools. | [Runtime guide](runtime/README.md) |
 

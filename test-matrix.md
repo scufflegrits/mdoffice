@@ -115,6 +115,8 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | Markdown conversion, metadata, headings, captions and image extraction | Pass | Pass |  |  | See the Word-to-Markdown round-trip results above and the focused Pester suites. |
 | Review sidecar output | Pass |  |  |  | 73 Pester tests. Writes an empty sidecar without comments; preserves Word comment ID, author, initials, date, text and a quote/context anchor. Missing, mismatched or ambiguous anchors are marked unmapped with warnings. |
 | Sidecar compatibility with md-word | Pass |  |  |  | A generated comment sidecar is accepted by md-word `-Check`; exclusions are applied while comment text stays out of the DOCX. Word comment bubbles and replies/status are not exported back into DOCX yet. |
+| Comment replies and resolved status | Pass |  |  |  | 2026-12-16. 5 Pester tests. Replies nest under their parent with no anchor of their own; a reply to a reply joins the same thread; a comment marked done gets `resolved: true`; a reply whose parent is missing stays a comment of its own, with a warning. Not yet tried on a document with real Word threads. |
+| Split into one file per section (`-Split`) | Pass | Pass |  |  | 2026-12-16. 10 Pester tests and split round trips of the split-document, operations, technical-report and appendices test documents through md-word in all three templates. Picture links and comment anchors point to the right part. Not yet on Windows. |
 | Real Word comment import on managed Windows |  |  |  |  | Use the [work-PC checks](work-pc-checks.md#5-word-to-markdown-comments) to confirm author, selected text, context and resulting DOCX behavior. |
 
 ## md-portal
@@ -130,6 +132,8 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | Existing Word file: ask before replacing | Pass | Pass |  |  | A file open in Word not tried |
 | Desktop shortcut with no window (`New-PortalShortcut.ps1`) | Cannot | Cannot |  | Pass (lab VM) | The shortcut runs `pythonw.exe`: no console or Terminal window, nothing in the taskbar, one process. With Edge closed, the shortcut again reopened the page on the running portal and left no second process. Quit stopped it and removed `running.json`. |
 | Word to Markdown tab | Pass | Pass |  |  | 2026-12-16. 24 unittests with the real md-word and word-md: plain, pictured and commented documents, the same Markdown as the command line, asking before replacing, asking again when a file appears, picture folder rules, injected publish and rollback failures, a converter failure and a timeout, leftover folders, the shared lock, the remembered folder, and separate results. Driven in headless Brave against the real server: convert, the replace dialog, replace. Not yet on Windows. |
+| Convert back to Word button | Pass | Pass |  |  | 2026-12-16. 2 unittests. Driven in headless Brave against the real server: switches to the Markdown to Word tab with the new file selected, the check uses the sidecar, and Convert saves the .docx. Not yet on Windows. |
+| Split into one file per section (tick box) | Pass | Pass |  |  | 2026-12-16. 4 unittests. Driven in headless Brave: parts listed, the replace dialog lists the parts folder, and Convert back to Word works on the split file. Not yet on Windows. |
 | Safe replacement (`publish.py`) | Pass |  |  |  | 9 unittests, with injected move failures. |
 | Page numbers step | Not built | Not built |  |  | Shows the manual steps |
 | Add or replace a template | Not built | Not built |  |  | On the roadmap |
