@@ -50,7 +50,10 @@ try {
         # A file that fails during discovery runs no tests, so say so rather than hide it.
         "Failed  $($container.Item): $($container.ErrorRecord | Select-Object -First 1)"
     }
-    '{0} passed, {1} failed, {2} skipped' -f $result.PassedCount, $result.FailedCount, $result.SkippedCount
+    $summary = '{0} passed, {1} failed, {2} skipped' -f $result.PassedCount, $result.FailedCount, $result.SkippedCount
+    # An inconclusive test is neither a pass nor a failure, such as a round trip blocked by a known gap.
+    if ($result.InconclusiveCount) { $summary += ", $($result.InconclusiveCount) inconclusive" }
+    $summary
 } finally {
     $env:WORDMD_CONVERTER = $previous
     if ($temporary) { Remove-Item -LiteralPath $temporary -ErrorAction SilentlyContinue }
