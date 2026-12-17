@@ -506,6 +506,27 @@ function Get-CaptionTitle([string] $Text) {
     $text -replace '^(Table|Figure)\s+(?:[A-Z]{1,3}[-.])?\d+(?:[.-]\d+)*(?:\s*[.:]\s*|\s+[-\u2013\u2014]\s+|\s+)(?=\S)', ''
 }
 
+# The name md-word gives a heading or caption, from its visible text: lower case, punctuation removed, spaces
+# changed to hyphens. "Required ports" becomes required-ports. Keep in step with ConvertTo-ReferenceName in
+# md-word/Convert-MarkdownToWord.ps1, which first removes Markdown formatting; a test checks that they match.
+function ConvertTo-ReferenceName([string] $Text) {
+    ($Text.ToLowerInvariant() -replace '[^\p{L}\p{Nd}\s-]', '' -replace '\s+', '-' -replace '-{2,}', '-').Trim('-')
+}
+
+# Splits a typed section number or appendix label from the start of a heading, as md-word does. A number counts
+# only when it has as many parts as the heading has levels, so "## 2026 results" keeps its year. Keep in step
+# with Split-HeadingNumber in md-word/Convert-MarkdownToWord.ps1; a test checks that they match.
+function Split-HeadingNumber([string] $Text, [int] $Level) {
+    if ($Level -eq 1 -and $Text -match '^(?<prefix>Appendix(?:[ \t]+(?<letter>[A-Z]))?)(?<sep>[ \t]*:[ \t]*)(?<rest>\S.*)$') {
+        return @{ Kind = 'appendix'; Prefix = $Matches['prefix']; Separator = $Matches['sep']; Rest = $Matches['rest'] }
+    }
+    $first = if ($Level -eq 1) { '[0-9]+' } else { '(?:[0-9]+|[A-Z])' }
+    if ($Text -match ('^(?<prefix>' + $first + '(?:\.[0-9]+){' + ($Level - 1) + '}\.?)(?<sep>[ \t]+)(?<rest>\S.*)$')) {
+        return @{ Kind = 'number'; Prefix = $Matches['prefix']; Separator = $Matches['sep']; Rest = $Matches['rest'] }
+    }
+    @{ Kind = ''; Prefix = ''; Separator = ''; Rest = $Text }
+}
+
 # Whether a paragraph is kept with the next one, directly or through its style: a caption above its exhibit.
 function Test-KeepWithNext($Node, [string] $StyleId) {
     $keep = $Node.SelectSingleNode('w:pPr/w:keepNext', $ns)
