@@ -96,3 +96,27 @@ Describe 'Line breaks' {
         $trip.Body | Should -Be "First line,\`nsecond line.`n`n1. A step,\`n   broken.`n1. Next."
     }
 }
+
+Describe 'Code blocks' {
+    It 'writes md-word''s code paragraph as a fenced block, exactly as stored' {
+        $body = Get-Para ((Get-Run '{ "stars": "**not bold**" }') + $Break + (Get-Run '  # indented <tag> [x]') + $Break + $Break + (Get-Run 'last')) 'CodeBlock'
+        $result = Convert-Formatting $body
+        Get-TestBody $result.Markdown | Should -Be ((('```', '{ "stars": "**not bold**" }', '  # indented <tag> [x]', '', 'last', '```')) -join "`n")
+        $result.Warnings | Should -BeNullOrEmpty
+    }
+
+    It 'uses a fence longer than any run of backticks in the code' {
+        Get-TestBody (Convert-Formatting (Get-Para (Get-Run 'a ```` b') 'CodeBlock')).Markdown | Should -Be (('`````', 'a ```` b', '`````') -join "`n")
+    }
+
+    It 'joins consecutive code paragraphs, empty ones included, into one block' {
+        $body = (Get-Para (Get-Run 'one') 'CodeBlock') + (Get-Para '' 'CodeBlock') + (Get-Para (Get-Run 'three') 'CodeBlock') + (Get-Para (Get-Run 'After.'))
+        Get-TestBody (Convert-Formatting $body).Markdown | Should -Be (('```', 'one', '', 'three', '```', '', 'After.') -join "`n")
+    }
+
+    It 'round-trips fenced and indented code through md-word' -Skip:(!$HasYaml) {
+        $trip = Invoke-MdWordRoundTrip (('~~~text', '<!-- pagebreak -->', 'Table: not a caption', '~~~', '', '    indented', '      more') -join "`n")
+        $trip.Problems | Should -BeNullOrEmpty
+        $trip.Body | Should -Be (('```', '<!-- pagebreak -->', 'Table: not a caption', '```', '', '```', 'indented', '  more', '```') -join "`n")
+    }
+}

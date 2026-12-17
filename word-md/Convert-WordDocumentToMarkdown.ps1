@@ -841,6 +841,17 @@ function Read-WordDocument($Document) {
         if ($name -match '^(TOC\d*|TOCHeading|TableofFigures|FrontMatterTitle|DocumentType)$') { continue }
         if (!$blocks.Count -and (Read-CoverParagraph $node $name $cover)) { continue }
         $runs = @(Read-Runs $node)
+        # md-word writes a code block as one paragraph with a break per line, so two such paragraphs are two
+        # blocks. Other Word documents may use one paragraph per line, so consecutive code paragraphs without
+        # breaks make one block, empty lines included.
+        if ($name -match '^(CodeBlock|HTMLPreformatted)$') {
+            $code = (@($runs | Where-Object { !$_.Page } | ForEach-Object Text) -join '').TrimEnd()
+            $lineByLine = !$code.Contains("`n")
+            $last = if ($blocks.Count) { $blocks[$blocks.Count - 1] }
+            if ($lineByLine -and $last -and $last.Type -eq 'Code' -and $last.LineByLine) { $last.Code += "`n$code"; continue }
+            if ($code.Trim()) { $blocks.Add(@{ Type = 'Code'; Code = $code; Source = $node; Text = $code; Runs = @(); LineByLine = $lineByLine }) }
+            continue
+        }
         $plain = ($runs.Text -join '').Trim()
         $before = $node.SelectSingleNode('w:pPr/w:pageBreakBefore',$ns)
         if (($runs.Page -contains $true) -or ($blocks.Count -and $before -and $before.GetAttribute('val',$w) -notmatch '^(0|false|off)$')) {
@@ -976,6 +987,14 @@ function ConvertTo-MarkdownDocument($Model,$Directory) {
             }
             Quote { $lines.Add('> ' + (Format-HardBreaks $value '> ')) }
             Page { $lines.Add('<!-- pagebreak -->') }
+            Code {
+                # The text exactly as stored, inside a fence longer than any run of backticks in it.
+                $longest = (@([regex]::Matches($block.Code, '`+') | ForEach-Object Length) + 2 | Measure-Object -Maximum).Maximum
+                $fence = '`' * ($longest + 1)
+                $lines.Add($fence)
+                foreach ($line in ($block.Code.TrimEnd() -split "`n")) { $lines.Add($line) }
+                $lines.Add($fence)
+            }
             List {
                 $marker = if ($block.Ordered) { '1. ' } else { '- ' }
                 $indent = '    ' * $block.Level

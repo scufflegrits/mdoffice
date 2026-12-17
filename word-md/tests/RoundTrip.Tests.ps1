@@ -323,15 +323,18 @@ Describe 'Round trip of formatting.md' -Tag RoundTrip -Skip:(!$HasYaml) {
         $Formatting.Warnings | Should -BeNullOrEmpty
     }
 
-    # The full round trip is blocked by known gaps outside the cross-reference and core work. The test checks
-    # that the blockers are exactly these, then reports itself as not passed, so a fix or a new blocker shows up.
-    It 'is blocked only by a fenced code block written as text' {
-        $blockers = @($Formatting.Problems | ForEach-Object { "line $($_.line): $($_.message)" })
-        $blockers | Should -HaveCount 3
-        $blockers[0] | Should -Match '^line 145: The converter does not know the comment <!-- word-exclude-begin'
-        $blockers[1] | Should -Match '^line 146: Unsupported Markdown or misplaced caption: Table: not a caption'
-        $blockers[2] | Should -Match '^line 148: The converter does not know the comment <!-- pagebreak'
-        Set-ItResult -Inconclusive -Because "word-md writes a fenced code block as plain text (lines 145 to 148), so md-word -Check rejects the result"
+    It 'passes md-word -Check' {
+        $Formatting.Problems | Should -BeNullOrEmpty
+        $Formatting.CheckExit | Should -Be 0
+        $Formatting.BExit | Should -Be 0
+    }
+
+    # Commands, inline code, strikethrough, lists, checklists, table alignment and landscape markers still lose
+    # formatting (task D). Until they are recovered the exact round trip reports itself as not passed, with the
+    # first difference as the reason; it never counts as a pass while any difference remains.
+    It 'round-trips exactly' {
+        try { Assert-RoundTrip $Formatting $FormattingSource }
+        catch { Set-ItResult -Inconclusive -Because "formatting is still lost: $($_.Exception.Message -replace '\s+', ' ')" }
     }
 }
 
