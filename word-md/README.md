@@ -72,6 +72,25 @@ comments:
     resolved: true
 ~~~
 
+## Split into one file per section
+
+Add `-Split` to write md-word's [split form](../md-word/docs/split-documents.md) instead of one long file:
+
+~~~powershell
+pwsh -NoProfile -File ./word-md/Convert-WordDocumentToMarkdown.ps1 ./report.docx -ExtractImages -Split
+~~~
+
+- `report.md` keeps the frontmatter and lists the parts under `sections:` and `appendices:`. It has no text of its own.
+- Each top-level `#` heading starts a part in `report_parts`, in order: `01-introduction.md`, `02-install-the-server.md`, then `appendix-01-port-list.md` and so on, named from the heading. Use `-PartsDirectory` for another folder inside the Markdown file's folder.
+- Text before the first heading goes into the first section.
+- Appendix parts begin with a plain `# Port List`. Their place in `appendices:` makes them appendices, so the `Appendix:` prefix is left out.
+- A heading inside a code block or a landscape section does not start a part, because md-word does not let a landscape section run into the next file.
+- Picture links in the parts start from the parts folder: `../report_media/image-001.png`.
+- Each comment's anchor in the review sidecar names the part that holds its text, such as `report_parts/02-install-the-server.md`. A comment whose text no single part holds keeps `report.md`, is marked for manual repair, and gives a warning.
+- A document with no top-level heading is saved as one file, with a warning.
+
+md-word converts the result into the same document as the single file. The round-trip tests check this for the split, operations, technical-report and appendices test documents.
+
 ## Cross-references
 
 A Word cross-reference to a heading or caption comes back as md-word's `[@name]`, so the reference stays live when the Markdown is converted to Word again. The name is made the way md-word makes it, from the heading or caption text: lower case, punctuation removed, spaces as hyphens, with any typed section number, `Appendix A:` label or `Table 1.` label left out. "3.2 Install the server" becomes `[@install-the-server]`.

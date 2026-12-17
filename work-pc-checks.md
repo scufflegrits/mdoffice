@@ -105,6 +105,7 @@ Then the **Word to Markdown** tab, with a Word document made above and an output
 | Restart the portal | The tab shows the output folder chosen last time | | |
 | Output folder in OneDrive | Converting and replacing work; no `.word-md-` folder is left afterwards | | |
 | **Markdown to Word** after it | Converting the new Markdown back to Word works, and that tab's **Open in Word** opens the Word file | | |
+| **Split into one file per section** | Tick it and convert a document with appendices. `<name>_parts` holds one file per section and appendix, and the Markdown to Word tab converts `<name>.md`. Converting again asks before replacing the parts folder | | |
 | **Convert back to Word** | The Markdown to Word tab opens with the new Markdown selected. Choose a template; the check passes and names the review sidecar. Saved beside the original Word file, it asks before replacing it | | |
 
 ## 4. Word
