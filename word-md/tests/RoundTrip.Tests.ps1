@@ -65,7 +65,19 @@ BeforeAll {
     }
 
     # Runs the whole round trip. Stops with md-word's own message if it cannot make DOCX A.
-    function Invoke-RoundTrip([string] $Source, [string] $Config, [switch] $Draft, [scriptblock] $EditA) {
+    # A split document's main file followed by each part it lists, with the part's path, so two can be compared.
+    function Get-SplitText([string] $Path) {
+        $main = [IO.File]::ReadAllText($Path)
+        $parts = [regex]::Matches($main, "(?m)^  - '(.+)'$") | ForEach-Object {
+            $part = $_.Groups[1].Value.Replace("''", "'")
+            "<<< $part >>>`n" + [IO.File]::ReadAllText((Join-Path (Split-Path $Path) $part))
+        }
+        (@($main) + @($parts)) -join "`n"
+    }
+
+    # Runs the whole round trip. With -Split, word-md writes the split form both times. Stops with md-word's own
+    # message if it cannot make DOCX A.
+    function Invoke-RoundTrip([string] $Source, [string] $Config, [switch] $Draft, [scriptblock] $EditA, [switch] $Split) {
         $folder = Join-Path $TestDrive ([guid]::NewGuid().ToString('N').Substring(0, 12))
         $stem = [IO.Path]::GetFileNameWithoutExtension($Source)
         [void] [IO.Directory]::CreateDirectory("$folder/m1")
@@ -76,8 +88,9 @@ BeforeAll {
         $made = Invoke-MdWord $arguments
         if ($made.ExitCode -ne 0 -or !(Test-Path -LiteralPath $trip.A)) { throw "md-word could not make DOCX A from $Source (exit $($made.ExitCode)): $($made.Output)" }
         if ($EditA) { & $EditA $trip.A }
-        $first = Invoke-TestConversion -Docx $trip.A -OutputPath "$folder/m1/$stem.md" -ExtractImages
-        $trip.M1 = $first.Markdown
+        $first = Invoke-TestConversion -Docx $trip.A -OutputPath "$folder/m1/$stem.md" -ExtractImages -Split:$Split
+        $trip.Split = [bool] $Split
+        $trip.M1 = if ($Split) { Get-SplitText $first.Path } else { $first.Markdown }
         $trip.M1Path = $first.Path
         $trip.Warnings = $first.Warnings
         $check = Invoke-MdWord @($first.Path, $Config, '-NoReviewFile', '-Check')
@@ -87,8 +100,8 @@ BeforeAll {
         $again = Invoke-MdWord @($first.Path, $Config, '-NoReviewFile', '-Output', $trip.B)
         $trip.BExit = $again.ExitCode
         if ($again.ExitCode -ne 0) { $trip.BOutput = $again.Output; return $trip }
-        $second = Invoke-TestConversion -Docx $trip.B -OutputPath "$folder/m2/$stem.md" -ExtractImages
-        $trip.M2 = $second.Markdown
+        $second = Invoke-TestConversion -Docx $trip.B -OutputPath "$folder/m2/$stem.md" -ExtractImages -Split:$Split
+        $trip.M2 = if ($Split) { Get-SplitText $second.Path } else { $second.Markdown }
         $trip.Warnings2 = $second.Warnings
         $trip
     }
@@ -158,7 +171,7 @@ BeforeAll {
             $list = $null
             foreach ($line in $front) {
                 if ($line -match '^(sections|appendices):') { $list = $Matches[1]; continue }
-                if ($list -and $line -match '^\s+-\s+(.+)$') { $parts[$list] += $Matches[1].Trim() } else { $list = $null }
+                if ($list -and $line -match '^\s+-\s+(.+)$') { $parts[$list] += ($Matches[1].Trim() -replace "^'(.*)'$", '$1').Replace("''", "'") } else { $list = $null }
             }
             $front = $front | Where-Object { $_ -notmatch '^(sections|appendices):|^\s+-\s' }
             $folder = Split-Path $Path
@@ -204,7 +217,7 @@ BeforeAll {
         $Trip.CheckExit | Should -Be 0
         $Trip.BExit | Should -Be 0 -Because "md-word must convert the recovered Markdown again: $($Trip.BOutput)"
         $Trip.Warnings | Should -BeNullOrEmpty -Because 'a supported document converts back without warnings'
-        Get-Outline $Trip.M1Path -Recovered | Should -Be (Get-Outline $Source) -Because 'frontmatter, headings, captions and references must survive'
+        Get-Outline $Trip.M1Path -Recovered:(!$Trip.Split) | Should -Be (Get-Outline $Source) -Because 'frontmatter, headings, captions and references must survive'
         $Trip.M1 | Should -Not -Match '\]\(#' -Because 'md-word rejects internal fragment links'
         $a = Get-DocxSummary $Trip.A
         $b = Get-DocxSummary $Trip.B
@@ -294,6 +307,26 @@ Describe 'Round trip through md-word' -Tag RoundTrip -Skip:(!$HasYaml) {
         Assert-RoundTrip $trip $source
         $trip.M1 | Should -Not -Match '(?m)^(sections|appendices):'
         $trip.M1 | Should -Match '\]\(main_media/image-001\.png\)'
+    }
+
+    It '<Example> comes back split, one file per section, with <Template>' -ForEach @(
+        @{ Example = 'split-document/main'; Template = 'operations-report' }
+        @{ Example = 'operations'; Template = 'procedure-guide' }
+        @{ Example = 'technical-report'; Template = 'technical-memo' }
+        @{ Example = 'appendices'; Template = 'operations-report' }
+    ) {
+        $source = Join-Path $TestDocs "$Example.md"
+        $trip = Invoke-RoundTrip $source (Get-TemplateConfig $Template) -Split
+        Assert-RoundTrip $trip $source
+        $trip.M1 | Should -Match '(?m)^sections:'
+        $trip.M1 | Should -Match '(?m)^<<< .+_parts/01-'
+    }
+
+    It 'split-document/main.md comes back split into the same sections and appendices' {
+        $trip = Invoke-RoundTrip (Join-Path $TestDocs 'split-document/main.md') (Get-TemplateConfig 'operations-report') -Split
+        ($trip.M1 -split "`n" | Where-Object { $_ -match "^  - " }) | Should -Be @(
+            "  - 'main_parts/01-intake.md'", "  - 'main_parts/02-recovery.md'", "  - 'main_parts/appendix-01-reasons.md'", "  - 'main_parts/appendix-02-contacts.md'")
+        $trip.M1 | Should -Match '\]\(\.\./main_media/image-001\.png\)'
     }
 
     It 'technical-report.md keeps release 2.10, its exhibits and references' {
