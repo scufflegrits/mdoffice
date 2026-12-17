@@ -175,3 +175,63 @@ Describe 'Cross-reference fields' {
         (Get-TestBody $result.Markdown) -split "`n" | Select-Object -Last 1 | Should -Be 'Type \[@routes\] to get [@routes]'
     }
 }
+
+Describe 'Section prefix' {
+    BeforeAll {
+        function script:Get-Run([string] $Text) { "<w:r><w:t xml:space=""preserve"">$([Security.SecurityElement]::Escape($Text))</w:t></w:r>" }
+        function script:Get-Bookmarked([string] $Text, [string] $Style, [string] $Bookmark, [int] $Id = 1, [string] $PPr = '') {
+            "<w:p><w:pPr><w:pStyle w:val=""$Style""/>$PPr</w:pPr><w:bookmarkStart w:id=""$Id"" w:name=""$Bookmark""/>$(Get-Run $Text)<w:bookmarkEnd w:id=""$Id""/></w:p>"
+        }
+        function script:Get-Ref([string] $Bookmark, [string] $Shown) {
+            '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' + "<w:r><w:instrText xml:space=""preserve""> REF $Bookmark \h </w:instrText></w:r>" +
+            '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' + (Get-Run $Shown) + '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+        }
+        function script:Get-LastLine([string] $Markdown) { (Get-TestBody $Markdown) -split "`n" | Select-Object -Last 1 }
+    }
+
+    It 'takes out "Section " before a heading with a typed number, in its own run or with other text' {
+        $body = (Get-TestParagraph '3 Setup' 'Heading1') + (Get-Bookmarked '3.2 Installation' 'Heading2' '_Ref1') +
+            "<w:p>$(Get-Run 'See ')$(Get-Run 'Section ')$(Get-Ref '_Ref1' '3.2')$(Get-Run '.')</w:p>" +
+            "<w:p>$(Get-Run 'Also see Section ')$(Get-Ref '_Ref1' '3.2')$(Get-Run ' first.')</w:p>"
+        $result = Convert-References $body
+        (Get-TestBody $result.Markdown) -split "`n" | Select-Object -Last 3 | Should -Be @('See [@installation].', '', 'Also see [@installation] first.')
+        $result.Warnings | Should -BeNullOrEmpty
+    }
+
+    It 'takes out "Section " before a heading the template numbers' {
+        $numbering = '<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="%1"/></w:lvl></w:abstractNum><w:num w:numId="5"><w:abstractNumId w:val="1"/></w:num>'
+        $body = (Get-Bookmarked 'Installation' 'Heading1' '_Ref1' 1 '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="5"/></w:numPr>') + "<w:p>$(Get-Run 'See Section ')$(Get-Ref '_Ref1' '1')</w:p>"
+        Get-LastLine (Convert-References $body -Numbering $numbering).Markdown | Should -Be 'See [@installation]'
+    }
+
+    It 'takes out "Section " before an appendix subsection but keeps it before an unnumbered heading' {
+        $body = (Get-Bookmarked 'Approval record' 'Heading1' '_Ref1' 1) + (Get-TestParagraph 'Appendix: Codes' 'Heading1') + (Get-Bookmarked 'Retries' 'Heading2' '_Ref2' 2) +
+            "<w:p>$(Get-Run 'See Section ')$(Get-Ref '_Ref2' 'A.1')$(Get-Run ' and Section ')$(Get-Ref '_Ref1' 'Approval record')</w:p>"
+        Get-LastLine (Convert-References $body).Markdown | Should -Be 'See [@retries] and Section [@approval-record]'
+    }
+
+    It 'keeps "Section" that is part of a word or not directly before the reference' {
+        $body = (Get-TestParagraph '3 Setup' 'Heading1') + (Get-Bookmarked '3.2 Installation' 'Heading2' '_Ref1') + "<w:p>$(Get-Run 'Subsection ')$(Get-Ref '_Ref1' '3.2')$(Get-Run ' and Section, ')$(Get-Ref '_Ref1' '3.2')</w:p>"
+        Get-LastLine (Convert-References $body).Markdown | Should -Be 'Subsection [@installation] and Section, [@installation]'
+    }
+
+    It 'round-trips through md-word with exactly one "Section " before the reference' -Skip:(!(Get-Module -ListAvailable powershell-yaml)) {
+        $mdWord = Join-Path $script:RepoRoot 'md-word/Convert-MarkdownToWord.ps1'
+        $config = Join-Path $script:RepoRoot 'md-portal/templates/operations-report/template.json'
+        $folder = Join-Path $TestDrive 'section-round-trip'
+        [void] [IO.Directory]::CreateDirectory($folder)
+        $source = Join-Path $folder 'source.md'
+        [IO.File]::WriteAllText($source, "---`ntitle: Prefix`nrelease: 1.0`nmarking: Internal`n---`n`n# 3 Setup`n`n## 3.2 Installation`n`nSee [@installation].`n")
+        & pwsh -NoProfile -File $mdWord $source $config -NoReviewFile -Output (Join-Path $folder 'a.docx') | Out-Null
+        $LASTEXITCODE | Should -Be 0
+        $recovered = Invoke-TestConversion -Docx (Join-Path $folder 'a.docx') -OutputPath (Join-Path $folder 'recovered.md')
+        $recovered.Markdown | Should -Match '(?m)^See \[@installation\]\.$'
+        & pwsh -NoProfile -File $mdWord $recovered.Path $config -NoReviewFile -Output (Join-Path $folder 'b.docx') | Out-Null
+        $LASTEXITCODE | Should -Be 0
+        $again = Invoke-TestConversion -Docx (Join-Path $folder 'b.docx') -OutputPath (Join-Path $folder 'again.md')
+        $again.Markdown | Should -Match '(?m)^See \[@installation\]\.$'
+        $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $folder 'b.docx'))
+        try { $xml = [IO.StreamReader]::new($zip.GetEntry('word/document.xml').Open()).ReadToEnd() } finally { $zip.Dispose() }
+        [regex]::Matches($xml, '>Section <').Count | Should -Be 1
+    }
+}

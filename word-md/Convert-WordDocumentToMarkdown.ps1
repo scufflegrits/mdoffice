@@ -672,14 +672,21 @@ function Get-ReferenceTargets($Document, $Blocks) {
         Bookmarks = [Collections.Generic.Dictionary[string,Xml.XmlNode]]::new([StringComparer]::Ordinal)
         Names = @{}
     }
+    $inAppendix = $false
     foreach ($block in $Blocks) {
         if ($block.Source -is [Xml.XmlNode] -and !$targets.Blocks.ContainsKey($block.Source)) { $targets.Blocks[$block.Source] = $block }
         $target = $null
         if ($block.Type -eq 'Heading') {
             $text = $block.Text
+            if ($block.Appendix) { $inAppendix = $true }
             if ($block.Appendix -and $text -notmatch '^Appendix(\s+[A-Z])?\s*:') { $text = "Appendix: $text" }
             $parts = Split-HeadingNumber $text $block.Level
-            $target = @{ Kind = 'heading'; Name = ConvertTo-ReferenceName $parts.Rest; Text = $block.Text; Source = $block.Source }
+            # Whether md-word writes "Section " before a reference to this heading: for an appendix subsection,
+            # a heading with a typed number, and a heading the template numbers. Not for an appendix itself,
+            # which shows "Appendix A", or an unnumbered heading, which shows its text.
+            $prefix = if ($inAppendix) { $block.Level -gt 1 }
+                else { $parts.Kind -eq 'number' -or [bool](Get-ParagraphNumbering $block.Source ([string](Get-Val $block.Source 'w:pPr/w:pStyle'))) }
+            $target = @{ Kind = 'heading'; Name = ConvertTo-ReferenceName $parts.Rest; Text = $block.Text; Source = $block.Source; Prefix = $prefix }
         } elseif ($block.ContainsKey('Caption') -and $block.CaptionSource) {
             $kind = if ($block.Type -eq 'Table') { 'table' } else { 'figure' }
             $target = @{ Kind = $kind; Name = ConvertTo-ReferenceName $block.Caption; Text = $block.CaptionText; Source = $block.CaptionSource }
@@ -739,12 +746,21 @@ function Resolve-ReferenceItem($Item, $Targets, [string] $Context) {
     $Item | Add-Member -NotePropertyName Target -NotePropertyValue $target -Force
 }
 
-# Resolves every Reference item in a list of runs, including those inside a reference kept as text.
+# Resolves every Reference item in a list of runs, including those inside a reference kept as text. md-word
+# writes "Section " as text just before a reference to most headings, and writes it again from [@name], so
+# that text is taken out of the run before the reference. It stays when md-word would not write it again.
 function Resolve-ReferenceRuns($Runs, $Targets, [string] $Context) {
-    foreach ($item in $Runs) {
+    for ($i = 0; $i -lt $Runs.Count; $i++) {
+        $item = $Runs[$i]
         if (!$item.Reference) { continue }
         Resolve-ReferenceItem $item $Targets $Context
-        if (!$item.Name) { Resolve-ReferenceRuns $item.Runs $Targets $Context }
+        if (!$item.Name) { Resolve-ReferenceRuns $item.Runs $Targets $Context; continue }
+        $item | Add-Member -NotePropertyName Prefix -NotePropertyValue '' -Force
+        $previous = if ($i) { $Runs[$i - 1] }
+        if ($item.Target.Prefix -and $previous -and !$previous.Reference -and !$previous.Image -and $previous.Text -match '(?:^|(?<=\s))Section[ \u00A0]$') {
+            $item.Prefix = $previous.Text.Substring($previous.Text.Length - 8)
+            $previous.Text = $previous.Text.Substring(0, $previous.Text.Length - 8)
+        }
     }
 }
 
@@ -853,7 +869,7 @@ function Format-Runs($Runs, $Images, $Directory) {
     $pieces = foreach ($run in (Expand-ReferenceRuns $Runs)) {
         if ($run.Page) { continue }
         if ($run.Reference) {
-            $referenceMarks.Add(@{ Name = $run.Name; Shown = $run.Text })
+            $referenceMarks.Add(@{ Name = $run.Name; Shown = $run.Prefix + $run.Text })
             "$([char]0xE000)$($referenceMarks.Count - 1)$([char]0xE001)"
             continue
         }
