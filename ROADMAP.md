@@ -28,6 +28,7 @@ Use the [work-PC checklist](work-pc-checks.md) and [acceptance documents](testdo
    - **In progress:** review comments. Markdown-authored notes can already be kept out of Word with `word-exclude-begin/end`, and md-word reads a versioned YAML sidecar that carries exclusions and imported comments. Word comment replies, resolved status, anchor repair after Markdown edits, and the review UI remain planned. See the [review comments plan](review-comments-plan.md). Tracked changes are a separate feature.
    - **Then:** automated round-trip tests: Markdown to DOCX with md-word, back with word-md, checked and converted again, across the `testdocs` examples and all three templates, including verification of comment sidecars and anchors.
    - **Known gap, deferred:** table header cells come back bold because of the template's styling. md-word accepts this.
+   - **Planned:** a Word to Markdown tab in md-portal that runs the word-md converter from the browser. It can be built in parallel, but do not release it to engineers until cross-references are done, so the plain-text reference gap is not met through the portal.
 
 ## Proposed delivery order
 
