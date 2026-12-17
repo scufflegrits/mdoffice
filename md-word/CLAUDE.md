@@ -905,7 +905,7 @@ These were found by opening the output of `format-tests/all-formatting.md` and `
 - Converting one section for preview, with numbers from the full document
 - Short template names, such as `-Template misc`, that resolve to a shared folder
 - Sections shared by several documents
-- Resolve imported Word comment quotes and context against changed Markdown; retain Word replies and resolved status
+- Resolve imported Word comment quotes and context against changed Markdown (word-md already keeps Word replies and resolved status)
 - Tracked changes from a reviewed Word file
 - Import of existing Word documents. This may need to move up if the first real document is an existing long one, because otherwise someone has to convert it to Markdown by hand.
 - Affected sections suggested from git history

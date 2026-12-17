@@ -37,7 +37,40 @@ The sidecar can also contain `exclusions` entries for spans to omit when convert
 
 If Word has a comment without a complete range in the document body, the converter still preserves its author and text, sets `anchor: null`, and adds `unmappedReason`. A complete selection that is missing from the generated Markdown, has mismatched context, or remains ambiguous is also retained with its quote and context plus `unmappedReason`. Each such case produces a warning so the comment is not silently attached to the wrong passage. Comments attached only to a point or to content outside the document body have no anchor.
 
-The converter does not insert comments into Markdown, create Word comment bubbles, or resolve/reject comments. It preserves the Word comment text and stored author/initials/date. Word replies may be retained as separate comment records, but parent/reply relationships and resolved status are not currently recorded.
+The converter does not insert comments into Markdown, create Word comment bubbles, or resolve/reject comments. It preserves the Word comment text and stored author/initials/date.
+
+**Replies and resolved comments.** A reply is written under the comment it answers, in a `replies` list with its own `id`, `author`, `initials`, `date` and `text`. It has no anchor of its own, because it belongs to the passage of the comment it answers. Word nests replies one level deep, so a reply to a reply joins the same list. A comment marked done in Word gets `resolved: true`; open comments have no `resolved` field. If a reply's parent cannot be found, the reply is kept as a comment of its own, with a warning. A document from an editor that does not store reply information (Word's `commentsExtended` part) gives one record per comment, as before. Deleted comments and tracked changes are not read.
+
+~~~yaml
+comments:
+  - id: "0"
+    author: "Morgan Lee"
+    initials: "M"
+    date: "2026-12-16T10:00:00Z"
+    text: "Which agent version?"
+    anchor:
+      file: "report.md"
+      quote: "Install the agent"
+      prefix: ""
+      suffix: " on every server."
+    replies:
+      - id: "1"
+        author: "Sam Ortiz"
+        initials: "S"
+        date: "2026-12-16T11:00:00Z"
+        text: "Version 4.2."
+  - id: "3"
+    author: "Sam Ortiz"
+    initials: "S"
+    date: "2026-12-16T13:00:00Z"
+    text: "Say how."
+    anchor:
+      file: "report.md"
+      quote: "restart it"
+      prefix: "Install the agent on every server.\nThen "
+      suffix: "."
+    resolved: true
+~~~
 
 ## Cross-references
 

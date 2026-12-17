@@ -47,7 +47,7 @@ This is sufficient for notes authored directly in Markdown. It does not import W
 - [x] Read comment ranges across runs, paragraphs and table cells as document-order plain text; store the resulting quote and context without changing Markdown formatting.
 - [x] Choose an initial Word-comment anchor: selected plain text plus 40 characters of prefix and suffix, alongside the output Markdown filename. Keep stale and ambiguous states for the review UI; do not attach comments silently.
 - [x] Never auto-attach a comment to changed text. The sidecar retains the original quote and context; a future review UI must surface stale or ambiguous anchors for repair.
-- [ ] Decide how Word replies and resolved/deleted comments are handled. Keep tracked changes outside this phase.
+- [x] Decide how Word replies and resolved/deleted comments are handled. Decided 2026-12-16: replies are nested under the comment they answer, in `replies`, without their own anchor; resolved comments are kept with `resolved: true`; deleted comments and tracked changes stay out of scope. The sidecar stays version 1, because the fields are additive.
 
 ### 3. Extend the Word-to-Markdown CLI
 
@@ -56,7 +56,7 @@ This is sufficient for notes authored directly in Markdown. It does not import W
 - [x] Store a text-range quote and surrounding context for complete ranges. Warn and retain comments as unmapped when no complete range exists or quote/context cannot be matched uniquely in generated Markdown.
 - [x] Ensure md-word accepts the imported `comments` list while applying any `exclusions` in the same sidecar.
 - [x] Test comment-free DOCX files, a formatted Unicode comment, cross-paragraph and table-cell ranges, an omitted selection, repeated ambiguous quotes, and a comment without a range.
-- [ ] Preserve comment replies and resolved/deleted status if Word stores them; test these after support is added.
+- [x] Preserve comment replies and resolved status when Word stores them (`commentsExtended.xml`). Tested with replies, a reply to a reply, a resolved comment, a missing parent, a reply without a range and a document without reply information. Deleted comments are not read.
 - [ ] Resolve quotes against edited Markdown and report stale or ambiguous anchors in a review UI.
 
 ### 4. Let md-word consume the review sidecar
@@ -91,4 +91,4 @@ This is sufficient for notes authored directly in Markdown. It does not import W
 - Should imported comments live only in the sidecar, or should users be able to render selected comments as inline `word-exclude` blocks?
 - How should the review UI repair quote/context anchors after ordinary Markdown edits?
 - Should Word comments be exported back into Word as comment bubbles, or remain sidecar-only while producing a clean document?
-- Which comment states and replies are in scope for the first release?
+- ~~Which comment states and replies are in scope for the first release?~~ Decided 2026-12-16: replies and resolved status; not deleted comments.
