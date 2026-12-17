@@ -6,12 +6,16 @@ Converts a Word .docx body to UTF-8 Markdown without installing Word.
 ./Convert-WordDocumentToMarkdown.ps1 report.docx -ExtractImages
 .EXAMPLE
 ./Convert-WordDocumentToMarkdown.ps1 report.docx notes/report.md -Force
+.EXAMPLE
+./Convert-WordDocumentToMarkdown.ps1 report.docx -ExtractImages -Split
 .DESCRIPTION
 Defaults to a sibling .md file and .review.yaml file. Word comments are kept in the YAML sidecar,
 with their selected text and nearby context; comments are not inserted into Markdown.
 -ExtractImages saves embedded images in
 <output stem>_media or -MediaDirectory. Otherwise only image descriptions
-are retained. -Force permits replacement of existing output files.
+are retained. -Split writes md-word's split form: the output file holds the
+frontmatter and the lists of parts, and each top-level heading starts a part in
+<output stem>_parts or -PartsDirectory. -Force permits replacement of existing output files.
 Headers, footers, notes, page layout and complex fields are not reproduced.
 #>
 [CmdletBinding(SupportsShouldProcess)]
@@ -21,6 +25,8 @@ param(
     [switch]$ExtractImages,
     [string]$MediaDirectory,
     [string]$ReviewFile,
+    [switch]$Split,
+    [string]$PartsDirectory,
     [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
@@ -1316,6 +1322,102 @@ function ConvertTo-MarkdownDocument($Model,$Directory) {
     ($lines -join "`n").TrimEnd() + "`n"
 }
 
+# Cuts a converted document into md-word's split form: one part for each top-level heading, in order. Returns the
+# frontmatter lines and the parts, or $null when there is no top-level heading to split at. A heading inside a code
+# fence or a landscape block does not start a part, because md-word does not let a landscape block cross files.
+# Text before the first heading goes into the first section. Appendix headings lose their prefix, because their
+# place in the appendices list makes them appendices.
+function Split-MarkdownDocument([string] $Text) {
+    $lines = $Text.TrimEnd() -split "`n"
+    $front = @()
+    $start = 0
+    if ($lines[0] -ceq '---') {
+        for ($k = 1; $k -lt $lines.Count; $k++) { if ($lines[$k] -ceq '---') { $front = @($lines[1..($k - 1)] | Where-Object { $_ -ne $null }); $start = $k + 1; break } }
+        if ($k -eq 1) { $front = @() }
+    }
+    $parts = [Collections.Generic.List[object]]::new()
+    $opening = [Collections.Generic.List[string]]::new()
+    $current = $null
+    $fence = $null
+    $landscape = $false
+    $inAppendices = $false
+    for ($k = $start; $k -lt $lines.Count; $k++) {
+        $line = $lines[$k]
+        if ($fence) {
+            if ($line -match '^\s*(`{3,}|~{3,})\s*$' -and $Matches[1][0] -eq $fence[0] -and $Matches[1].Length -ge $fence.Length) { $fence = $null }
+        } elseif ($line -match '^\s*(`{3,}|~{3,})') {
+            $fence = $Matches[1]
+        } elseif ($line -match '^<!--\s*landscape-begin\s*-->$') {
+            $landscape = $true
+        } elseif ($line -match '^<!--\s*landscape-end\s*-->$') {
+            $landscape = $false
+        } elseif (!$landscape -and $line -match '^# (?<title>\S.*)$') {
+            $heading = Split-HeadingNumber $Matches['title'] 1
+            $inAppendices = $inAppendices -or $heading.Kind -eq 'appendix'
+            if ($inAppendices -and $heading.Kind -eq 'appendix') { $line = "# $($heading.Rest)" }
+            $name = ConvertTo-ReferenceName (Normalize-AnchorText (Expand-ReferenceMarkers $heading.Rest -Shown))
+            $current = @{ Appendix = $inAppendices; Name = $name; Lines = [Collections.Generic.List[string]]::new() }
+            if ($opening.Count -and !($opening -match '\S')) { $opening.Clear() }
+            if ($opening.Count) {
+                if ($inAppendices) { $parts.Add(@{ Appendix = $false; Name = 'opening'; Lines = $opening }) }
+                else { $current.Lines.AddRange($opening) }
+                $opening = [Collections.Generic.List[string]]::new()
+            }
+            $parts.Add($current)
+        }
+        if ($current) { $current.Lines.Add($line) } else { $opening.Add($line) }
+    }
+    if (!$parts.Count) { return $null }
+    foreach ($group in $true, $false) {
+        $members = @($parts | Where-Object { $_.Appendix -eq $group })
+        $width = [Math]::Max(2, "$($members.Count)".Length)
+        for ($n = 0; $n -lt $members.Count; $n++) {
+            $name = $members[$n].Name
+            if ($name.Length -gt 40) { $name = $name.Substring(0, 40).TrimEnd('-') }
+            if (!$name) { $name = 'section' }
+            $members[$n].File = $(if ($group) { 'appendix-' } else { '' }) + ($n + 1).ToString("D$width") + "-$name.md"
+            $members[$n].Text = (($members[$n].Lines -join "`n").Trim("`n") + "`n")
+        }
+    }
+    [pscustomobject] @{ Front = $front; Parts = $parts }
+}
+
+# The main file of a split document: the frontmatter and the lists of parts, and no text of its own.
+function ConvertTo-SplitMain($Front, $Parts, [string] $Folder) {
+    $lines = [Collections.Generic.List[string]]::new()
+    $lines.Add('---')
+    foreach ($line in $Front) { $lines.Add($line) }
+    foreach ($group in @(@('sections', $false), @('appendices', $true))) {
+        $members = @($Parts | Where-Object { $_.Appendix -eq $group[1] })
+        if (!$members) { continue }
+        $lines.Add("$($group[0]):")
+        foreach ($part in $members) { $lines.Add("  - '$("$Folder/$($part.File)".Replace("'", "''"))'") }
+    }
+    $lines.Add('---')
+    ($lines -join "`n") + "`n"
+}
+
+# Names the part that holds each comment's text in its anchor, as a path from the main file. A comment whose text
+# no single part holds keeps the main file's name and is marked for manual repair.
+function Set-CommentPart($Comments, $Parts, [string] $Folder) {
+    $shown = @($Parts | ForEach-Object { Expand-ReferenceMarkers $_.Text -Shown })
+    foreach ($comment in $Comments) {
+        if (!$comment.anchor) { continue }
+        $found = @(for ($n = 0; $n -lt $Parts.Count; $n++) {
+            $match = Test-CommentAnchorInMarkdown $shown[$n] $comment.anchor.quote $comment.anchor.prefix $comment.anchor.suffix
+            if ($match.Matches) { @{ Part = $Parts[$n]; Context = $match.ContextMatches } }
+        })
+        $chosen = @($found | Where-Object { $_.Context -eq 1 })
+        if ($chosen.Count -ne 1) { $chosen = $found }
+        if ($chosen.Count -eq 1) {
+            $comment.anchor.file = "$Folder/$($chosen[0].Part.File)"
+        } elseif (!$comment.Contains('unmappedReason')) {
+            $comment.unmappedReason = 'The selected text could not be placed in one part of the split document; review the anchor manually.'
+            Write-Warning "Word comment $($comment.id) could not be placed in one part of the split document; it was saved with context for manual repair."
+        }
+    }
+}
+
 function Resolve-LocalPath([string]$Path) {
     $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)
 }
@@ -1335,6 +1437,13 @@ $directory = [IO.Path]::GetDirectoryName($destination)
 $reviewDirectory = [IO.Path]::GetDirectoryName($reviewDestination)
 if ($MediaDirectory) { $MediaDirectory = Resolve-LocalPath $MediaDirectory }
 else { $MediaDirectory = [IO.Path]::Combine($directory, [IO.Path]::GetFileNameWithoutExtension($destination) + '_media') }
+if ($PartsDirectory) { $PartsDirectory = Resolve-LocalPath $PartsDirectory }
+else { $PartsDirectory = [IO.Path]::Combine($directory, [IO.Path]::GetFileNameWithoutExtension($destination) + '_parts') }
+if ($PartsDirectory -and !$Split -and $PSBoundParameters.ContainsKey('PartsDirectory')) { throw '-PartsDirectory needs -Split.' }
+$partsFolder = [IO.Path]::GetRelativePath($directory, $PartsDirectory).Replace('\','/')
+if ($Split -and ($partsFolder -eq '.' -or $partsFolder.StartsWith('../') -or $partsFolder -eq '..' -or [IO.Path]::IsPathRooted($partsFolder))) {
+    throw 'The parts folder must be inside the folder of the Markdown file.'
+}
 if (!$PSCmdlet.ShouldProcess($destination,"Convert $source and save associated files")) { return }
 
 $zip = [IO.Compression.ZipFile]::OpenRead($source)
@@ -1350,18 +1459,37 @@ try {
     foreach ($paragraph in $doc.SelectNodes('/w:document/w:body//w:p', $ns)) { $paragraphNumbers[$paragraph] = $paragraphNumbers.Count + 1 }
     $index = New-WordDocumentIndex $zip
     $model = Read-WordDocument $doc
-    $marked = ConvertTo-MarkdownDocument $model $directory
+    # Parts of a split document sit in their own folder, so their picture links start from there.
+    $marked = ConvertTo-MarkdownDocument $model $(if ($Split) { $PartsDirectory } else { $directory })
     $markdown = Expand-ReferenceMarkers $marked
     # Comments quote Word's text, so anchors are matched where each reference reads as Word showed it.
     $model.Comments = @(Read-WordComments $zip $doc (Expand-ReferenceMarkers $marked -Shown))
+    $pieces = if ($Split) { Split-MarkdownDocument $marked }
+    $partFiles = @{}
+    if ($Split -and !$pieces) {
+        Write-Warning 'The document has no top-level heading to split at, so it was saved as one file.'
+        $markdown = Expand-ReferenceMarkers (ConvertTo-MarkdownDocument $model $directory)
+    } elseif ($pieces) {
+        Set-CommentPart $model.Comments $pieces.Parts $partsFolder
+        $markdown = ConvertTo-SplitMain $pieces.Front $pieces.Parts $partsFolder
+        foreach ($part in $pieces.Parts) { $partFiles[[IO.Path]::Combine($PartsDirectory, $part.File)] = Expand-ReferenceMarkers $part.Text }
+    }
     $reviewYaml = ConvertTo-ReviewYaml $model.Comments
-    foreach ($path in @($destination, $reviewDestination) + @($model.Images.Values)) {
+    foreach ($path in @($destination, $reviewDestination) + @($model.Images.Values) + @($partFiles.Keys)) {
         if ([IO.Directory]::Exists($path)) { throw "A directory exists at $path" }
         if (!$Force -and [IO.File]::Exists($path)) { throw "Already exists: $path. Use -Force to replace." }
     }
     [void][IO.Directory]::CreateDirectory($directory)
     [void][IO.Directory]::CreateDirectory($reviewDirectory)
     if ($model.Images.Count) { [void][IO.Directory]::CreateDirectory($MediaDirectory) }
+    if ($partFiles.Count) { [void][IO.Directory]::CreateDirectory($PartsDirectory) }
+    foreach ($part in $partFiles.GetEnumerator()) {
+        $partTemp = [IO.Path]::Combine($PartsDirectory, [IO.Path]::GetRandomFileName())
+        try {
+            [IO.File]::WriteAllText($partTemp, $part.Value)
+            [IO.File]::Move($partTemp, $part.Key, [bool]$Force)
+        } finally { [IO.File]::Delete($partTemp) }
+    }
     foreach ($image in $model.Images.GetEnumerator()) {
         [IO.Compression.ZipFileExtensions]::ExtractToFile($zip.GetEntry($image.Key),$image.Value,[bool]$Force)
     }

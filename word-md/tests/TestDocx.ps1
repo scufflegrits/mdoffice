@@ -151,8 +151,11 @@ Runs the converter and returns @{ Output; Warnings; Markdown; Path }.
 Any arguments after -Docx are passed to the converter.
 #>
 function Invoke-TestConversion {
-    param([Parameter(Mandatory)] [string] $Docx, [string] $OutputPath, [switch] $ExtractImages, [string] $MediaDirectory, [switch] $Force)
+    param([Parameter(Mandatory)] [string] $Docx, [string] $OutputPath, [switch] $ExtractImages, [string] $MediaDirectory, [switch] $Force,
+        [switch] $Split, [string] $PartsDirectory)
     $arguments = @{ InputPath = $Docx; WarningVariable = 'warnings'; WarningAction = 'SilentlyContinue' }
+    if ($Split) { $arguments.Split = $true }
+    if ($PartsDirectory) { $arguments.PartsDirectory = $PartsDirectory }
     if ($OutputPath) { $arguments.OutputPath = $OutputPath }
     if ($ExtractImages) { $arguments.ExtractImages = $true }
     if ($MediaDirectory) { $arguments.MediaDirectory = $MediaDirectory }
