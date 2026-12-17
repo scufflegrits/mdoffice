@@ -389,38 +389,121 @@ function Read-Image($Node) {
     [pscustomobject]@{Text=$label; Part=$part; Png=$png; Image=$true}
 }
 
+# Reads a paragraph's runs in order. Fields are tracked as they open and close, so a REF field or an internal
+# link becomes one Reference item holding the runs Word shows for it. Other fields keep their shown text.
 function Read-Runs($Paragraph) {
-    foreach ($run in $Paragraph.SelectNodes('w:r | w:hyperlink/w:r | w:ins/w:r | w:fldSimple/w:r | w:sdt/w:sdtContent/w:r',$ns)) {
-        $link = $null
-        if ($run.ParentNode.LocalName -eq 'hyperlink') {
-            $id = $run.ParentNode.GetAttribute('id',$ns.LookupNamespace('r'))
-            $anchor = $run.ParentNode.GetAttribute('anchor',$w)
-            $target = $index.Links[$id].Target
-            if ($target -match '^(https?://|mailto:)') { $link = $target }
-            elseif ($anchor) { $link = "#$anchor" }
-        }
-        $bold = $run.SelectSingleNode('w:rPr/w:b',$ns)
-        $italic = $run.SelectSingleNode('w:rPr/w:i',$ns)
-        $style = Get-Val $run 'w:rPr/w:rStyle'
-        foreach ($node in $run.ChildNodes) {
-            switch ($node.LocalName) {
-                't' {
-                    [pscustomobject]@{
-                        Text=$node.InnerText
-                        Bold=($bold -and $bold.GetAttribute('val',$w) -notmatch '^(0|false|off)$')
-                        Italic=($italic -and $italic.GetAttribute('val',$w) -notmatch '^(0|false|off)$')
-                        Code=($style -match 'Code|Verbatim')
-                        Link=$link
-                    }
-                }
-                'tab' { [pscustomobject]@{Text="`t"} }
-                'br' { [pscustomobject]@{Text="`n"; Page=($node.GetAttribute('type',$w) -eq 'page')} }
-                'cr' { [pscustomobject]@{Text="`n"} }
-                'drawing' { Read-Image $node }
-                'pict' { Read-Image $node }
+    $state = @{ Fields = [Collections.Generic.List[object]]::new(); Out = [Collections.Generic.List[object]]::new() }
+    Read-RunContainer $Paragraph $state $null
+    # A field still open at the end of the paragraph, such as a contents field spanning paragraphs, keeps its text.
+    while ($state.Fields.Count) { Close-RunField $state $false }
+    $state.Out
+}
+
+# Adds an item to the innermost open field, or to the paragraph when no field is open. Text that arrives while
+# a field's instruction is being read, such as the result of a field nested there, joins the instruction.
+function Add-RunItem($State, $Item) {
+    if (!$State.Fields.Count) { $State.Out.Add($Item); return }
+    $field = $State.Fields[$State.Fields.Count - 1]
+    if ($field.Phase -eq 'result') { $field.Result.Add($Item) }
+    elseif ($Item.Text) { [void] $field.Instruction.Append($Item.Text) }
+}
+
+function Read-RunContainer($Node, $State, $Link) {
+    foreach ($child in $Node.ChildNodes) {
+        switch ($child.LocalName) {
+            'r' { Read-Run $child $State $Link }
+            'ins' { Read-RunContainer $child $State $Link }
+            'sdt' { foreach ($content in $child.SelectNodes('w:sdtContent', $ns)) { Read-RunContainer $content $State $Link } }
+            'fldSimple' {
+                $State.Fields.Add(@{ Kind = 'Field'; Instruction = [Text.StringBuilder]::new($child.GetAttribute('instr', $w)); Phase = 'result'; Result = [Collections.Generic.List[object]]::new(); Node = $child })
+                Read-RunContainer $child $State $Link
+                Close-RunField $State $true
+            }
+            'hyperlink' {
+                $id = $child.GetAttribute('id', $ns.LookupNamespace('r'))
+                $anchor = $child.GetAttribute('anchor', $w)
+                $target = if ($id) { $index.Links[$id].Target }
+                if ($target -match '^(https?://|mailto:)') { Read-RunContainer $child $State $target }
+                elseif ($anchor) {
+                    $State.Fields.Add(@{ Kind = 'Link'; Bookmark = $anchor; Phase = 'result'; Result = [Collections.Generic.List[object]]::new(); Node = $child })
+                    Read-RunContainer $child $State $null
+                    Close-RunField $State $true
+                } else { Read-RunContainer $child $State $null }
             }
         }
     }
+}
+
+function Read-Run($Run, $State, $Link) {
+    $bold = $Run.SelectSingleNode('w:rPr/w:b',$ns)
+    $italic = $Run.SelectSingleNode('w:rPr/w:i',$ns)
+    $style = Get-Val $Run 'w:rPr/w:rStyle'
+    foreach ($node in $Run.ChildNodes) {
+        switch ($node.LocalName) {
+            'fldChar' {
+                switch ($node.GetAttribute('fldCharType', $w)) {
+                    'begin' { $State.Fields.Add(@{ Kind = 'Field'; Instruction = [Text.StringBuilder]::new(); Phase = 'instruction'; Result = [Collections.Generic.List[object]]::new(); Node = $Run }) }
+                    'separate' {
+                        $open = @($State.Fields | Where-Object Kind -eq 'Field')
+                        if ($open.Count) { $open[-1].Phase = 'result' }
+                    }
+                    'end' {
+                        # An end with no begin in this paragraph closes a field that started earlier; ignore it.
+                        if (@($State.Fields | Where-Object Kind -eq 'Field').Count) { Close-RunField $State $true }
+                    }
+                }
+            }
+            'instrText' {
+                if ($State.Fields.Count -and $State.Fields[$State.Fields.Count - 1].Phase -eq 'instruction') {
+                    [void] $State.Fields[$State.Fields.Count - 1].Instruction.Append($node.InnerText)
+                }
+            }
+            't' {
+                Add-RunItem $State ([pscustomobject]@{
+                    Text=$node.InnerText
+                    Bold=($bold -and $bold.GetAttribute('val',$w) -notmatch '^(0|false|off)$')
+                    Italic=($italic -and $italic.GetAttribute('val',$w) -notmatch '^(0|false|off)$')
+                    Code=($style -match 'Code|Verbatim')
+                    Link=$Link
+                })
+            }
+            'tab' { Add-RunItem $State ([pscustomobject]@{Text="`t"}) }
+            'br' { Add-RunItem $State ([pscustomobject]@{Text="`n"; Page=($node.GetAttribute('type',$w) -eq 'page')}) }
+            'cr' { Add-RunItem $State ([pscustomobject]@{Text="`n"}) }
+            'drawing' { Add-RunItem $State (Read-Image $node) }
+            'pict' { Add-RunItem $State (Read-Image $node) }
+        }
+    }
+}
+
+# Closes the innermost open field. A REF field or an internal link becomes a Reference item, resolved once every
+# heading and caption is known. Anything else passes on the runs Word shows for it. Complete is false for a
+# field the paragraph ends inside.
+function Close-RunField($State, [bool] $Complete) {
+    $field = $State.Fields[$State.Fields.Count - 1]
+    $State.Fields.RemoveAt($State.Fields.Count - 1)
+    $runs = @($field.Result)
+    $reference = $null
+    if ($field.Kind -eq 'Link') {
+        # A picture or page break inside the link cannot become a reference; keep the runs.
+        if (!@($runs | Where-Object { $_.Image -or $_.Page }).Count) {
+            $reference = @{ Kind = 'Link'; Bookmark = $field.Bookmark; Switches = '' }
+        }
+    } elseif ($field.Instruction.ToString() -match '^\s*REF\s+(?:"(?<name>[^"]*)"|(?<name>[^\s\\"]+))(?<switches>.*)$') {
+        $reference = @{ Kind = 'Field'; Bookmark = $Matches['name']; Switches = $Matches['switches'].Trim() }
+        if (!$Complete) { $reference.Problem = 'is not closed within its paragraph' }
+        elseif ($field.Phase -ne 'result') { $reference.Problem = 'has no shown text' }
+    }
+    if (!$reference) {
+        foreach ($item in $runs) { Add-RunItem $State $item }
+        return
+    }
+    Add-RunItem $State ([pscustomobject]@{
+        Reference = $reference
+        Runs = $runs
+        Text = (@($runs | Where-Object { !$_.Image } | ForEach-Object Text) -join '')
+        Node = $field.Node
+    })
 }
 
 # md-word writes # to ####### (seven levels, an md-word extension). Keep in step with $maxHeadingDepth in
@@ -562,6 +645,8 @@ function Resolve-Captions($Blocks) {
         if ($target -and $block.Caption) {
             $target.Caption = $block.Caption
             $target.CaptionSource = $block.Source
+            $target.CaptionRuns = $block.Runs
+            $target.CaptionText = $block.Text
             continue
         }
         $reason = if (!$block.Caption) { 'has no title after its label' }
@@ -570,9 +655,109 @@ function Resolve-Captions($Blocks) {
         Write-Warning "$(Get-NodeLocation $block.Source): caption '$($block.Text)' $reason, so it was kept as ordinary text. In Markdown, put a '${kind}: Title' line directly below the $($kind.ToLowerInvariant())."
         $block.Type = 'Paragraph'
         $block.Remove('Caption')
+        # Remembered so a reference to this caption can say why it was not kept as one.
+        $block.LostCaption = $kind
         $result.Add($block)
     }
     , $result
+}
+
+# The headings and captions md-word can refer to, found from what will be written, with the bookmarks in them.
+# Each target has the name md-word will give it. Names are counted across distinct targets, so two bookmarks on
+# one caption are not a clash.
+function Get-ReferenceTargets($Document, $Blocks) {
+    $targets = @{
+        Paragraphs = [Collections.Generic.Dictionary[Xml.XmlNode,object]]::new()
+        Blocks = [Collections.Generic.Dictionary[Xml.XmlNode,object]]::new()
+        Bookmarks = [Collections.Generic.Dictionary[string,Xml.XmlNode]]::new([StringComparer]::Ordinal)
+        Names = @{}
+    }
+    foreach ($block in $Blocks) {
+        if ($block.Source -is [Xml.XmlNode] -and !$targets.Blocks.ContainsKey($block.Source)) { $targets.Blocks[$block.Source] = $block }
+        $target = $null
+        if ($block.Type -eq 'Heading') {
+            $text = $block.Text
+            if ($block.Appendix -and $text -notmatch '^Appendix(\s+[A-Z])?\s*:') { $text = "Appendix: $text" }
+            $parts = Split-HeadingNumber $text $block.Level
+            $target = @{ Kind = 'heading'; Name = ConvertTo-ReferenceName $parts.Rest; Text = $block.Text; Source = $block.Source }
+        } elseif ($block.ContainsKey('Caption') -and $block.CaptionSource) {
+            $kind = if ($block.Type -eq 'Table') { 'table' } else { 'figure' }
+            $target = @{ Kind = $kind; Name = ConvertTo-ReferenceName $block.Caption; Text = $block.CaptionText; Source = $block.CaptionSource }
+        }
+        if (!$target) { continue }
+        $targets.Paragraphs[$target.Source] = $target
+        if ($target.Name) {
+            if (!$targets.Names.ContainsKey($target.Name)) { $targets.Names[$target.Name] = [Collections.Generic.List[object]]::new() }
+            $targets.Names[$target.Name].Add($target)
+        }
+    }
+    foreach ($bookmark in $Document.SelectNodes('/w:document/w:body//w:bookmarkStart', $ns)) {
+        $name = $bookmark.GetAttribute('name', $w)
+        if (!$name -or $targets.Bookmarks.ContainsKey($name)) { continue }
+        # A bookmark between paragraphs belongs to the paragraph after it.
+        $paragraph = $bookmark.SelectSingleNode('ancestor::w:p[1]', $ns)
+        if (!$paragraph) { $paragraph = $bookmark.SelectSingleNode('following::w:p[1]', $ns) }
+        if ($paragraph) { $targets.Bookmarks[$name] = $paragraph }
+    }
+    $targets
+}
+
+# Decides what one Reference item becomes: [@name] when it names exactly one heading or caption md-word can
+# refer to, otherwise its shown text, with a warning saying why and what to do. Context is 'heading' or
+# 'caption' where md-word does not allow references.
+function Resolve-ReferenceItem($Item, $Targets, [string] $Context) {
+    $reference = $Item.Reference
+    $where = Get-NodeLocation $Item.Node
+    $shown = $Item.Text.Trim()
+    $what = if ($reference.Kind -eq 'Link') { "the link '$shown'" } else { "the cross-reference '$shown'" }
+    $keep = "Its text was kept; replace it with [@name] if it should be a live reference."
+    $problem = $null
+    $paragraph = $null
+    $target = $null
+    if ($reference.Problem) { $problem = "$what $($reference.Problem)." }
+    elseif (!$reference.Bookmark) { $problem = "$what names no bookmark." }
+    elseif (!$Targets.Bookmarks.TryGetValue($reference.Bookmark, [ref] $paragraph)) {
+        $problem = "$what points to bookmark '$($reference.Bookmark)', which is not in the document."
+    } elseif (!$Targets.Paragraphs.TryGetValue($paragraph, [ref] $target)) {
+        $block = $null
+        if ($Targets.Blocks.TryGetValue($paragraph, [ref] $block) -and $block.LostCaption) {
+            $problem = "$what points to $($block.LostCaption.ToLowerInvariant()) caption '$($block.Text)', which was kept as ordinary text, so there is no $($block.LostCaption.ToLowerInvariant()) to refer to."
+        } else {
+            $problem = "$what points to bookmark '$($reference.Bookmark)', which is not on a heading or caption md-word can refer to."
+        }
+    } elseif (!$target.Name) {
+        $problem = "$what points to $($target.Kind) '$($target.Text)', which has no letters or digits to name it by."
+    } elseif ($Targets.Names[$target.Name].Count -gt 1) {
+        $problem = "$what points to $($target.Kind) '$($target.Text)', but more than one heading or caption is named '$($target.Name)'. Reword one of them, then add [@$($target.Name)]."
+        $keep = 'Its text was kept.'
+    }
+    if ($problem) {
+        Write-Warning "${where}: $problem $keep"
+        return
+    }
+    $Item | Add-Member -NotePropertyName Name -NotePropertyValue $target.Name -Force
+    $Item | Add-Member -NotePropertyName Target -NotePropertyValue $target -Force
+}
+
+# Resolves every Reference item in a list of runs, including those inside a reference kept as text.
+function Resolve-ReferenceRuns($Runs, $Targets, [string] $Context) {
+    foreach ($item in $Runs) {
+        if (!$item.Reference) { continue }
+        Resolve-ReferenceItem $item $Targets $Context
+        if (!$item.Name) { Resolve-ReferenceRuns $item.Runs $Targets $Context }
+    }
+}
+
+function Resolve-References($Document, $Blocks) {
+    $targets = Get-ReferenceTargets $Document $Blocks
+    foreach ($block in $Blocks) {
+        if ($block.Type -eq 'Table') {
+            foreach ($row in $block.Rows) { foreach ($cell in $row.Cells) { foreach ($para in $cell.Paragraphs) { Resolve-ReferenceRuns $para.Runs $targets '' } } }
+            continue
+        }
+        if ($block.Runs) { Resolve-ReferenceRuns $block.Runs $targets $(if ($block.Type -eq 'Heading') { 'heading' } else { '' }) }
+        if ($block.CaptionRuns) { Resolve-ReferenceRuns $block.CaptionRuns $targets 'caption' }
+    }
 }
 
 function Read-WordDocument($Document) {
@@ -637,15 +822,41 @@ function Read-WordDocument($Document) {
     }
     $blocks = Resolve-Captions $blocks
     Test-HeadingOrder $blocks
+    Resolve-References $Document $blocks
     @{Metadata=(Resolve-CoverMetadata $cover $Document); Blocks=$blocks; Images=$index.Images}
 }
 
 # Escapes Markdown punctuation in plain text.
 function Format-Text([string] $Text) { $Text -replace '([\\`*_\[\]<>])','\$1' }
 
+# The runs to write, with each reference kept as text replaced by the runs Word shows for it.
+function Expand-ReferenceRuns($Runs) {
+    foreach ($run in $Runs) {
+        if ($run.Reference -and !$run.Name) { Expand-ReferenceRuns $run.Runs } else { $run }
+    }
+}
+
+# A resolved reference is written as a marker first. The marker becomes [@name] in the Markdown, and the text
+# Word showed when comment anchors are matched, because comments quote Word's text. See Expand-ReferenceMarkers.
+$referenceMarks = [Collections.Generic.List[object]]::new()
+$referenceMarkPattern = "$([char]0xE000)(\d+)$([char]0xE001)"
+
+function Expand-ReferenceMarkers([string] $Text, [switch] $Shown) {
+    [regex]::Replace($Text, $referenceMarkPattern, {
+        param($match)
+        $mark = $referenceMarks[[int] $match.Groups[1].Value]
+        if ($Shown) { Format-Text $mark.Shown } else { "[@$($mark.Name)]" }
+    })
+}
+
 function Format-Runs($Runs, $Images, $Directory) {
-    $pieces = foreach ($run in $Runs) {
+    $pieces = foreach ($run in (Expand-ReferenceRuns $Runs)) {
         if ($run.Page) { continue }
+        if ($run.Reference) {
+            $referenceMarks.Add(@{ Name = $run.Name; Shown = $run.Text })
+            "$([char]0xE000)$($referenceMarks.Count - 1)$([char]0xE001)"
+            continue
+        }
         $value = $run.Text -replace '([\\`*_\[\]<>])','\$1'
         if ($run.Image) {
             if ($run.Png) {
@@ -758,7 +969,7 @@ try {
     foreach ($paragraph in $doc.SelectNodes('/w:document/w:body//w:p', $ns)) { $paragraphNumbers[$paragraph] = $paragraphNumbers.Count + 1 }
     $index = New-WordDocumentIndex $zip
     $model = Read-WordDocument $doc
-    $markdown = ConvertTo-MarkdownDocument $model $directory
+    $markdown = Expand-ReferenceMarkers (ConvertTo-MarkdownDocument $model $directory)
     $model.Comments = @(Read-WordComments $zip $doc $markdown)
     $reviewYaml = ConvertTo-ReviewYaml $model.Comments
     foreach ($path in @($destination, $reviewDestination) + @($model.Images.Values)) {
