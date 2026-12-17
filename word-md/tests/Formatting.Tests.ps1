@@ -21,7 +21,7 @@ BeforeAll {
             New-TestStyle 'Quote' 'Quote'
             New-TestStyle 'MacroText' 'macro'
             New-TestStyle 'CodeBlock' 'Code Block'
-            New-TestStyle 'Checklist' 'Checklist'
+            New-TestStyle 'Checklist' 'Checklist' '<w:ind w:left="360" w:hanging="360"/>'
             New-TestStyle 'Note' 'Note' '<w:ind w:left="360"/>'
             New-TestStyle 'ListNumber' 'List Number'
             New-TestStyle 'ListNumber2' 'List Number 2'
@@ -236,5 +236,28 @@ Describe 'Lists' {
         $trip = Invoke-MdWordRoundTrip $source
         $trip.Problems | Should -BeNullOrEmpty
         $trip.Body | Should -Be ($source -replace '\| Item \| Count \|', '| **Item** | **Count** |')
+    }
+}
+
+Describe 'Checklists' {
+    It 'writes checklist paragraphs as task items, one after another' {
+        $body = (Get-Para (Get-Run "$([char]0x2610)`tEmpty") 'Checklist') + (Get-Para ((Get-Run "$([char]0x2612)`tDone with ") + (Get-Run 'bold' '<w:b/>')) 'Checklist') +
+            (Get-Para (Get-Run 'After.'))
+        $result = Convert-Formatting $body
+        Get-TestBody $result.Markdown | Should -Be (('- [ ] Empty', '- [x] Done with **bold**', '', 'After.') -join "`n")
+        $result.Warnings | Should -BeNullOrEmpty
+    }
+
+    It 'indents a checklist md-word placed under a list item' {
+        $numbering = '<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:num w:numId="3"><w:abstractNumId w:val="1"/></w:num>'
+        $body = (Get-Para (Get-Run 'Check these.') 'ListNumber' '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="3"/></w:numPr>') +
+            (Get-Para (Get-Run "$([char]0x2610)`tCables") 'Checklist' '<w:ind w:left="720"/>')
+        Get-TestBody (Convert-Formatting $body $numbering).Markdown | Should -Be (('1. Check these.', '', '   - [ ] Cables') -join "`n")
+    }
+
+    It 'round-trips checklists through md-word' -Skip:(!$HasYaml) {
+        $trip = Invoke-MdWordRoundTrip (('- [ ] Empty', '- [x] Small x', '- [X] Capital X', '', '1. A step.', '', '   - [ ] done') -join "`n")
+        $trip.Problems | Should -BeNullOrEmpty
+        $trip.Body | Should -Be (('- [ ] Empty', '- [x] Small x', '- [x] Capital X', '', '1. A step.', '', '   - [ ] done') -join "`n")
     }
 }

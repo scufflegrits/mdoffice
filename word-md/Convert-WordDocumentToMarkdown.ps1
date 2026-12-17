@@ -955,7 +955,14 @@ function Read-WordDocument($Document) {
             $block.Caption=Get-CaptionTitle (Join-BrokenLines $plain $node 'caption')
             $block.Above=Test-KeepWithNext $node $style
         } elseif ($name -match '^(Quote|IntenseQuote)$') { $block.Type='Quote' }
-        else { $block.ListDepth = Get-ListDepth $node $style }
+        else {
+            # md-word writes a task as a Checklist paragraph that starts with a box and a tab.
+            if ($plain -match '^[\u2610\u2611\u2612]\s') {
+                $block.Type = 'Check'
+                $block.Checked = $plain[0] -ne [char]0x2610
+            }
+            $block.ListDepth = Get-ListDepth $node $style
+        }
         # A picture paragraph can take a Figure caption only if every picture in it is written as a PNG link.
         $pictures = @($runs | Where-Object Image)
         $block.HasImage = $pictures.Count -gt 0 -and !(@($runs | Where-Object { !$_.Image }).Text -join '').Trim()
@@ -1116,7 +1123,8 @@ function ConvertTo-MarkdownDocument($Model,$Directory) {
         }
         $indent = if ($kind -eq 'List') { if ($open.Count) { $open[$open.Count - 1].Content } else { '' } } elseif ($owner) { $owner.Content } else { '' }
 
-        if ($lines.Count -and !($kind -eq 'List' -and $previous -eq 'List') -and !($kind -eq 'Command' -and $previous -eq 'Command')) {
+        $together = ($kind -eq 'List' -and $previous -eq 'List') -or ($kind -eq 'Command' -and $previous -eq 'Command') -or ($kind -eq 'Check' -and $previous -eq 'Check')
+        if ($lines.Count -and !$together) {
             $lines.Add('')
         }
         $out = [Collections.Generic.List[string]]::new()
@@ -1129,6 +1137,10 @@ function ConvertTo-MarkdownDocument($Model,$Directory) {
                 $out.Add(('#' * $block.Level) + ' ' + $value)
             }
             Quote { $out.Add('> ' + (Format-HardBreaks $value '> ')) }
+            Check {
+                $box = if ($block.Checked) { '- [x] ' } else { '- [ ] ' }
+                $out.Add($box + (Format-HardBreaks ($value -replace '^[\u2610\u2611\u2612]\s*', '') (' ' * $box.Length)))
+            }
             Page { $out.Add('<!-- pagebreak -->') }
             Command {
                 # md-word keeps everything after "> " exactly, so the command is not escaped.
