@@ -52,6 +52,7 @@ The result is `<name>.md`, its review sidecar `<name>.review.yaml` with any Word
 - **Safe replacement.** The portal converts into a hidden `.word-md-staging-…` folder first, moves the old files into a `.word-md-backup-…` folder, moves the new ones in, and only then deletes the backup. If something fails, the old files are put back. If even that fails, the page says where the backup is. A backup left by a crash is listed on the next conversion in that folder, with an offer to remove it.
 - **Notes from the converter** are listed under the result, for example a cover field that still shows its placeholder or a comment it could not place. They do not mean the conversion failed.
 - **Open in VS Code** opens the Markdown file; **Open folder** shows it in the folder.
+- **Convert back to Word** switches to the Markdown to Word tab with the new Markdown file selected, as if you had browsed to it. Choose the template and where to save, then click Convert as usual. The review sidecar beside the Markdown is used. If the Word file is going to the folder the original came from, the page asks before replacing it.
 
 ### Mermaid diagrams
 
