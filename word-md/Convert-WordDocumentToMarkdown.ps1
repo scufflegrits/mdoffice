@@ -744,6 +744,14 @@ function Resolve-ReferenceItem($Item, $Targets, [string] $Context) {
     $target = $null
     if ($reference.Problem) { $problem = "$what $($reference.Problem)." }
     elseif (!$reference.Bookmark) { $problem = "$what names no bookmark." }
+    elseif ($Context) {
+        $problem = "$what is in a $Context, where md-word does not allow references."
+        $keep = 'Its text was kept; move the reference into the text below if it should stay live.'
+    }
+    elseif ($reference.Switches -match '\\[pfdPFD](?![A-Za-z])') {
+        # \p shows "above" or "below", \f a note number and \d a separator; [@name] cannot keep any of them.
+        $problem = "$what uses the REF switch $($Matches[0]), which md-word cannot reproduce."
+    }
     elseif ($reference.Kind -eq 'Link' -and $reference.Bookmark -like '_Toc*') {
         $problem = "$what goes to a contents bookmark Word made ('$($reference.Bookmark)'), not to a reference md-word can write."
     }
@@ -802,7 +810,6 @@ function Resolve-References($Document, $Blocks) {
     foreach ($block in $Blocks) {
         if ($block.Type -eq 'Table') {
             foreach ($row in $block.Rows) { foreach ($cell in $row.Cells) { foreach ($para in $cell.Paragraphs) { Resolve-ReferenceRuns $para.Runs $targets '' } } }
-            continue
         }
         if ($block.Runs) { Resolve-ReferenceRuns $block.Runs $targets $(if ($block.Type -eq 'Heading') { 'heading' } else { '' }) }
         if ($block.CaptionRuns) { Resolve-ReferenceRuns $block.CaptionRuns $targets 'caption' }

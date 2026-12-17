@@ -284,3 +284,63 @@ Describe 'Internal links' {
         Get-TestBody $result.Markdown | Should -Be '[site](<https://example.com/a>) or [mail](<mailto:help@example.com>)'
     }
 }
+
+Describe 'References kept as text' {
+    BeforeAll {
+        function script:Get-Run([string] $Text) { "<w:r><w:t xml:space=""preserve"">$([Security.SecurityElement]::Escape($Text))</w:t></w:r>" }
+        function script:Get-Bookmarked([string] $Text, [string] $Style, [string] $Bookmark, [int] $Id = 1) {
+            "<w:p><w:pPr><w:pStyle w:val=""$Style""/></w:pPr><w:bookmarkStart w:id=""$Id"" w:name=""$Bookmark""/>$(Get-Run $Text)<w:bookmarkEnd w:id=""$Id""/></w:p>"
+        }
+        function script:Get-Ref([string] $Bookmark, [string] $Shown, [string] $Switches = '\h') {
+            '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' + "<w:r><w:instrText xml:space=""preserve""> REF $Bookmark $Switches </w:instrText></w:r>" +
+            '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' + (Get-Run $Shown) + '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+        }
+        function script:Get-LastLine([string] $Markdown) { (Get-TestBody $Markdown) -split "`n" | Select-Object -Last 1 }
+    }
+
+    It 'keeps a reference in a heading as text, with a warning' {
+        $body = (Get-Bookmarked 'Routes' 'Heading1' '_Ref1') + "<w:p><w:pPr><w:pStyle w:val=""Heading1""/></w:pPr>$(Get-Run 'More on ')$(Get-Ref '_Ref1' 'Routes')</w:p>"
+        $result = Convert-References $body
+        Get-LastLine $result.Markdown | Should -Be '# More on Routes'
+        $result.Warnings | Should -HaveCount 1
+        $result.Warnings[0] | Should -Match "paragraph 2: the cross-reference 'Routes' is in a heading, where md-word does not allow references"
+    }
+
+    It 'keeps a reference in a caption as text, with a warning' {
+        $caption = "<w:p><w:pPr><w:pStyle w:val=""TableCaption""/></w:pPr>$(Get-Run 'Table 1. Owners for ')$(Get-Ref '_Ref1' 'Routes')</w:p>"
+        $result = Convert-References ((Get-Bookmarked 'Routes' 'Heading1' '_Ref1') + $caption + (Get-TestTable @(, @('A', 'B'))))
+        Get-LastLine $result.Markdown | Should -Be 'Table: Owners for Routes'
+        $result.Warnings | Should -Match 'is in a caption, where md-word does not allow references'
+    }
+
+    It 'never refers to a figure whose picture could not be kept' {
+        $caption = "<w:p><w:pPr><w:pStyle w:val=""FigureCaption""/></w:pPr><w:bookmarkStart w:id=""3"" w:name=""_Ref3""/>$(Get-Run 'Figure 1')<w:bookmarkEnd w:id=""3""/>$(Get-Run '. Network map')</w:p>"
+        $body = (Get-TestImage 'rIdMissing' 'Map') + $caption + "<w:p>$(Get-Run 'See ')$(Get-Ref '_Ref3' 'Figure 1')</w:p>"
+        $result = Convert-References $body -ExtractImages
+        Get-LastLine $result.Markdown | Should -Be 'See Figure 1'
+        $result.Markdown | Should -Not -Match '\[@'
+        ($result.Warnings -join "`n") | Should -Match "the cross-reference 'Figure 1' points to figure caption 'Figure 1\. Network map', which was kept as ordinary text, so there is no figure to refer to"
+    }
+
+    It 'keeps a reference to a heading with no letters or digits as text' {
+        $result = Convert-References ((Get-Bookmarked '???' 'Heading1' '_Ref1') + "<w:p>$(Get-Ref '_Ref1' '???')</w:p>")
+        Get-LastLine $result.Markdown | Should -Be '???'
+        $result.Warnings | Should -Match 'has no letters or digits to name it by'
+    }
+
+    It 'keeps a REF with the <Switch> switch as text' -ForEach @(@{ Switch = '\p' }, @{ Switch = '\f' }, @{ Switch = '\d' }) {
+        $result = Convert-References ((Get-Bookmarked 'Routes' 'Heading1' '_Ref1') + "<w:p>$(Get-Ref '_Ref1' 'below' "\h $Switch")</w:p>")
+        Get-LastLine $result.Markdown | Should -Be 'below'
+        $result.Warnings | Should -Match "uses the REF switch $([regex]::Escape($Switch)), which md-word cannot reproduce"
+    }
+
+    It 'keeps the text of a REF field the paragraph ends inside, or one with no shown text' {
+        $open = '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> REF _Ref1 \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>' + (Get-Run 'Routes')
+        $noResult = '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> REF _Ref1 \h </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>'
+        $result = Convert-References ((Get-Bookmarked 'Routes' 'Heading1' '_Ref1') + "<w:p>$(Get-Run 'A ')$open</w:p><w:p>$(Get-Run 'B ')$noResult$(Get-Run 'end')</w:p>")
+        (Get-TestBody $result.Markdown) -split "`n" | Select-Object -Last 3 | Should -Be @('A Routes', '', 'B end')
+        $result.Warnings | Should -HaveCount 2
+        $result.Warnings[0] | Should -Match 'is not closed within its paragraph'
+        $result.Warnings[1] | Should -Match 'has no shown text'
+    }
+}
