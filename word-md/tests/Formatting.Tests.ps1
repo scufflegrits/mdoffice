@@ -120,3 +120,20 @@ Describe 'Code blocks' {
         $trip.Body | Should -Be (('```', '<!-- pagebreak -->', 'Table: not a caption', '```', '', '```', 'indented', '  more', '```') -join "`n")
     }
 }
+
+Describe 'Commands' {
+    It 'writes consecutive macro paragraphs as one block of > lines, exactly as stored' {
+        $body = (Get-Para (Get-Run 'ls -l ./*_old/ **/temp `date` # [not](a link)') 'MacroText') + (Get-Para '' 'MacroText') +
+            (Get-Para (Get-Run '    four spaces in') 'MacroText') + (Get-Para (Get-Run 'After.'))
+        $result = Convert-Formatting $body
+        Get-TestBody $result.Markdown | Should -Be (('> ls -l ./*_old/ **/temp `date` # [not](a link)', '>', '>     four spaces in', '', 'After.') -join "`n")
+        $result.Warnings | Should -BeNullOrEmpty
+    }
+
+    It 'round-trips commands through md-word' -Skip:(!$HasYaml) {
+        $commands = ('> echo "first line"', '> echo ''second'' | sort > "my file.txt"', '>', '> ls -l ./*_old/ `date` # [not](a link)', '>     four spaces') -join "`n"
+        $trip = Invoke-MdWordRoundTrip ("Run:`n`n" + $commands)
+        $trip.Problems | Should -BeNullOrEmpty
+        $trip.Body | Should -Be ("Run:`n`n" + $commands)
+    }
+}

@@ -852,6 +852,12 @@ function Read-WordDocument($Document) {
             if ($code.Trim()) { $blocks.Add(@{ Type = 'Code'; Code = $code; Source = $node; Text = $code; Runs = @(); LineByLine = $lineByLine }) }
             continue
         }
+        # md-word writes each command line as its own paragraph in Word's macro style, an empty line included.
+        if ($name -eq 'macro') {
+            $command = @($runs | Where-Object { !$_.Page } | ForEach-Object Text) -join ''
+            $blocks.Add(@{ Type = 'Command'; Code = $command.TrimEnd(); Source = $node; Text = $command; Runs = @() })
+            continue
+        }
         $plain = ($runs.Text -join '').Trim()
         $before = $node.SelectSingleNode('w:pPr/w:pageBreakBefore',$ns)
         if (($runs.Page -contains $true) -or ($blocks.Count -and $before -and $before.GetAttribute('val',$w) -notmatch '^(0|false|off)$')) {
@@ -974,7 +980,7 @@ function ConvertTo-MarkdownDocument($Model,$Directory) {
     $previous = ''
     foreach ($block in $Model.Blocks) {
         $kind = $block.Type
-        if ($lines.Count -and !($kind -eq 'List' -and $previous -eq 'List')) {
+        if ($lines.Count -and !($kind -eq 'List' -and $previous -eq 'List') -and !($kind -eq 'Command' -and $previous -eq 'Command')) {
             $lines.Add('')
         }
         $value = Format-Runs $block.Runs $Model.Images $Directory
@@ -987,6 +993,10 @@ function ConvertTo-MarkdownDocument($Model,$Directory) {
             }
             Quote { $lines.Add('> ' + (Format-HardBreaks $value '> ')) }
             Page { $lines.Add('<!-- pagebreak -->') }
+            Command {
+                # md-word keeps everything after "> " exactly, so the command is not escaped.
+                foreach ($line in ($block.Code -split "`n")) { $lines.Add($(if ($line) { "> $line" } else { '>' })) }
+            }
             Code {
                 # The text exactly as stored, inside a fence longer than any run of backticks in it.
                 $longest = (@([regex]::Matches($block.Code, '`+') | ForEach-Object Length) + 2 | Measure-Object -Maximum).Maximum
