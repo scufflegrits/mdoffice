@@ -826,7 +826,7 @@ function Read-WordDocument($Document) {
                     $paras = foreach ($p in $cell.SelectNodes('w:p',$ns)) {
                         @{Runs=@(Read-Runs $p)}
                     }
-                    @{Paragraphs=@($paras)}
+                    @{Paragraphs=@($paras); Source=$cell.SelectSingleNode('w:p', $ns)}
                 }
                 @{Cells=@($cells)}
             }
@@ -867,7 +867,7 @@ function Read-WordDocument($Document) {
             $block.Ordered = if ($format) { $format -ne 'bullet' } else { $name -match 'Number' }
         } elseif ($name -match '^(Table|Figure)Caption$' -or ($name -eq 'caption' -and $plain -match '^(Table|Figure)\s')) {
             $block.Type=$Matches[1]+'Caption'
-            $block.Caption=Get-CaptionTitle $plain
+            $block.Caption=Get-CaptionTitle (Join-BrokenLines $plain $node 'caption')
             $block.Above=Test-KeepWithNext $node $style
         } elseif ($name -match '^(Quote|IntenseQuote)$') { $block.Type='Quote' }
         # A picture paragraph can take a Figure caption only if every picture in it is written as a PNG link.
@@ -931,7 +931,23 @@ function Format-Runs($Runs, $Images, $Directory) {
         if ($run.Link) { $value = "[$value](<$($run.Link.Replace('>','%3E'))>)" }
         $value
     }
-    (($pieces -join '').Trim() -replace "`n","<br>") -replace '^([#>+-]) ','\$1 '
+    # Line breaks stay as new lines here; each kind of block writes them as it can. A line that would start a
+    # heading, quote, list item or numbered step in Markdown is escaped, at the start and after every break.
+    $text = ($pieces -join '').Trim() -replace '[ \t]*\n[ \t]*', "`n"
+    $text -replace '(?m)^([#>+-]) ', '\$1 ' -replace '(?m)^(\d+)([.)]) ', '$1\$2 '
+}
+
+# Writes a block's line breaks as Markdown hard breaks: a backslash at the end of the line, with the next line
+# indented by Indent so it stays inside a list item or quote.
+function Format-HardBreaks([string] $Text, [string] $Indent = '') {
+    $Text.Replace("`n", "\`n$Indent")
+}
+
+# Where md-word cannot hold a line break (headings, captions, table cells), a space stands in, with a warning.
+function Join-BrokenLines([string] $Text, $Node, [string] $What) {
+    if (!$Text.Contains("`n")) { return $Text }
+    Write-Warning "$(Get-NodeLocation $Node): the $What '$($Text -replace '\s*\n\s*', ' / ')' has a line break, which md-word cannot hold there. It was written as a space; split the text if the break matters."
+    $Text -replace '\s*\n\s*', ' '
 }
 
 function ConvertTo-MarkdownDocument($Model,$Directory) {
@@ -954,24 +970,28 @@ function ConvertTo-MarkdownDocument($Model,$Directory) {
         switch ($kind) {
             Heading {
                 # The appendix letter comes from numbering, so md-word can assign it again by order.
+                $value = Join-BrokenLines $value $block.Source 'heading'
                 if ($block.Appendix -and $value -notmatch '^Appendix(\s+[A-Z])?\s*:') { $value = "Appendix: $value" }
                 $lines.Add(('#' * $block.Level) + ' ' + $value)
             }
-            Quote { $lines.Add("> $value") }
+            Quote { $lines.Add('> ' + (Format-HardBreaks $value '> ')) }
             Page { $lines.Add('<!-- pagebreak -->') }
             List {
                 $marker = if ($block.Ordered) { '1. ' } else { '- ' }
-                $lines.Add(('    ' * $block.Level) + $marker + $value)
+                $indent = '    ' * $block.Level
+                $lines.Add($indent + $marker + (Format-HardBreaks $value ($indent + (' ' * $marker.Length))))
             }
             Table {
                 $width = ($block.Rows | ForEach-Object { $_.Cells.Count } | Measure-Object -Maximum).Maximum
                 $first = $true
                 foreach ($row in $block.Rows) {
                     $cells = for ($i=0; $i -lt $width; $i++) {
-                        $parts = foreach ($para in $row.Cells[$i].Paragraphs) {
-                            Format-Runs $para.Runs $Model.Images $Directory
+                        $cell = $row.Cells[$i]
+                        $parts = foreach ($para in $cell.Paragraphs) {
+                            $text = Format-Runs $para.Runs $Model.Images $Directory
+                            if ($text) { $text }
                         }
-                        ($parts -join '<br>').Replace('|','\|')
+                        (Join-BrokenLines (@($parts) -join "`n") $cell.Source 'table cell').Replace('|','\|')
                     }
                     $lines.Add('| ' + ($cells -join ' | ') + ' |')
                     if ($first) {
@@ -982,7 +1002,7 @@ function ConvertTo-MarkdownDocument($Model,$Directory) {
                 if ($block.Caption) { $lines.Add("Table: $(Format-Text $block.Caption)") }
             }
             default {
-                $lines.Add($value)
+                $lines.Add((Format-HardBreaks $value))
                 if ($block.Caption) { $lines.Add("Figure: $(Format-Text $block.Caption)") }
             }
         }

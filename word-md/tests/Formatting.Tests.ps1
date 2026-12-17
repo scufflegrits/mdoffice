@@ -1,0 +1,98 @@
+BeforeDiscovery {
+    $script:HasYaml = [bool](Get-Module -ListAvailable powershell-yaml)
+}
+
+BeforeAll {
+    . (Join-Path $PSScriptRoot 'TestDocx.ps1')
+    $script:MdWord = Join-Path $script:RepoRoot 'md-word/Convert-MarkdownToWord.ps1'
+    $script:Config = Join-Path $script:RepoRoot 'md-portal/templates/operations-report/template.json'
+
+    function Get-Run([string] $Text, [string] $RPr = '') {
+        "<w:r>$(if ($RPr) { "<w:rPr>$RPr</w:rPr>" })<w:t xml:space=""preserve"">$([Security.SecurityElement]::Escape($Text))</w:t></w:r>"
+    }
+    $script:Break = '<w:r><w:br/></w:r>'
+    function Get-Para([string] $Inner, [string] $Style, [string] $PPr = '') {
+        $styleXml = if ($Style) { "<w:pStyle w:val=""$Style""/>" } else { '' }
+        "<w:p><w:pPr>$styleXml$PPr</w:pPr>$Inner</w:p>"
+    }
+    # Styles named as in md-word's bundled templates, on top of the test defaults.
+    function Get-FormattingStyles {
+        (Get-DefaultTestStyles) + (@(
+            New-TestStyle 'Quote' 'Quote'
+            New-TestStyle 'MacroText' 'macro'
+            New-TestStyle 'CodeBlock' 'Code Block'
+            New-TestStyle 'Checklist' 'Checklist'
+            New-TestStyle 'Note' 'Note'
+            New-TestStyle 'ListNumber' 'List Number'
+            New-TestStyle 'ListNumber2' 'List Number 2'
+            New-TestStyle 'ListNumber3' 'List Number 3'
+            New-TestStyle 'ListBullet2' 'List Bullet 2'
+            New-TestStyle 'ListBullet3' 'List Bullet 3'
+            New-TestStyle 'ListContinue' 'List Continue'
+            New-TestStyle 'ListContinue2' 'List Continue 2'
+        ) -join '')
+    }
+    function Convert-Formatting([string] $Body, [string] $Numbering) {
+        $arguments = @{ Path = (Join-Path $TestDrive "formatting-$([guid]::NewGuid()).docx"); Body = $Body; Styles = (Get-FormattingStyles) }
+        if ($Numbering) { $arguments.Numbering = $Numbering }
+        Invoke-TestConversion -Docx (New-TestDocx @arguments)
+    }
+
+    # Converts Markdown to Word with md-word and back with word-md, returning the recovered body and md-word's
+    # check of it. md-word runs in its own process so its exit codes do not end Pester.
+    function Invoke-MdWordRoundTrip([string] $Body) {
+        $folder = Join-Path $TestDrive ([guid]::NewGuid().ToString('N').Substring(0, 12))
+        [void] [IO.Directory]::CreateDirectory($folder)
+        $source = Join-Path $folder 'source.md'
+        [IO.File]::WriteAllText($source, "---`ntitle: Formatting`nrelease: 1.0`nmarking: Internal`n---`n`n$Body`n")
+        & pwsh -NoProfile -File $script:MdWord $source $script:Config -NoReviewFile -Output (Join-Path $folder 'a.docx') | Out-Null
+        if ($LASTEXITCODE) { throw "md-word could not convert the test Markdown (exit $LASTEXITCODE)." }
+        $result = Invoke-TestConversion -Docx (Join-Path $folder 'a.docx') -OutputPath (Join-Path $folder 'recovered.md')
+        $check = (& pwsh -NoProfile -File $script:MdWord $result.Path $script:Config -NoReviewFile -Check) -join "`n" | ConvertFrom-Json
+        @{ Body = Get-TestBody $result.Markdown; Problems = @($check.problems); Warnings = $result.Warnings }
+    }
+}
+
+Describe 'Line breaks' {
+    It 'writes a break in a paragraph as a backslash at the end of the line' {
+        $result = Convert-Formatting (Get-Para ((Get-Run 'first') + $Break + (Get-Run 'second') + $Break + (Get-Run 'third')))
+        Get-TestBody $result.Markdown | Should -Be "first\`nsecond\`nthird"
+        $result.Warnings | Should -BeNullOrEmpty
+    }
+
+    It 'indents the line after a break in a list item and continues a quote' {
+        $numbering = '<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl></w:abstractNum><w:num w:numId="3"><w:abstractNumId w:val="1"/></w:num>'
+        $body = (Get-Para ((Get-Run 'step') + $Break + (Get-Run 'more')) 'ListNumber' '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="3"/></w:numPr>') +
+            (Get-Para ((Get-Run 'said') + $Break + (Get-Run 'this')) 'Quote')
+        Get-TestBody (Convert-Formatting $body $numbering).Markdown | Should -Be "1. step\`n   more`n`n> said\`n> this"
+    }
+
+    It 'escapes a line after a break that would start a list, quote or heading' {
+        $body = Get-Para ((Get-Run '1. not a step') + $Break + (Get-Run '- not a bullet') + $Break + (Get-Run '# not a heading'))
+        Get-TestBody (Convert-Formatting $body).Markdown | Should -Be "1\. not a step\`n\- not a bullet\`n\# not a heading"
+    }
+
+    It 'writes a space for <Case>, with a warning' -ForEach @(
+        @{ Case = 'a break in a heading'; What = 'heading'; Body = '<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Two</w:t></w:r><w:r><w:br/></w:r><w:r><w:t>lines</w:t></w:r></w:p>'; Expected = '# Two lines' }
+        @{ Case = 'a break in a table cell'; What = 'table cell'; Body = "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Two</w:t></w:r><w:r><w:br/></w:r><w:r><w:t>lines</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"; Expected = "| Two lines |`n| --- |" }
+        @{ Case = 'two paragraphs in a table cell'; What = 'table cell'; Body = "<w:tbl><w:tr><w:tc><w:p><w:r><w:t>Two</w:t></w:r></w:p><w:p><w:r><w:t>paragraphs</w:t></w:r></w:p></w:tc></w:tr></w:tbl>"; Expected = "| Two paragraphs |`n| --- |" }
+    ) {
+        $result = Convert-Formatting $Body
+        Get-TestBody $result.Markdown | Should -Be $Expected
+        $result.Warnings | Should -HaveCount 1
+        $result.Warnings[0] | Should -Match "the $What '.+' has a line break, which md-word cannot hold there\. It was written as a space"
+    }
+
+    It 'writes a space for a break in a caption, with a warning' {
+        $body = (Get-Para ((Get-Run 'Table 1. Port') + $Break + (Get-Run 'list')) 'TableCaption') + (Get-TestTable @(, @('A', 'B')))
+        $result = Convert-Formatting $body
+        Get-TestBody $result.Markdown | Should -Be "| A | B |`n| --- | --- |`nTable: Port list"
+        $result.Warnings | Should -Match "the caption 'Table 1\. Port / list' has a line break"
+    }
+
+    It 'round-trips line breaks through md-word' -Skip:(!$HasYaml) {
+        $trip = Invoke-MdWordRoundTrip "First line,\`nsecond line.`n`n1. A step,\`n   broken.`n2. Next."
+        $trip.Problems | Should -BeNullOrEmpty
+        $trip.Body | Should -Be "First line,\`nsecond line.`n`n1. A step,\`n   broken.`n1. Next."
+    }
+}

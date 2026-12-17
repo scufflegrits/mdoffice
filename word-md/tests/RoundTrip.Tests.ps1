@@ -325,13 +325,13 @@ Describe 'Round trip of formatting.md' -Tag RoundTrip -Skip:(!$HasYaml) {
 
     # The full round trip is blocked by known gaps outside the cross-reference and core work. The test checks
     # that the blockers are exactly these, then reports itself as not passed, so a fix or a new blocker shows up.
-    It 'is blocked only by line breaks and a fenced code block written as text' {
+    It 'is blocked only by a fenced code block written as text' {
         $blockers = @($Formatting.Problems | ForEach-Object { "line $($_.line): $($_.message)" })
         $blockers | Should -HaveCount 3
-        $blockers[0] | Should -Match '^line 29: HTML is not supported: <br>'
-        $blockers[1] | Should -Match '^line 143: The converter does not know the comment <!-- word-exclude-begin'
-        $blockers[2] | Should -Match '^line 147: HTML is not supported: <br>'
-        Set-ItResult -Inconclusive -Because "word-md writes line breaks as <br> (lines 29 and 147) and a fenced code block as plain text (line 143), so md-word -Check rejects the result"
+        $blockers[0] | Should -Match '^line 145: The converter does not know the comment <!-- word-exclude-begin'
+        $blockers[1] | Should -Match '^line 146: Unsupported Markdown or misplaced caption: Table: not a caption'
+        $blockers[2] | Should -Match '^line 148: The converter does not know the comment <!-- pagebreak'
+        Set-ItResult -Inconclusive -Because "word-md writes a fenced code block as plain text (lines 145 to 148), so md-word -Check rejects the result"
     }
 }
 
