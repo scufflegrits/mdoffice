@@ -315,8 +315,8 @@ Describe 'Round trip of formatting.md' -Tag RoundTrip -Skip:(!$HasYaml) {
         $Formatting.M1 | Should -Match '\[inline link\]\(<https://example\.com>\)'
         $Formatting.M1 | Should -Match 'Bold: \*\*stars\*\* and \*\*underscores\*\*'
         $Formatting.M1 | Should -Match '(?m)^Note: A note with \*\*bold\*\*'
-        $Formatting.M1 | Should -Match '(?m)^Table: Table inside a step$'
-        $Formatting.M1 | Should -Match '(?m)^Figure: Figure inside a step$'
+        $Formatting.M1 | Should -Match '(?m)^   Table: Table inside a step$'
+        $Formatting.M1 | Should -Match '(?m)^   Figure: Figure inside a step$'
         $a = Get-DocxSummary $Formatting.A
         @(Get-ChildItem (Join-Path $Formatting.Folder 'm1/formatting_media') -Filter *.png | ForEach-Object { [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([IO.File]::ReadAllBytes($_.FullName))) } | Sort-Object) |
             Should -Be @($a.Media | Sort-Object -Unique)

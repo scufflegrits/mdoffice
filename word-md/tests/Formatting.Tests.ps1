@@ -22,14 +22,15 @@ BeforeAll {
             New-TestStyle 'MacroText' 'macro'
             New-TestStyle 'CodeBlock' 'Code Block'
             New-TestStyle 'Checklist' 'Checklist'
-            New-TestStyle 'Note' 'Note'
+            New-TestStyle 'Note' 'Note' '<w:ind w:left="360"/>'
             New-TestStyle 'ListNumber' 'List Number'
             New-TestStyle 'ListNumber2' 'List Number 2'
             New-TestStyle 'ListNumber3' 'List Number 3'
             New-TestStyle 'ListBullet2' 'List Bullet 2'
             New-TestStyle 'ListBullet3' 'List Bullet 3'
-            New-TestStyle 'ListContinue' 'List Continue'
-            New-TestStyle 'ListContinue2' 'List Continue 2'
+            New-TestStyle 'ListContinue' 'List Continue' '<w:ind w:left="360"/>'
+            New-TestStyle 'ListContinue2' 'List Continue 2' '<w:ind w:left="720"/>'
+            New-TestStyle 'ListContinue3' 'List Continue 3' '<w:ind w:left="1080"/>'
         ) -join '')
     }
     function Convert-Formatting([string] $Body, [string] $Numbering) {
@@ -93,7 +94,7 @@ Describe 'Line breaks' {
     It 'round-trips line breaks through md-word' -Skip:(!$HasYaml) {
         $trip = Invoke-MdWordRoundTrip "First line,\`nsecond line.`n`n1. A step,\`n   broken.`n2. Next."
         $trip.Problems | Should -BeNullOrEmpty
-        $trip.Body | Should -Be "First line,\`nsecond line.`n`n1. A step,\`n   broken.`n1. Next."
+        $trip.Body | Should -Be "First line,\`nsecond line.`n`n1. A step,\`n   broken.`n2. Next."
     }
 }
 
@@ -166,5 +167,74 @@ Describe 'Inline code and strikethrough' {
         $trip = Invoke-MdWordRoundTrip $text
         $trip.Problems | Should -BeNullOrEmpty
         $trip.Body | Should -Be $text
+    }
+}
+
+Describe 'Lists' {
+    BeforeAll {
+        # Two numbering definitions as md-word writes them: a decimal list and a bullet list, each with a number
+        # per list and the start in a startOverride.
+        $script:ListNumbering = '<w:abstractNum w:abstractNumId="1"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1."/></w:lvl><w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%2."/></w:lvl></w:abstractNum>' +
+            '<w:abstractNum w:abstractNumId="2"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="-"/></w:lvl><w:lvl w:ilvl="1"><w:numFmt w:val="bullet"/><w:lvlText w:val="o"/></w:lvl></w:abstractNum>' +
+            '<w:num w:numId="5"><w:abstractNumId w:val="1"/></w:num>' +
+            '<w:num w:numId="6"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="4"/></w:lvlOverride></w:num>' +
+            '<w:num w:numId="7"><w:abstractNumId w:val="2"/></w:num>' +
+            '<w:num w:numId="8"><w:abstractNumId w:val="1"/></w:num>'
+        function script:Get-ListPara([string] $Text, [string] $Style, [int] $NumId, [int] $Level = 0) {
+            Get-Para (Get-Run $Text) $Style "<w:numPr><w:ilvl w:val=""$Level""/><w:numId w:val=""$NumId""/></w:numPr>"
+        }
+    }
+
+    It 'nests items by md-word''s numbered list styles and counts each list on' {
+        $body = (Get-ListPara 'Step' 'ListNumber' 5) + (Get-ListPara 'Bullet' 'ListBullet2' 7) + (Get-ListPara 'Inner' 'ListNumber3' 8) +
+            (Get-ListPara 'Inner two' 'ListNumber3' 8) + (Get-ListPara 'Second bullet' 'ListBullet2' 7) + (Get-ListPara 'Step two' 'ListNumber' 5)
+        $result = Convert-Formatting $body $ListNumbering
+        Get-TestBody $result.Markdown | Should -Be (('1. Step', '   - Bullet', '     1. Inner', '     2. Inner two', '   - Second bullet', '2. Step two') -join "`n")
+        $result.Warnings | Should -BeNullOrEmpty
+    }
+
+    It 'nests items by list level in documents that use levels' {
+        $body = (Get-ListPara 'Top' '' 5) + (Get-ListPara 'Under' '' 5 1) + (Get-ListPara 'Top two' '' 5)
+        Get-TestBody (Convert-Formatting $body $ListNumbering).Markdown | Should -Be (('1. Top', '   1. Under', '2. Top two') -join "`n")
+    }
+
+    It 'starts a list at its start number' {
+        $body = (Get-Para (Get-Run 'Starts at four:')) + (Get-ListPara 'Fourth' 'ListNumber' 6) + (Get-ListPara 'Fifth' 'ListNumber' 6)
+        Get-TestBody (Convert-Formatting $body $ListNumbering).Markdown | Should -Be (('Starts at four:', '', '4. Fourth', '5. Fifth') -join "`n")
+    }
+
+    It 'warns when a numbered list directly follows another, which md-word would number as one' {
+        $result = Convert-Formatting ((Get-ListPara 'One' 'ListNumber' 5) + (Get-ListPara 'Again' 'ListNumber' 8)) $ListNumbering
+        Get-TestBody $result.Markdown | Should -Be (('1. One', '1. Again') -join "`n")
+        $result.Warnings | Should -Match "the numbered list starting 'Again' directly follows another one"
+    }
+
+    It 'indents list text, notes and commands under the item they belong to' {
+        $body = (Get-ListPara 'Stop it.' 'ListNumber' 5) + (Get-Para (Get-Run 'More about step 1.') 'ListContinue') +
+            (Get-Para (Get-Run 'systemctl stop x') 'MacroText' '<w:ind w:left="360"/>') +
+            (Get-Para (Get-Run 'Note: Careful.') 'Note' '<w:ind w:left="720"/>') +
+            (Get-ListPara 'Bullet' 'ListBullet2' 7) + (Get-Para (Get-Run 'cmd2') 'MacroText' '<w:ind w:left="720"/>') +
+            (Get-ListPara 'Next.' 'ListNumber' 5) + (Get-Para (Get-Run 'Not indented.'))
+        Get-TestBody (Convert-Formatting $body $ListNumbering).Markdown | Should -Be ((
+            '1. Stop it.', '', '   More about step 1.', '', '   > systemctl stop x', '', '   Note: Careful.', '',
+            '   - Bullet', '', '     > cmd2', '', '2. Next.', '', 'Not indented.') -join "`n")
+    }
+
+    It 'keeps a table inside a list when the same list carries on after it' {
+        $body = (Get-ListPara 'With a table.' 'ListNumber' 5) + (Get-TestTable @(, @('A', 'B'))) + (Get-ListPara 'Still the list.' 'ListNumber' 5) +
+            (Get-TestTable @(, @('C', 'D')))
+        Get-TestBody (Convert-Formatting $body $ListNumbering).Markdown | Should -Be ((
+            '1. With a table.', '', '   | A | B |', '   | --- | --- |', '', '2. Still the list.', '', '| C | D |', '| --- | --- |') -join "`n")
+    }
+
+    It 'round-trips nested lists, start numbers and indented content through md-word' -Skip:(!$HasYaml) {
+        $source = (
+            '1. A step with bullets.', '   - First bullet', '   - Second bullet', '     1. Inside a bullet', '     2. Another one',
+            '2. A step with more.', '', '   This paragraph belongs to step 2.', '', '   > systemctl stop x', '', '   Note: Careful.', '',
+            '3. A step with a table.', '', '   | Item | Count |', '   | --- | --- |', '   | Cables | 4 |', '   Table: Inside a step', '',
+            '4. Still step 4.', '', 'Text ends the list.', '', '4. Fourth', '5. Fifth') -join "`n"
+        $trip = Invoke-MdWordRoundTrip $source
+        $trip.Problems | Should -BeNullOrEmpty
+        $trip.Body | Should -Be ($source -replace '\| Item \| Count \|', '| **Item** | **Count** |')
     }
 }

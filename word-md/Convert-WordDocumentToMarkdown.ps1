@@ -66,7 +66,7 @@ function Get-Val($Node, $XPath) {
 }
 
 function New-WordDocumentIndex($Zip) {
-    $index = @{ Links=@{}; Styles=@{}; Numbers=@{}; Formats=@{}; Images=@{} }
+    $index = @{ Links=@{}; Styles=@{}; Numbers=@{}; Formats=@{}; Starts=@{}; Images=@{} }
     $rels = Read-Part $Zip 'word/_rels/document.xml.rels'
     if ($rels) {
         foreach ($rel in $rels.DocumentElement.ChildNodes) {
@@ -85,14 +85,21 @@ function New-WordDocumentIndex($Zip) {
         $abstract = @{}
         foreach ($level in $numbers.SelectNodes('//w:abstractNum/w:lvl',$ns)) {
             $id = $level.ParentNode.GetAttribute('abstractNumId',$w)
-            $abstract["$id/$($level.GetAttribute('ilvl',$w))"] = @{ Format = Get-Val $level 'w:numFmt'; Text = Get-Val $level 'w:lvlText' }
+            $abstract["$id/$($level.GetAttribute('ilvl',$w))"] = @{ Format = Get-Val $level 'w:numFmt'; Text = Get-Val $level 'w:lvlText'; Start = Get-Val $level 'w:start' }
         }
         foreach ($num in $numbers.SelectNodes('//w:num',$ns)) {
             $numId = $num.GetAttribute('numId',$w)
             $abstractId = Get-Val $num 'w:abstractNumId'
             $index.Numbers[$numId] = $abstractId
             foreach ($key in @($abstract.Keys)) {
-                if ($key -like "$abstractId/*") { $index.Formats["$numId/$($key.Split('/')[1])"] = $abstract[$key] }
+                if ($key -like "$abstractId/*") {
+                    $index.Formats["$numId/$($key.Split('/')[1])"] = $abstract[$key]
+                    if ($abstract[$key].Start) { $index.Starts["$numId/$($key.Split('/')[1])"] = [int]$abstract[$key].Start }
+                }
+            }
+            # md-word starts each list at its first typed number with a start override.
+            foreach ($override in $num.SelectNodes('w:lvlOverride[w:startOverride]',$ns)) {
+                $index.Starts["$numId/$($override.GetAttribute('ilvl',$w))"] = [int](Get-Val $override 'w:startOverride')
             }
             foreach ($level in $num.SelectNodes('w:lvlOverride/w:lvl',$ns)) {
                 $index.Formats["$numId/$($level.ParentNode.GetAttribute('ilvl',$w))"] = @{ Format = Get-Val $level 'w:numFmt'; Text = Get-Val $level 'w:lvlText' }
@@ -676,6 +683,47 @@ function Resolve-Captions($Blocks) {
     , $result
 }
 
+# A paragraph's own left indent in twentieths of a point, or $null when it has none.
+function Get-DirectIndent($Node) {
+    $ind = $Node.SelectSingleNode('w:pPr/w:ind', $ns)
+    if (!$ind) { return }
+    foreach ($name in 'left', 'start') { if ($ind.HasAttribute($name, $w)) { return [int]$ind.GetAttribute($name, $w) } }
+}
+
+# The left indent a style gives, through the styles it is based on, or 0.
+function Get-StyleIndent([string] $StyleId) {
+    foreach ($style in Get-StyleChain $StyleId) {
+        $ind = $style.SelectSingleNode('w:pPr/w:ind', $ns)
+        if (!$ind) { continue }
+        foreach ($name in 'left', 'start') { if ($ind.HasAttribute($name, $w)) { return [int]$ind.GetAttribute($name, $w) } }
+    }
+    0
+}
+
+# The list depth md-word indented a command, code block, note or checklist to. md-word indents such a paragraph
+# by its own style's indent plus the indent of the List Continue style for that depth. $null when the paragraph
+# has no indent of its own.
+function Get-ListDepth($Node, [string] $StyleId) {
+    $direct = Get-DirectIndent $Node
+    if ($null -eq $direct) { return }
+    if ($null -eq $script:listTextIndents) {
+        $script:listTextIndents = @{}
+        foreach ($style in $index.Styles.Values) {
+            if ((Get-Val $style 'w:name') -match '^List Continue(?: (\d))?$') {
+                $script:listTextIndents[$(if ($Matches[1]) { [int]$Matches[1] } else { 1 })] = Get-StyleIndent $style.GetAttribute('styleId', $w)
+            }
+        }
+    }
+    $extra = $direct - (Get-StyleIndent $StyleId)
+    if ($extra -le 0) { return }
+    $best = $null
+    foreach ($depth in $script:listTextIndents.Keys) {
+        if ($null -eq $best -or [Math]::Abs($script:listTextIndents[$depth] - $extra) -lt [Math]::Abs($script:listTextIndents[$best] - $extra)) { $best = $depth }
+    }
+    if ($null -eq $best) { 1 } else { $best }
+}
+$listTextIndents = $null
+
 # The headings and captions md-word can refer to, found from what will be written, with the bookmarks in them.
 # Each target has the name md-word will give it. Names are counted across distinct targets, so two bookmarks on
 # one caption are not a clash.
@@ -860,13 +908,13 @@ function Read-WordDocument($Document) {
             $lineByLine = !$code.Contains("`n")
             $last = if ($blocks.Count) { $blocks[$blocks.Count - 1] }
             if ($lineByLine -and $last -and $last.Type -eq 'Code' -and $last.LineByLine) { $last.Code += "`n$code"; continue }
-            if ($code.Trim()) { $blocks.Add(@{ Type = 'Code'; Code = $code; Source = $node; Text = $code; Runs = @(); LineByLine = $lineByLine }) }
+            if ($code.Trim()) { $blocks.Add(@{ Type = 'Code'; Code = $code; Source = $node; Text = $code; Runs = @(); LineByLine = $lineByLine; ListDepth = Get-ListDepth $node $style }) }
             continue
         }
         # md-word writes each command line as its own paragraph in Word's macro style, an empty line included.
         if ($name -eq 'macro') {
             $command = @($runs | Where-Object { !$_.Page } | ForEach-Object Text) -join ''
-            $blocks.Add(@{ Type = 'Command'; Code = $command.TrimEnd(); Source = $node; Text = $command; Runs = @() })
+            $blocks.Add(@{ Type = 'Command'; Code = $command.TrimEnd(); Source = $node; Text = $command; Runs = @(); ListDepth = Get-ListDepth $node $style })
             continue
         }
         $plain = ($runs.Text -join '').Trim()
@@ -889,15 +937,25 @@ function Read-WordDocument($Document) {
             $block.Level=$level
             $block.Appendix = $level -eq 1 -and ($plain -match '^Appendix(\s+[A-Z])?\s*:' -or (Test-AppendixHeading $node $style))
         } elseif (($num -and $num -ne '0') -or $name -match '^List(Bullet|Number)') {
+            # md-word shows depth by style, List Bullet 2 or List Number 3, and keeps every step at list level 0.
+            # Other documents use list levels, so a style without a number takes its depth from the level.
             $block.Type='List'
-            $block.Level=[Math]::Clamp([int](Get-Val $node 'w:pPr/w:numPr/w:ilvl'),0,8)
-            $format = if ($num) { $index.Formats["$num/$($block.Level)"].Format }
+            $ilvl = [Math]::Clamp([int](Get-Val $node 'w:pPr/w:numPr/w:ilvl'),0,8)
+            $block.Depth = if ($name -match '^List(Bullet|Number)(\d)$') { [int]$Matches[2] } else { $ilvl + 1 }
+            $format = if ($num) { $index.Formats["$num/$ilvl"].Format }
             $block.Ordered = if ($format) { $format -ne 'bullet' } else { $name -match 'Number' }
+            $block.NumId = $num
+            $block.Start = if ($num -and $index.Starts.ContainsKey("$num/$ilvl")) { $index.Starts["$num/$ilvl"] } else { 1 }
+        } elseif ($name -match '^ListContinue(\d?)$') {
+            # A paragraph that belongs to the list item at this depth.
+            $block.Type = 'ListText'
+            $block.Depth = if ($Matches[1]) { [int]$Matches[1] } else { 1 }
         } elseif ($name -match '^(Table|Figure)Caption$' -or ($name -eq 'caption' -and $plain -match '^(Table|Figure)\s')) {
             $block.Type=$Matches[1]+'Caption'
             $block.Caption=Get-CaptionTitle (Join-BrokenLines $plain $node 'caption')
             $block.Above=Test-KeepWithNext $node $style
         } elseif ($name -match '^(Quote|IntenseQuote)$') { $block.Type='Quote' }
+        else { $block.ListDepth = Get-ListDepth $node $style }
         # A picture paragraph can take a Figure caption only if every picture in it is written as a PNG link.
         $pictures = @($runs | Where-Object Image)
         $block.HasImage = $pictures.Count -gt 0 -and !(@($runs | Where-Object { !$_.Image }).Text -join '').Trim()
@@ -1006,6 +1064,21 @@ function Join-BrokenLines([string] $Text, $Node, [string] $What) {
     $Text -replace '\s*\n\s*', ' '
 }
 
+# The list a table or picture belongs to when it sits inside a numbered list: md-word does not indent it, but
+# the same list carries on after it. Returns the open item it belongs under, or $null. Only blocks that can sit
+# inside a list item may come between it and the list's next item.
+function Find-ListOwner($Blocks, [int] $At, $Open) {
+    for ($j = $At + 1; $j -lt $Blocks.Count; $j++) {
+        $next = $Blocks[$j]
+        if ($next.Type -eq 'List') {
+            for ($k = $Open.Count - 1; $k -ge 0; $k--) { if ($Open[$k].NumId -and $Open[$k].NumId -eq $next.NumId) { return $Open[$k] } }
+            return
+        }
+        $inside = $next.Type -in 'Table', 'ListText', 'Page' -or $null -ne $next.ListDepth -or ($next.Type -eq 'Paragraph' -and $next.HasImage)
+        if (!$inside) { return }
+    }
+}
+
 function ConvertTo-MarkdownDocument($Model,$Directory) {
     $lines = [Collections.Generic.List[string]]::new()
     if ($Model.Metadata.Count) {
@@ -1016,64 +1089,102 @@ function ConvertTo-MarkdownDocument($Model,$Directory) {
         }
         $lines.Add('---')
     }
+    # The list items still open, outermost first. Each knows its depth and the indent of its content, so
+    # anything that belongs to it is indented to match. Numbers count on per list, from its start.
+    $open = [Collections.Generic.List[object]]::new()
+    $numbers = @{}
+    $lastTopList = $null
     $previous = ''
-    foreach ($block in $Model.Blocks) {
+    $blocks = $Model.Blocks
+    for ($i = 0; $i -lt $blocks.Count; $i++) {
+        $block = $blocks[$i]
         $kind = $block.Type
+        # Which open item this block belongs to, if any, and the indent that gives it.
+        $owner = $null
+        if ($kind -eq 'List') {
+            while ($open.Count -and $open[$open.Count - 1].Depth -ge $block.Depth) { $open.RemoveAt($open.Count - 1) }
+        } elseif ($open.Count) {
+            $depth = if ($kind -eq 'ListText') { $block.Depth } elseif ($null -ne $block.ListDepth) { $block.ListDepth } else { $null }
+            if ($null -ne $depth) {
+                while ($open.Count -gt 1 -and $open[$open.Count - 1].Depth -gt $depth) { $open.RemoveAt($open.Count - 1) }
+                $owner = $open[$open.Count - 1]
+            } elseif ($kind -eq 'Table' -or ($kind -eq 'Paragraph' -and $block.HasImage) -or $kind -eq 'Page') {
+                $owner = Find-ListOwner $blocks $i $open
+                if ($owner) { while ($open[$open.Count - 1] -ne $owner) { $open.RemoveAt($open.Count - 1) } }
+            }
+            if (!$owner) { $open.Clear() }
+        }
+        $indent = if ($kind -eq 'List') { if ($open.Count) { $open[$open.Count - 1].Content } else { '' } } elseif ($owner) { $owner.Content } else { '' }
+
         if ($lines.Count -and !($kind -eq 'List' -and $previous -eq 'List') -and !($kind -eq 'Command' -and $previous -eq 'Command')) {
             $lines.Add('')
         }
+        $out = [Collections.Generic.List[string]]::new()
         $value = Format-Runs $block.Runs $Model.Images $Directory
         switch ($kind) {
             Heading {
                 # The appendix letter comes from numbering, so md-word can assign it again by order.
                 $value = Join-BrokenLines $value $block.Source 'heading'
                 if ($block.Appendix -and $value -notmatch '^Appendix(\s+[A-Z])?\s*:') { $value = "Appendix: $value" }
-                $lines.Add(('#' * $block.Level) + ' ' + $value)
+                $out.Add(('#' * $block.Level) + ' ' + $value)
             }
-            Quote { $lines.Add('> ' + (Format-HardBreaks $value '> ')) }
-            Page { $lines.Add('<!-- pagebreak -->') }
+            Quote { $out.Add('> ' + (Format-HardBreaks $value '> ')) }
+            Page { $out.Add('<!-- pagebreak -->') }
             Command {
                 # md-word keeps everything after "> " exactly, so the command is not escaped.
-                foreach ($line in ($block.Code -split "`n")) { $lines.Add($(if ($line) { "> $line" } else { '>' })) }
+                foreach ($line in ($block.Code -split "`n")) { $out.Add($(if ($line) { "> $line" } else { '>' })) }
             }
             Code {
                 # The text exactly as stored, inside a fence longer than any run of backticks in it.
                 $longest = (@([regex]::Matches($block.Code, '`+') | ForEach-Object Length) + 2 | Measure-Object -Maximum).Maximum
                 $fence = '`' * ($longest + 1)
-                $lines.Add($fence)
-                foreach ($line in ($block.Code.TrimEnd() -split "`n")) { $lines.Add($line) }
-                $lines.Add($fence)
+                $out.Add($fence)
+                foreach ($line in ($block.Code.TrimEnd() -split "`n")) { $out.Add($line) }
+                $out.Add($fence)
             }
             List {
-                $marker = if ($block.Ordered) { '1. ' } else { '- ' }
-                $indent = '    ' * $block.Level
-                $lines.Add($indent + $marker + (Format-HardBreaks $value ($indent + (' ' * $marker.Length))))
+                if ($block.Ordered) {
+                    # md-word numbers adjacent ordered lists as one, so a second list cannot restart on its own.
+                    if (!$open.Count -and $previous -eq 'List' -and $lastTopList -and $lastTopList.Ordered -and $block.NumId -and $lastTopList.NumId -ne $block.NumId) {
+                        Write-Warning "$(Get-NodeLocation $block.Source): the numbered list starting '$($block.Text)' directly follows another one. md-word numbers them as one list; put a line of text between them if this one should start again at 1."
+                    }
+                    $key = if ($block.NumId) { "$($block.NumId)/$($block.Depth)" } else { "depth/$($block.Depth)/$i" }
+                    if (!$numbers.ContainsKey($key)) { $numbers[$key] = $block.Start }
+                    $marker = "$($numbers[$key]). "
+                    $numbers[$key]++
+                } else { $marker = '- ' }
+                $out.Add($marker + (Format-HardBreaks $value (' ' * $marker.Length)))
+                $item = @{ Depth = $block.Depth; Content = $indent + (' ' * $marker.Length); NumId = $block.NumId; Ordered = $block.Ordered }
+                if (!$open.Count) { $lastTopList = $item }
+                $open.Add($item)
             }
             Table {
                 $width = ($block.Rows | ForEach-Object { $_.Cells.Count } | Measure-Object -Maximum).Maximum
                 $first = $true
                 foreach ($row in $block.Rows) {
-                    $cells = for ($i=0; $i -lt $width; $i++) {
-                        $cell = $row.Cells[$i]
+                    $cells = for ($c=0; $c -lt $width; $c++) {
+                        $cell = $row.Cells[$c]
                         $parts = foreach ($para in $cell.Paragraphs) {
                             $text = Format-Runs $para.Runs $Model.Images $Directory
                             if ($text) { $text }
                         }
                         (Join-BrokenLines (@($parts) -join "`n") $cell.Source 'table cell').Replace('|','\|')
                     }
-                    $lines.Add('| ' + ($cells -join ' | ') + ' |')
+                    $out.Add('| ' + ($cells -join ' | ') + ' |')
                     if ($first) {
-                        $lines.Add('|' + (' --- |' * $width))
+                        $out.Add('|' + (' --- |' * $width))
                         $first = $false
                     }
                 }
-                if ($block.Caption) { $lines.Add("Table: $(Format-Text $block.Caption)") }
+                if ($block.Caption) { $out.Add("Table: $(Format-Text $block.Caption)") }
             }
             default {
-                $lines.Add((Format-HardBreaks $value))
-                if ($block.Caption) { $lines.Add("Figure: $(Format-Text $block.Caption)") }
+                $out.Add((Format-HardBreaks $value))
+                if ($block.Caption) { $out.Add("Figure: $(Format-Text $block.Caption)") }
             }
         }
+        # Every line of the block is indented to the item it belongs to, the lines after a break included.
+        foreach ($text in $out) { foreach ($line in ($text -split "`n")) { $lines.Add($(if ($line) { $indent + $line } else { '' })) } }
         $previous=$kind
     }
     ($lines -join "`n").TrimEnd() + "`n"
