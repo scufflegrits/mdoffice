@@ -204,7 +204,9 @@ function Read-WordComments($Zip, $Document, [string] $Markdown) {
         [void] $bodyText.Append("`n")
     }
     $text = $bodyText.ToString()
+    $threads = Read-CommentThreads $Zip $part
     $comments = [Collections.Generic.List[object]]::new()
+    $byId = @{}
     foreach ($comment in $part.SelectNodes('//w:comment', $ns)) {
         $id = $comment.GetAttribute('id', $w)
         $paragraphs = foreach ($paragraph in $comment.SelectNodes('.//w:p', $ns)) { Get-NodeText $paragraph }
@@ -215,6 +217,19 @@ function Read-WordComments($Zip, $Document, [string] $Markdown) {
             date = $comment.GetAttribute('date', $w)
             text = $paragraphs -join "`n"
         }
+        # A reply belongs to its thread, whose anchor is the first comment's, so it gets no anchor of its own.
+        $thread = $threads[$id]
+        $root = if ($thread -and $thread.Root) { $byId[$thread.Root] }
+        if ($thread -and $thread.Root -and !$root) {
+            Write-Warning "Word comment $id is a reply to a comment that comes after it or is missing; it was kept as a comment of its own."
+        }
+        if ($root) {
+            if (!$root.Contains('replies')) { $root.replies = [Collections.Generic.List[object]]::new() }
+            $root.replies.Add($record)
+            continue
+        }
+        if ($thread -and $thread.Done) { $record.resolved = $true }
+        $byId[$id] = $record
         $range = $ranges[$id]
         if ($range -and $null -ne $range.Start -and $null -ne $range.End -and $range.End -ge $range.Start) {
             $start = [int]$range.Start
@@ -246,6 +261,46 @@ function Read-WordComments($Zip, $Document, [string] $Markdown) {
     $comments.ToArray()
 }
 
+# Word keeps replies and resolved status in commentsExtended.xml, keyed by the w14:paraId of each comment's last
+# paragraph. Returns, by comment ID: Root, the ID of the thread's first comment for a reply, and Done, for a
+# resolved comment. Word nests replies one level deep, so a reply to a reply goes to the same first comment.
+function Read-CommentThreads($Zip, $CommentsPart) {
+    $threads = @{}
+    $relationship = $index.Links.Values | Where-Object { $_.Type -match '/commentsExtended$' } | Select-Object -First 1
+    if (!$relationship -or $relationship.TargetMode -eq 'External') { return $threads }
+    $extended = Read-Part $Zip (Resolve-PartName $relationship.Target)
+    if (!$extended) { return $threads }
+    $w14 = 'http://schemas.microsoft.com/office/word/2010/wordml'
+    $w15 = 'http://schemas.microsoft.com/office/word/2012/wordml'
+    $idByPara = @{}
+    foreach ($comment in $CommentsPart.SelectNodes('//w:comment', $ns)) {
+        $paragraphs = $comment.SelectNodes('.//w:p', $ns)
+        if (!$paragraphs.Count) { continue }
+        $para = $paragraphs[$paragraphs.Count - 1].GetAttribute('paraId', $w14)
+        if ($para) { $idByPara[$para.ToUpperInvariant()] = $comment.GetAttribute('id', $w) }
+    }
+    $parentByPara = @{}
+    foreach ($entry in $extended.GetElementsByTagName('commentEx', $w15)) {
+        $para = $entry.GetAttribute('paraId', $w15).ToUpperInvariant()
+        $id = $idByPara[$para]
+        if (!$id) { continue }
+        $parent = $entry.GetAttribute('paraIdParent', $w15).ToUpperInvariant()
+        if ($parent) { $parentByPara[$para] = $parent }
+        $threads[$id] = @{ Root = $null; Done = $entry.GetAttribute('done', $w15) -match '^(1|true|on)$' }
+    }
+    foreach ($para in $parentByPara.Keys) {
+        # Follow parents up to the first comment that exists, stopping at a loop. A reply whose own parent is
+        # missing gets '?', so it is kept as a comment of its own and its replies stay with it.
+        $seen = [Collections.Generic.HashSet[string]]::new()
+        $current = $para
+        while ($parentByPara.ContainsKey($current) -and $idByPara.ContainsKey($parentByPara[$current]) -and $seen.Add($current)) {
+            $current = $parentByPara[$current]
+        }
+        $threads[$idByPara[$para]].Root = if ($current -ne $para) { $idByPara[$current] } else { '?' }
+    }
+    $threads
+}
+
 function ConvertTo-ReviewYaml($Comments) {
     $lines = [Collections.Generic.List[string]]::new()
     $lines.Add('version: 1')
@@ -267,6 +322,14 @@ function ConvertTo-ReviewYaml($Comments) {
         }
         if ($comment.anchor -and $comment.unmappedReason) {
             $lines.Add("    unmappedReason: $($comment.unmappedReason | ConvertTo-Json -Compress)")
+        }
+        if ($comment.resolved) { $lines.Add('    resolved: true') }
+        if ($comment.replies) {
+            $lines.Add('    replies:')
+            foreach ($reply in $comment.replies) {
+                $lines.Add("      - id: $($reply.id | ConvertTo-Json -Compress)")
+                foreach ($key in 'author','initials','date','text') { $lines.Add("        ${key}: $($reply[$key] | ConvertTo-Json -Compress)") }
+            }
         }
     }
     ($lines -join "`n") + "`n"

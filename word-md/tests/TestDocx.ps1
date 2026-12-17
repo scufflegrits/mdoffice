@@ -75,6 +75,7 @@ function New-TestDocx {
         [hashtable] $Headers = @{},
         [hashtable] $Media = @{},
         [string] $Comments,
+        [string] $CommentsExtended,
         [string] $Relationships = ''
     )
     if (!$PSBoundParameters.ContainsKey('Styles')) { $Styles = Get-DefaultTestStyles }
@@ -86,7 +87,12 @@ function New-TestDocx {
     [void] $rels.Append('<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>')
     if ($Comments) {
         [void] $rels.Append('<Relationship Id="rIdComments" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="comments.xml"/>')
-        $parts['word/comments.xml'] = "<?xml version=`"1.0`" encoding=`"UTF-8`"?><w:comments xmlns:w=`"$WordNs`">$Comments</w:comments>"
+        $parts['word/comments.xml'] = "<?xml version=`"1.0`" encoding=`"UTF-8`"?><w:comments xmlns:w=`"$WordNs`" xmlns:w14=`"http://schemas.microsoft.com/office/word/2010/wordml`">$Comments</w:comments>"
+    }
+    if ($CommentsExtended) {
+        # Word keeps replies and resolved status here, keyed by the w14:paraId of each comment's last paragraph.
+        [void] $rels.Append('<Relationship Id="rIdCommentsEx" Type="http://schemas.microsoft.com/office/2011/relationships/commentsExtended" Target="commentsExtended.xml"/>')
+        $parts['word/commentsExtended.xml'] = "<?xml version=`"1.0`" encoding=`"UTF-8`"?><w15:commentsEx xmlns:w15=`"http://schemas.microsoft.com/office/word/2012/wordml`">$CommentsExtended</w15:commentsEx>"
     }
     $sectPr = ''
     foreach ($name in $Headers.Keys) {
