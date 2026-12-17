@@ -352,7 +352,7 @@ class Portal:
     ACTIONS = ('start', 'rememberTemplate', 'chooseFile', 'useExample', 'chooseFolder', 'checkSetup', 'checkMarkdown',
                'releaseDiagrams', 'createWord', 'updatePages', 'openInWord', 'openFolder', 'openProblem',
                'chooseWordFile', 'chooseMarkdownFolder', 'useSourceFolder', 'checkWordMdSetup', 'convertToMarkdown',
-               'removeBackup', 'openMarkdown', 'openMarkdownFolder')
+               'removeBackup', 'openMarkdown', 'openMarkdownFolder', 'useMarkdownResult')
 
     def __init__(self, converter, templates_folder, example, settings, word_md_converter=None):
         self.converter = Path(converter)
@@ -835,6 +835,11 @@ class Portal:
 
     def openMarkdownFolder(self, resultId):
         show_in_folder(self.latest_markdown(resultId))
+
+    def useMarkdownResult(self, resultId):
+        """Convert back to Word: selects the Markdown just made for the Markdown to Word tab, as if it had been
+        chosen with Browse. It converts nothing, and the remembered Markdown folder stays as it was."""
+        return self.use_file(self.latest_markdown(resultId), remember=False)
 
 
 def markdown_output_set(source, extract_images):

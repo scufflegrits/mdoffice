@@ -378,6 +378,32 @@ class WordToMarkdownTest(unittest.TestCase):
             shown.assert_called_once_with(self.root / 'earlier.docx')
         self.assertIn('replaced', self.call('openMarkdown', resultId='old')['error'])
 
+    # Convert back to Word
+
+    def test_convert_back_selects_the_markdown_for_the_word_tab(self):
+        self.portal.remember(lastFileFolder=str(self.source))
+        self.call('start')
+        self.call('checkSetup')
+        result = self.convert(self.choose())['result']
+        chosen = self.call('useMarkdownResult', resultId=result['resultId'])['result']
+        markdown = self.output / 'simple document.md'
+        self.assertEqual(chosen, {'name': markdown.name, 'folder': str(self.output), 'path': str(markdown)})
+        self.assertEqual(self.portal.settings['lastFileFolder'], str(self.source))
+        check = self.call('checkMarkdown', templateId='operations-report', file=chosen['path'], folder=chosen['folder'])['result']
+        self.assertTrue(check['ok'], check)
+        self.assertIn('simple document.review.yaml', check['review'])
+        created = self.call('createWord', templateId='operations-report', file=chosen['path'], folder=chosen['folder'])['result']
+        self.assertTrue(created['ok'], created)
+        self.assertTrue((self.output / 'simple document.docx').is_file())
+
+    def test_convert_back_needs_the_latest_result_and_its_file(self):
+        self.assertIn('replaced', self.call('useMarkdownResult', resultId=None)['error'])
+        result = self.convert(self.choose())['result']
+        self.assertIn('replaced', self.call('useMarkdownResult', resultId='old')['error'])
+        (self.output / 'simple document.md').unlink()
+        self.assertIn('no longer there', self.call('useMarkdownResult', resultId=result['resultId'])['error'])
+        self.assertNotIn(str(self.output / 'simple document.md'), self.portal.files)
+
 
 if __name__ == '__main__':
     unittest.main()
