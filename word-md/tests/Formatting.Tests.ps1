@@ -137,3 +137,34 @@ Describe 'Commands' {
         $trip.Body | Should -Be ("Run:`n`n" + $commands)
     }
 }
+
+Describe 'Inline code and strikethrough' {
+    It 'writes a run in a code font as inline code, joining runs Word split' {
+        $consolas = '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/>'
+        $body = Get-Para ((Get-Run 'Set ') + (Get-Run 'port' $consolas) + (Get-Run '=443' $consolas) + (Get-Run ', not ') + (Get-Run '**x**' '<w:rFonts w:ascii="Courier New"/>') + (Get-Run '.'))
+        $result = Convert-Formatting $body
+        Get-TestBody $result.Markdown | Should -Be 'Set `port=443`, not `**x**`.'
+        $result.Warnings | Should -BeNullOrEmpty
+    }
+
+    It 'fences inline code containing backticks with a longer run' {
+        $body = Get-Para ((Get-Run 'Use ') + (Get-Run 'a ` b' '<w:rFonts w:ascii="Consolas"/>') + (Get-Run ' or ') + (Get-Run '`x`' '<w:rFonts w:ascii="Consolas"/>'))
+        Get-TestBody (Convert-Formatting $body).Markdown | Should -Be 'Use ``a ` b`` or `` `x` ``'
+    }
+
+    It 'leaves text in an ordinary font alone' {
+        Get-TestBody (Convert-Formatting (Get-Para (Get-Run 'plain' '<w:rFonts w:ascii="Calibri"/>'))).Markdown | Should -Be 'plain'
+    }
+
+    It 'writes struck-out text with tildes, with bold and italic around it' {
+        $body = Get-Para ((Get-Run 'old' '<w:strike/>') + (Get-Run ' and ') + (Get-Run 'gone' '<w:b/><w:dstrike/>') + (Get-Run ' but ') + (Get-Run 'kept' '<w:strike w:val="0"/>'))
+        Get-TestBody (Convert-Formatting $body).Markdown | Should -Be '~~old~~ and **~~gone~~** but kept'
+    }
+
+    It 'round-trips inline code and strikethrough through md-word' -Skip:(!$HasYaml) {
+        $text = 'Plain `code`, code with stars `**not bold**`, a backtick ``a ` b`` and ~~old~~ text.'
+        $trip = Invoke-MdWordRoundTrip $text
+        $trip.Problems | Should -BeNullOrEmpty
+        $trip.Body | Should -Be $text
+    }
+}

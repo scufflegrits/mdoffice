@@ -434,10 +434,20 @@ function Read-RunContainer($Node, $State, $Link) {
     }
 }
 
+# Fonts that mark inline code. md-word sets Consolas directly on the run, with no character style.
+$codeFonts = '^(Consolas|Courier( New)?|Cascadia (Code|Mono)|Lucida (Console|Sans Typewriter)|Menlo|Monaco|Source Code Pro|DejaVu Sans Mono|Liberation Mono|.*\bMono(space)?\b.*)$'
+
+# Whether a run property such as w:b or w:strike is on: present, and not switched off with val 0, false or off.
+function Test-RunProperty($Run, [string] $Name) {
+    $property = $Run.SelectSingleNode("w:rPr/w:$Name", $ns)
+    $property -and $property.GetAttribute('val', $w) -notmatch '^(0|false|off)$'
+}
+
 function Read-Run($Run, $State, $Link) {
-    $bold = $Run.SelectSingleNode('w:rPr/w:b',$ns)
-    $italic = $Run.SelectSingleNode('w:rPr/w:i',$ns)
     $style = Get-Val $Run 'w:rPr/w:rStyle'
+    $font = $Run.SelectSingleNode('w:rPr/w:rFonts', $ns)
+    $fontName = if ($font) { @($font.GetAttribute('ascii', $w), $font.GetAttribute('hAnsi', $w)) | Where-Object { $_ } | Select-Object -First 1 }
+    $code = $style -match 'Code|Verbatim' -or $fontName -match $codeFonts
     foreach ($node in $Run.ChildNodes) {
         switch ($node.LocalName) {
             'fldChar' {
@@ -461,9 +471,10 @@ function Read-Run($Run, $State, $Link) {
             't' {
                 Add-RunItem $State ([pscustomobject]@{
                     Text=$node.InnerText
-                    Bold=($bold -and $bold.GetAttribute('val',$w) -notmatch '^(0|false|off)$')
-                    Italic=($italic -and $italic.GetAttribute('val',$w) -notmatch '^(0|false|off)$')
-                    Code=($style -match 'Code|Verbatim')
+                    Bold=(Test-RunProperty $Run 'b')
+                    Italic=(Test-RunProperty $Run 'i')
+                    Strike=((Test-RunProperty $Run 'strike') -or (Test-RunProperty $Run 'dstrike'))
+                    Code=$code
                     Link=$Link
                 })
             }
@@ -922,8 +933,35 @@ function Expand-ReferenceMarkers([string] $Text, [switch] $Shown) {
     })
 }
 
+# Joins neighbouring text runs with the same formatting, so text Word split into several runs is written as one
+# code span or one bold phrase.
+function Join-SimilarRuns($Runs) {
+    $previous = $null
+    foreach ($run in $Runs) {
+        $text = $run.PSObject.Properties['Bold'] -and !$run.Reference -and !$run.Image
+        if ($text -and $previous -and $previous.Bold -eq $run.Bold -and $previous.Italic -eq $run.Italic -and
+            $previous.Strike -eq $run.Strike -and $previous.Code -eq $run.Code -and $previous.Link -eq $run.Link) {
+            $previous.Text += $run.Text
+            continue
+        }
+        if ($previous) { $previous }
+        $previous = if ($text) { [pscustomobject]@{ Text = $run.Text; Bold = $run.Bold; Italic = $run.Italic; Strike = $run.Strike; Code = $run.Code; Link = $run.Link } } else { $null }
+        if (!$text) { $run }
+    }
+    if ($previous) { $previous }
+}
+
+# Inline code in a span of backticks longer than any run of backticks inside, padded with a space where the code
+# starts or ends with a backtick, as CommonMark requires.
+function Format-InlineCode([string] $Text) {
+    $longest = (@([regex]::Matches($Text, '`+') | ForEach-Object Length) + 0 | Measure-Object -Maximum).Maximum
+    $fence = '`' * ($longest + 1)
+    $pad = if ($Text.StartsWith('`') -or $Text.EndsWith('`')) { ' ' } else { '' }
+    "$fence$pad$Text$pad$fence"
+}
+
 function Format-Runs($Runs, $Images, $Directory) {
-    $pieces = foreach ($run in (Expand-ReferenceRuns $Runs)) {
+    $pieces = foreach ($run in (Join-SimilarRuns @(Expand-ReferenceRuns $Runs))) {
         if ($run.Page) { continue }
         if ($run.Reference) {
             $referenceMarks.Add(@{ Name = $run.Name; Shown = $run.Prefix + $run.Text })
@@ -939,11 +977,12 @@ function Format-Runs($Runs, $Images, $Directory) {
             } else { "\[$value\]" }
             continue
         }
-        if ($run.Code) {
-            $value = '`' + $run.Text.Replace('`','``') + '`'
-        } elseif ($run.Bold -or $run.Italic) {
-            $mark = '*' * (2*[int]$run.Bold + [int]$run.Italic)
-            $value = $value -replace '^(\s*)(\S.*?)(\s*)$', ('$1'+$mark+'$2'+$mark+'$3')
+        if ($run.Code -and $run.Text.Trim()) {
+            $value = Format-InlineCode $run.Text
+        } elseif ($run.Bold -or $run.Italic -or $run.Strike) {
+            $mark = ('*' * (2*[int]$run.Bold + [int]$run.Italic)) + $(if ($run.Strike) { '~~' } else { '' })
+            $close = -join $mark.ToCharArray()[($mark.Length - 1)..0]
+            $value = $value -replace '^(\s*)(\S.*?)(\s*)$', ('$1' + $mark + '$2' + $close + '$3')
         }
         if ($run.Link) { $value = "[$value](<$($run.Link.Replace('>','%3E'))>)" }
         $value
