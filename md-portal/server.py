@@ -739,9 +739,10 @@ class Portal:
         self.word_md_parameters = found['parameters']
         return {'ok': True}
 
-    def convertToMarkdown(self, file, folder, extractImages=True, replace=False, confirmed=None):
+    def convertToMarkdown(self, file, folder, extractImages=True, replace=False, confirmed=None, split=False):
         """Converts into a staging folder, then puts the Markdown, its review sidecar and, with Extract images,
-        its picture folder in place as one set. An existing item is replaced only if the page confirmed it."""
+        its picture folder, and with split, its parts folder, in place as one set. An existing item is replaced only
+        if the page confirmed it."""
         with self.one_at_a_time():
             if file not in self.word_files or folder not in self.folders:
                 raise Problem('Choose the Word document and folder again with the Browse buttons.')
@@ -752,7 +753,11 @@ class Portal:
                 raise Problem(f'The folder is no longer there: {folder}')
             if not self.word_md_parameters:
                 self.checkWordMdSetup()
-            names = markdown_output_set(source, bool(extractImages))
+            if split and not {'Split', 'PartsDirectory'}.issubset(self.word_md_parameters):
+                raise Problem('This Word to Markdown converter cannot split documents. Update the project, '
+                              'or clear Split into one file per section.')
+            names = markdown_output_set(source, bool(extractImages), bool(split))
+            media_name, parts_name = source.stem + '_media', source.stem + '_parts'
             refuse_wrong_kinds(target, names)
             backups = self.tidy_leftovers(target)
             accepted = {name for name in (confirmed or []) if isinstance(name, str)} if replace else set()
@@ -764,7 +769,9 @@ class Portal:
             try:
                 parameters = {'InputPath': str(source), 'OutputPath': str(staging / names[0]), 'ReviewFile': str(staging / names[1])}
                 if extractImages:
-                    parameters.update(ExtractImages=True, MediaDirectory=str(staging / names[2]))
+                    parameters.update(ExtractImages=True, MediaDirectory=str(staging / media_name))
+                if split:
+                    parameters.update(Split=True, PartsDirectory=str(staging / parts_name))
                 self.markdown_result = None
                 result = run_powershell(self.word_md_converter, parameters)
                 if not result['ok']:
@@ -783,10 +790,13 @@ class Portal:
                 shutil.rmtree(staging, ignore_errors=True)
             self.markdown_result = target / names[0]
             self.markdown_result_id = secrets.token_urlsafe(24)
-            media = target / names[2] if extractImages and (target / names[2]).is_dir() else None
-            left = not extractImages and (target / (source.stem + '_media')).is_dir()
+            media = extractImages and (target / media_name).is_dir()
+            parts = split and (target / parts_name).is_dir()
             return {'ok': True, 'resultId': self.markdown_result_id, 'folder': folder, 'markdown': names[0],
-                    'reviewFile': names[1], 'media': media.name if media else None, 'mediaLeftInPlace': left,
+                    'reviewFile': names[1], 'media': media_name if media else None,
+                    'mediaLeftInPlace': not extractImages and (target / media_name).is_dir(),
+                    'parts': parts_name if parts else None,
+                    'partsLeftInPlace': not split and (target / parts_name).is_dir(),
                     'warnings': [str(text) for text in result.get('warnings') or []], 'backups': backups}
 
     def unconfirmed(self, target, names, accepted, about):
@@ -794,7 +804,7 @@ class Portal:
         existing = [name for name in names if (target / name).exists()]
         if not set(existing) - accepted:
             return None
-        items = [{'name': name, 'folder': name == names[-1] and len(names) == 3} for name in existing]
+        items = [{'name': name, 'folder': name.endswith(FOLDER_SUFFIXES)} for name in existing]
         return {'ok': False, 'exists': True, 'items': items, **about}
 
     def tidy_leftovers(self, folder):
@@ -842,19 +852,28 @@ class Portal:
         return self.use_file(self.latest_markdown(resultId), remember=False)
 
 
-def markdown_output_set(source, extract_images):
-    """The converter's own output names for a Word document: Markdown, review sidecar, and picture folder."""
+FOLDER_SUFFIXES = ('_media', '_parts')  # The items of a Word to Markdown set that are folders.
+
+
+def markdown_output_set(source, extract_images, split=False):
+    """The converter's own output names for a Word document: Markdown, review sidecar, picture folder and parts
+    folder. A folder is in the set only when its option is on; otherwise one already there is left alone."""
     names = [source.stem + '.md', source.stem + '.review.yaml']
-    return names + [source.stem + '_media'] if extract_images else names
+    if extract_images:
+        names.append(source.stem + '_media')
+    if split:
+        names.append(source.stem + '_parts')
+    return names
 
 
 def refuse_wrong_kinds(folder, names):
-    """A folder where a file goes, or a file where the picture folder goes, cannot be replaced safely."""
+    """A folder where a file goes, or a file where the picture or parts folder goes, cannot be replaced safely."""
     for name in names:
         path = folder / name
-        if name.endswith('_media') and path.exists() and not path.is_dir():
-            raise Problem(f'A file called {name} is in the way of the picture folder. Move or rename it, then convert again.')
-        if not name.endswith('_media') and path.is_dir():
+        if name.endswith(FOLDER_SUFFIXES) and path.exists() and not path.is_dir():
+            kind = 'picture' if name.endswith('_media') else 'parts'
+            raise Problem(f'A file called {name} is in the way of the {kind} folder. Move or rename it, then convert again.')
+        if not name.endswith(FOLDER_SUFFIXES) and path.is_dir():
             raise Problem(f'A folder called {name} is in the way. Move or rename it, then convert again.')
 
 

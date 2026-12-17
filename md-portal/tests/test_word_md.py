@@ -378,6 +378,54 @@ class WordToMarkdownTest(unittest.TestCase):
             shown.assert_called_once_with(self.root / 'earlier.docx')
         self.assertIn('replaced', self.call('openMarkdown', resultId='old')['error'])
 
+    # Splitting
+
+    def test_split_writes_the_main_file_and_its_parts_and_md_word_reads_them(self):
+        self.call('start')
+        self.call('checkSetup')
+        result = self.convert(self.choose('pictures'), split=True)['result']
+        self.assertTrue(result['ok'], result)
+        self.assertEqual((result['parts'], result['partsLeftInPlace'], result['media']),
+                         ('pictures document_parts', False, 'pictures document_media'))
+        self.assertEqual([name for name in self.listing() if name.startswith('pictures document_parts/')], [
+            'pictures document_parts/01-decision.md', 'pictures document_parts/02-shift-procedure.md',
+            'pictures document_parts/appendix-01-coverage-record.md', 'pictures document_parts/appendix-02-exception-handling.md'])
+        main = (self.output / 'pictures document.md').read_text(encoding='utf-8')
+        self.assertIn("sections:\n  - 'pictures document_parts/01-decision.md'", main)
+        self.assertIn('](../pictures%20document_media/', (self.output / 'pictures document_parts' / '01-decision.md').read_text(encoding='utf-8'))
+        chosen = self.call('useMarkdownResult', resultId=result['resultId'])['result']
+        check = self.call('checkMarkdown', templateId='operations-report', file=chosen['path'], folder=chosen['folder'])['result']
+        self.assertTrue(check['ok'], check)
+
+    def test_split_asks_before_replacing_the_parts_folder_as_a_whole(self):
+        job = self.choose('pictures')
+        self.assertTrue(self.convert(job, split=True)['result']['ok'])
+        (self.output / 'pictures document_parts' / 'my notes.md').write_text('mine', encoding='utf-8')
+        reply = self.convert(job, split=True)['result']
+        self.assertIn({'name': 'pictures document_parts', 'folder': True}, reply['items'])
+        result = self.convert(job, split=True, replace=True, confirmed=[item['name'] for item in reply['items']])['result']
+        self.assertTrue(result['ok'])
+        self.assertNotIn('pictures document_parts/my notes.md', self.listing())
+
+    def test_without_split_the_parts_folder_is_left_alone(self):
+        job = self.choose('pictures')
+        self.assertTrue(self.convert(job, split=True)['result']['ok'])
+        reply = self.convert(job)['result']
+        self.assertNotIn('pictures document_parts', [item['name'] for item in reply['items']])
+        result = self.convert(job, replace=True, confirmed=[item['name'] for item in reply['items']])['result']
+        self.assertEqual((result['parts'], result['partsLeftInPlace']), (None, True))
+        self.assertIn('pictures document_parts/01-decision.md', self.listing())
+        self.assertNotIn('sections:', (self.output / 'pictures document.md').read_text(encoding='utf-8'))
+
+    def test_split_refuses_a_file_in_the_way_and_an_old_converter(self):
+        job = self.choose('pictures')
+        (self.output / 'pictures document_parts').write_text('in the way', encoding='utf-8')
+        self.assertIn('in the way of the parts folder', self.convert(job, split=True)['error'])
+        (self.output / 'pictures document_parts').unlink()
+        self.portal.word_md_parameters = ['InputPath', 'OutputPath', 'ExtractImages', 'MediaDirectory', 'ReviewFile']
+        self.assertIn('cannot split', self.convert(job, split=True)['error'])
+        self.assertEqual(self.listing(), [])
+
     # Convert back to Word
 
     def test_convert_back_selects_the_markdown_for_the_word_tab(self):
