@@ -10,7 +10,7 @@ Helpers for developing the Word-to-Markdown converter. Engineers converting docu
 ./word-md/tools/Invoke-WordMdTests.ps1 -Before main -Path ./word-md/tests/Captions.Tests.ps1
 ```
 
-Prints one line per test and a total. `-Before <git revision>` runs the same tests against the converter as it was at that revision. Use it to show that a new test fails without the fix. `-Converter <file>` runs them against any other copy. A test file that fails while Pester is still finding its tests runs none of them, so the runner reports that file separately.
+Prints one line per test and a total. A test reported as inconclusive is neither passed nor failed: the round trip of `formatting.md` reports this way while known gaps block it. `-Before <git revision>` runs the same tests against the converter as it was at that revision. Use it to show that a new test fails without the fix. `-Converter <file>` runs them against any other copy. A test file that fails while Pester is still finding its tests runs none of them, so the runner reports that file separately.
 
 ## See what a Word file contains
 
@@ -32,4 +32,4 @@ For each `testdocs` example, md-word makes a Word file, word-md converts it back
 
 - It needs md-word's dependencies, including the `powershell-yaml` module.
 - It leaves out `mermaid.md`, which needs a browser.
-- It is a quick manual check, not the full round-trip test suite planned in the [roadmap](../../ROADMAP.md).
+- It is a quick manual check that keeps its files for inspection. The full round-trip tests are in `tests/RoundTrip.Tests.ps1`; see the [word-md guide](../README.md#tests-and-round-trips).

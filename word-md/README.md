@@ -58,4 +58,23 @@ Run the tests from the repository root:
 ./word-md/tools/Invoke-WordMdTests.ps1
 ~~~
 
+`tests/RoundTrip.Tests.ps1` runs full round trips: md-word makes DOCX A from a `testdocs` example, word-md converts it back, md-word checks that Markdown and makes DOCX B, and word-md converts B back again. A supported example must pass the check without warnings, keep its frontmatter, headings, captions and `[@name]` references, give A and B the same structure, pictures and reference destinations, and come back identical the second time. The tests cover all three templates, swapped appendices, contents depth 7, `-Draft`, the split document, and `mermaid.md` when a browser is found (`MDWORD_BROWSER`, or Brave or Chrome on a Mac). They need md-word's `powershell-yaml` module and take about half a minute. `formatting.md` is reported as inconclusive, not passed, because of the first two gaps below.
+
 For a manual Markdown-to-Word-to-Markdown check, see [the round-trip helper](tools/README.md#check-a-round-trip). For the reverse Markdown-to-Word direction and its exclusion sidecar format, see the [md-word guide](../md-word/README.md#check-a-document).
+
+## Known gaps
+
+Found by the round-trip tests on 16 December 2026. The first two make md-word `-Check` reject the result; the rest pass the check but lose formatting or meaning.
+
+| Gap | Example in `testdocs` | What comes back |
+| --- | --- | --- |
+| Line breaks | `formatting.md`, Line breaks | `<br>`, which md-word rejects as HTML |
+| Fenced and indented code blocks | `formatting.md`, Code blocks; `technical-report.md` | The code as an ordinary paragraph, escaped, with lines joined by `<br>` |
+| Command input (`>` lines) | `formatting.md`, Commands | Ordinary paragraphs |
+| Inline code | `` `owner` `` in `technical-report.md` | Plain text. md-word sets a code font rather than a character style, which word-md does not recognise |
+| Strikethrough | `~~old~~` in `formatting.md` | Plain text |
+| Nested lists and list paragraphs | Bullets under a step in `technical-report.md` | One flat level; the step's extra paragraphs lose their indent and a list that started at 4 starts at 1 |
+| Checklists | `- [x]` items | `☒` and a tab at the start of an ordinary paragraph |
+| Table alignment | `:---:` and `---:` columns | Default alignment. Header cells also come back bold, which md-word accepts |
+| Landscape pages | `<!-- landscape-begin -->` | The pages' content without the markers, so it converts back in portrait |
+
