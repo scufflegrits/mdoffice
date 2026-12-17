@@ -885,7 +885,8 @@ function Read-WordDocument($Document) {
                     $paras = foreach ($p in $cell.SelectNodes('w:p',$ns)) {
                         @{Runs=@(Read-Runs $p)}
                     }
-                    @{Paragraphs=@($paras); Source=$cell.SelectSingleNode('w:p', $ns)}
+                    $align = switch -Regex ([string](Get-Val $cell 'w:p/w:pPr/w:jc')) { '^(left|start)$' { 'Left' } '^center$' { 'Center' } '^(right|end)$' { 'Right' } }
+                    @{Paragraphs=@($paras); Source=$cell.SelectSingleNode('w:p', $ns); Align=$align}
                 }
                 @{Cells=@($cells)}
             }
@@ -1172,19 +1173,30 @@ function ConvertTo-MarkdownDocument($Model,$Directory) {
             }
             Table {
                 $width = ($block.Rows | ForEach-Object { $_.Cells.Count } | Measure-Object -Maximum).Maximum
+                # md-word bolds every header cell itself, so header text that is bold throughout is written plain.
+                $header = @($block.Rows[0].Cells | ForEach-Object { $_.Paragraphs.Runs } | Where-Object { $_.PSObject.Properties['Bold'] -and $_.Text.Trim() })
+                $plainHeader = $block.Rows.Count -gt 1 -and $header.Count -and !@($header | Where-Object { !$_.Bold }).Count
+                # A column is aligned when every cell in it is aligned the same way, as md-word writes it.
+                $aligns = for ($c=0; $c -lt $width; $c++) {
+                    $seen = @($block.Rows | ForEach-Object { if ($c -lt $_.Cells.Count) { [string]$_.Cells[$c].Align } } | Select-Object -Unique)
+                    if ($seen.Count -eq 1 -and $seen[0]) { $seen[0] } else { '' }
+                }
                 $first = $true
                 foreach ($row in $block.Rows) {
                     $cells = for ($c=0; $c -lt $width; $c++) {
                         $cell = $row.Cells[$c]
                         $parts = foreach ($para in $cell.Paragraphs) {
-                            $text = Format-Runs $para.Runs $Model.Images $Directory
+                            $runs = if ($first -and $plainHeader) {
+                                foreach ($run in $para.Runs) { if ($run.PSObject.Properties['Bold']) { $copy = $run.PSObject.Copy(); $copy.Bold = $false; $copy } else { $run } }
+                            } else { $para.Runs }
+                            $text = Format-Runs @($runs) $Model.Images $Directory
                             if ($text) { $text }
                         }
                         (Join-BrokenLines (@($parts) -join "`n") $cell.Source 'table cell').Replace('|','\|')
                     }
                     $out.Add('| ' + ($cells -join ' | ') + ' |')
                     if ($first) {
-                        $out.Add('|' + (' --- |' * $width))
+                        $out.Add('|' + (($aligns | ForEach-Object { switch ($_) { Left { ' :--- |' } Center { ' :---: |' } Right { ' ---: |' } default { ' --- |' } } }) -join ''))
                         $first = $false
                     }
                 }

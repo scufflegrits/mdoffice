@@ -235,7 +235,7 @@ Describe 'Lists' {
             '4. Still step 4.', '', 'Text ends the list.', '', '4. Fourth', '5. Fifth') -join "`n"
         $trip = Invoke-MdWordRoundTrip $source
         $trip.Problems | Should -BeNullOrEmpty
-        $trip.Body | Should -Be ($source -replace '\| Item \| Count \|', '| **Item** | **Count** |')
+        $trip.Body | Should -Be $source
     }
 }
 
@@ -259,5 +259,35 @@ Describe 'Checklists' {
         $trip = Invoke-MdWordRoundTrip (('- [ ] Empty', '- [x] Small x', '- [X] Capital X', '', '1. A step.', '', '   - [ ] done') -join "`n")
         $trip.Problems | Should -BeNullOrEmpty
         $trip.Body | Should -Be (('- [ ] Empty', '- [x] Small x', '- [x] Capital X', '', '1. A step.', '', '   - [ ] done') -join "`n")
+    }
+}
+
+Describe 'Table alignment and header' {
+    BeforeAll {
+        function script:Get-Cell([string] $Text, [string] $Align, [string] $RPr = '') {
+            $jc = if ($Align) { "<w:jc w:val=""$Align""/>" } else { '' }
+            "<w:tc><w:p><w:pPr>$jc</w:pPr>$(Get-Run $Text $RPr)</w:p></w:tc>"
+        }
+    }
+
+    It 'aligns a column whose cells are all aligned the same way, and writes a bold header plain' {
+        $body = '<w:tbl>' +
+            '<w:tr>' + (Get-Cell 'L' 'left' '<w:b/>') + (Get-Cell 'C' 'center' '<w:b/>') + (Get-Cell 'R' 'right' '<w:b/>') + (Get-Cell 'E' 'end' '<w:b/>') + (Get-Cell 'N' '' '<w:b/>') + (Get-Cell 'M' 'left' '<w:b/>') + '</w:tr>' +
+            '<w:tr>' + (Get-Cell 'a' 'left') + (Get-Cell 'b' 'center') + (Get-Cell 'c' 'right') + (Get-Cell 'd' 'end') + (Get-Cell 'e' '' '<w:b/>') + (Get-Cell 'f' 'right') + '</w:tr>' +
+            '</w:tbl>'
+        Get-TestBody (Convert-Formatting $body).Markdown | Should -Be ((
+            '| L | C | R | E | N | M |', '| :--- | :---: | ---: | ---: | --- | --- |', '| a | b | c | d | **e** | f |') -join "`n")
+    }
+
+    It 'keeps bold in a header that is only partly bold' {
+        $body = '<w:tbl><w:tr>' + (Get-Cell 'Bold' '' '<w:b/>') + (Get-Cell 'Plain') + '</w:tr><w:tr>' + (Get-Cell 'a') + (Get-Cell 'b') + '</w:tr></w:tbl>'
+        Get-TestBody (Convert-Formatting $body).Markdown | Should -Be (('| **Bold** | Plain |', '| --- | --- |', '| a | b |') -join "`n")
+    }
+
+    It 'round-trips alignment and header text through md-word' -Skip:(!$HasYaml) {
+        $table = ('| Left | Centre | Right | None |', '| :--- | :---: | ---: | --- |', '| a | b | c | **d** |', 'Table: Aligned columns') -join "`n"
+        $trip = Invoke-MdWordRoundTrip $table
+        $trip.Problems | Should -BeNullOrEmpty
+        $trip.Body | Should -Be $table
     }
 }
