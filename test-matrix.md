@@ -62,8 +62,8 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | Checklists | Pass | Pass |  |  |  |
 | Content inside list items, three levels deep | Pass | Partly |  |  | A table or picture inside a step is not indented under it |
 | Tables: alignment, formatting in cells, escaped bars | Pass | Pass |  |  |  |
-| Long table, header row repeats | Pass | Partly |  |  | Header repeats on each page. Pages put the caption alone on one page and the table on the next. Check in Word. |
-| Wide table, eight columns | Pass | Partly |  |  | Every column gets the same width, so long words break mid-word. Check in Word. |
+| Long table, header row repeats | Pass | Partly |  |  | Header repeats on each page. Pages put the caption alone on one page and the table on the next; since 2026-12-16 the caption, header row and first row keep together (`Tables.Tests.ps1`). Check in Word. |
+| Wide table, eight columns | Pass | Partly |  |  | Every column got the same width, so long words broke mid-word. Since 2026-12-16 each column gets room for its longest word (the address column in `testdocs/formatting.md` widened); `Tables.Tests.ps1`. Check in Word. |
 | Pictures: relative paths, spaces, angle brackets, defined elsewhere | Pass | Pass |  |  |  |
 | Pictures: very tall, very wide, tiny | Pass | Pass |  |  | Scaled to the limits in the JSON |
 | Same picture stored once | Pass | Cannot |  |  |  |

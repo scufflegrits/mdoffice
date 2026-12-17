@@ -114,6 +114,7 @@ Open the Word file made in section 3. Follow the [manual field update steps](md-
 | --- | --- | --- | --- |
 | Opens cleanly | No repair message | | |
 | Table wrapping | In portrait and landscape, check a table with short IDs, inline code and long descriptions. Record any address or code that breaks mid-word and whether the table crosses a margin. | | |
+| Long tables | In `testdocs/formatting.md`, find a table that runs onto a second page, or add rows until one does. The header row repeats on the new page, no row is split, and the caption is on the same page as the table's first rows. | | |
 | Fields update | The Table of Contents, List of Tables and List of Figures fill in with page numbers | | |
 | Cross-references | Such as "Table 2" and "Section 3.2", correct after F9 | | |
 | Cover and first contents page | The cover shows no page number. Open the first Table of Contents page and verify its footer shows i. If it shows ii, the cover may be counted even though its number is hidden. | | |

@@ -20,7 +20,7 @@ Use the [work-PC checklist](work-pc-checks.md) and [acceptance documents](testdo
 ## Current development
 
 1. **Appendices — implemented, pending Word verification.** The converter assigns letters by order and restarts captions and chapter page numbers. Regression tests cover the former “Section 5” error and swapped appendix files. Check the [appendix example](md-word/format-tests/appendices.md) in Word after updating fields. Verify that the contents and footer both show the chapter prefix.
-2. **Table widths — implemented, pending Word verification.** Compare a short identifier column with a long description column in portrait and landscape. Check that the description gets more room and the table stays within the margins.
+2. **Table layout — implemented, pending Word verification.** Columns follow their longest cell, and each gets room for its longest word, so addresses and code names do not break mid-word. A long table repeats its header row, never splits a row, and keeps its caption, header row and first row together. Compare a short identifier column with a long description column in portrait and landscape, and a table that runs onto a second page. See [the md-word guide](md-word/README.md#long-tables).
 3. **Draft checkbox — implemented.** The portal can add a DRAFT watermark for a review copy. Documents marked `status: draft` always retain their watermark.
 4. **Word to Markdown (`word-md`) — in progress.** The goal is that a DOCX made by md-word converts back to Markdown that md-word accepts, without losing meaning.
    - **Done:** cover metadata and draft status, seven heading levels, appendices as `# Appendix: Title`, caption labels and placement, PNG-only image links, and Word comment extraction into a companion YAML sidecar with text-range quotes and context. Incomplete, missing or ambiguous Markdown anchors are retained as unmapped with a warning. The converted output of the `testdocs` operations, minimal, draft, technical-report, appendices and headings examples passes md-word `-Check`. Run the tests with `Invoke-Pester ./word-md/tests` from the repository root.
@@ -43,7 +43,7 @@ The first priority is the finishing step once desktop Word is available. Appendi
 | 3 | Opening pages and body pagination | Implemented and checked in XML on Mac and Windows. Verify Roman opening pages, body page 1 and landscape continuity in desktop Word. |
 | 4 | Extended document metadata | Confirm the actual template fields and which ones are required. Populate document number, cover, headers and footers consistently. |
 | 5 | Signatures and revision history | Generate both from agreed metadata and verify references after sections move. |
-| 6 | Table layout | Improve column widths and check caption placement and repeated headers on multipage tables. |
+| 6 | Table layout | Built; see Current development item 2. Verify in desktop Word: no word broken mid-word, the caption on the same page as its table, and the header row repeated on each page. |
 | 7 | Official templates as published | Agree on a mapping approach with a representative template before implementation. Verify that the original stays untouched. |
 | 8 | Portal template management | Add or replace validated templates without manual folder edits. |
 

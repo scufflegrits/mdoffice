@@ -124,6 +124,12 @@ Add `status: draft` to the frontmatter, or `-Draft` to the command, to put a fai
 
 Tables span the text area in portrait and landscape. The converter estimates each column’s width from its longest displayed cell, including the header. A description can get up to about four times as much space as a short identifier. Adding spaces to the Markdown separator row has no effect.
 
+A column also gets at least enough room for its longest word, so an address such as `duty@example.com` or a code name is not broken in the middle. Word wraps at spaces and after hyphens, so only the longest piece between them counts. One column never takes more than 45% of the table this way. If a table has more long words than fit, every column gets a fair share and some words still wrap: shorten them or put the table on a landscape page.
+
+## Long tables
+
+A table that runs onto another page repeats its header row at the top of each page (`repeatTableHeader` in the template JSON, on by default). A row is never split across two pages. The caption stays on the same page as the table: above it, with the header row and first row; below it, with the last row. The header row is never left alone at the bottom of a page.
+
 ## Split a long document
 
 Maintain sections and appendices in separate Markdown files and convert them into one DOCX. Select the main file in the portal. Its YAML lists the files in reading order.
