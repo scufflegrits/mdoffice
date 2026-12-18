@@ -555,6 +555,8 @@ function Read-Run($Run, $State, $Link) {
                 })
             }
             'tab' { Add-RunItem $State ([pscustomobject]@{Text="`t"}) }
+            # md-word's posted captions join the chapter and number with one, as in Table 2-1.
+            'noBreakHyphen' { Add-RunItem $State ([pscustomobject]@{Text=[string][char]0x2011}) }
             'br' { Add-RunItem $State ([pscustomobject]@{Text="`n"; Page=($node.GetAttribute('type',$w) -eq 'page')}) }
             'cr' { Add-RunItem $State ([pscustomobject]@{Text="`n"}) }
             'drawing' { Add-RunItem $State (Read-Image $node) }
@@ -675,8 +677,8 @@ function Test-HeadingOrder($Blocks) {
 # dotted, hyphenated and lettered chapter numbers. Returns '' when only a label is left.
 function Get-CaptionTitle([string] $Text) {
     $text = $Text.Trim()
-    if ($text -match '^(Table|Figure)\s+(?:[A-Z]{1,3}[-.])?\d+(?:[.-]\d+)*[.:]?$') { return '' }
-    $text -replace '^(Table|Figure)\s+(?:[A-Z]{1,3}[-.])?\d+(?:[.-]\d+)*(?:\s*[.:]\s*|\s+[-\u2013\u2014]\s+|\s+)(?=\S)', ''
+    if ($text -match '^(Table|Figure)\s+(?:[A-Z]{1,3}[-.\u2011]?)?\d+(?:[.\-\u2011]\d+)*[.:]?$') { return '' }
+    $text -replace '^(Table|Figure)\s+(?:[A-Z]{1,3}[-.\u2011]?)?\d+(?:[.\-\u2011]\d+)*(?:\s*[.:]\s*|\s+[-\u2013\u2014]\s+|\s+)(?=\S)', ''
 }
 
 # The name md-word gives a heading or caption, from its visible text: lower case, punctuation removed, spaces
@@ -968,12 +970,129 @@ function Resolve-References($Document, $Blocks) {
     }
 }
 
+# md-word fills a posted template's values into content controls tagged mdword:<field>, on the cover and in the
+# headers and footers. Returns each field's first value, in the order found, or an empty map for other documents.
+function Read-PostedValues($Document) {
+    $values = [ordered]@{}
+    $parts = [Collections.Generic.List[object]]::new()
+    $parts.Add($Document)
+    $relationNs = $ns.LookupNamespace('r')
+    $seen = @{}
+    foreach ($reference in $Document.SelectNodes('//w:sectPr/w:headerReference | //w:sectPr/w:footerReference', $ns)) {
+        $rel = $index.Links[$reference.GetAttribute('id', $relationNs)]
+        if (!$rel -or $rel.TargetMode -eq 'External' -or $seen.ContainsKey($rel.Target)) { continue }
+        $seen[$rel.Target] = $true
+        $part = Read-Part $zip (Resolve-PartName $rel.Target)
+        if ($part) { $parts.Add($part) }
+    }
+    foreach ($part in $parts) {
+        $partNs = [Xml.XmlNamespaceManager]::new($part.NameTable)
+        $partNs.AddNamespace('w', $w)
+        foreach ($control in $part.SelectNodes('//w:sdt[starts-with(w:sdtPr/w:tag/@w:val,"mdword:")]', $partNs)) {
+            $field = $control.SelectSingleNode('w:sdtPr/w:tag', $partNs).GetAttribute('val', $w).Substring(7)
+            # The appendix letter is numbering, and an optional group holds other controls.
+            if ($field -eq 'appendix-letter' -or $field -like 'optional:*' -or $values.Contains($field)) { continue }
+            $content = $control.SelectSingleNode('w:sdtContent', $partNs)
+            $text = if ($content) { ((Get-NodeText $content) -replace '\s*[\r\n]+\s*', ' ').Trim() } else { '' }
+            if ($text) { $values[$field] = $text }
+        }
+    }
+    $values
+}
+
+# The cover, contents and lists of a posted template: every body element up to the section that holds the last
+# contents or list field. Empty unless no heading comes before that point, so a body is never taken for it.
+function Get-OpeningNodes($BodyNodes) {
+    $last = -1
+    for ($i = 0; $i -lt $BodyNodes.Count; $i++) {
+        $instructions = @($BodyNodes[$i].SelectNodes('.//w:instrText', $ns) | ForEach-Object InnerText) + @($BodyNodes[$i].SelectNodes('.//w:fldSimple/@w:instr', $ns) | ForEach-Object Value)
+        if ($instructions -match '^\s*TOC\b') { $last = $i }
+    }
+    $nodes = [Collections.Generic.HashSet[Xml.XmlNode]]::new()
+    if ($last -lt 0) { return ,$nodes }
+    $end = -1
+    for ($i = $last; $i -lt $BodyNodes.Count; $i++) {
+        if ($BodyNodes[$i].SelectSingleNode('w:pPr/w:sectPr', $ns)) { $end = $i; break }
+    }
+    if ($end -lt 0) { return ,$nodes }
+    for ($i = 0; $i -le $end; $i++) {
+        $node = $BodyNodes[$i]
+        if ($node.LocalName -eq 'p') {
+            $style = [string](Get-Val $node 'w:pPr/w:pStyle')
+            $definition = if ($style) { $index.Styles[$style] }
+            $name = if ($definition) { (Get-Val $definition 'w:name') -replace '\s','' } else { $style }
+            if ($name -notmatch '^(TOC|TableofFigures)' -and (Get-HeadingLevel $node $style $name)) { return ,[Collections.Generic.HashSet[Xml.XmlNode]]::new() }
+        }
+        [void] $nodes.Add($node)
+    }
+    ,$nodes
+}
+
+# The revision record of a posted template: a table whose header names a revision and a date. Each row below the
+# header becomes one entry of the frontmatter revisions list, with md-word's names for the columns.
+function Read-RevisionRecord($Table) {
+    $rows = @($Table.SelectNodes('w:tr', $ns))
+    if ($rows.Count -lt 1) { return }
+    $headers = @($rows[0].SelectNodes('w:tc', $ns) | ForEach-Object { (Get-NodeText $_).Trim() })
+    if (!($headers -match '(?i)^rev') -or !($headers -match '(?i)date')) { return }
+    $columns = foreach ($text in $headers) {
+        switch -regex ($text) {
+            '(?i)authori[sz]' { 'authorization'; break }
+            '(?i)date' { 'date'; break }
+            '(?i)^rev' { 'revision'; break }
+            '(?i)affect|pages' { 'affected'; break }
+            '(?i)author|by$' { 'author'; break }
+            '(?i)change|description' { 'change'; break }
+            default { ($text.ToLowerInvariant() -replace '[^a-z0-9]+', '_').Trim('_') }
+        }
+    }
+    $entries = [Collections.Generic.List[object]]::new()
+    for ($r = 1; $r -lt $rows.Count; $r++) {
+        $cells = @($rows[$r].SelectNodes('w:tc', $ns))
+        $entry = [ordered]@{}
+        for ($c = 0; $c -lt $cells.Count -and $c -lt $columns.Count; $c++) {
+            $text = ((Get-NodeText $cells[$c]) -replace '\s*[\r\n]+\s*', ' ').Trim()
+            if ($text) { $entry[$columns[$c]] = $text }
+        }
+        if ($entry.Count) { $entries.Add($entry) }
+    }
+    ,$entries.ToArray()
+}
+
+# Removes the first Length characters of text from a paragraph's runs, such as the typed "Appendix A - " of a
+# posted appendix title.
+function Remove-RunPrefix($Runs, [int] $Length) {
+    $left = $Length
+    foreach ($run in $Runs) {
+        if ($left -le 0 -or $run.Image -or $run.Reference) { $run; continue }
+        $text = [string]$run.Text
+        if ($text.Length -le $left) { $left -= $text.Length; continue }
+        $copy = $run.PSObject.Copy()
+        $copy.Text = $text.Substring($left)
+        $left = 0
+        $copy
+    }
+}
+
 function Read-WordDocument($Document) {
     $cover = @{ Placeholders = @{}; Status = $null; Seen = $false }
     $blocks = [Collections.Generic.List[object]]::new()
     $bodyNodes = @($Document.SelectNodes('/w:document/w:body/* | /w:document/w:body/w:sdt/w:sdtContent/*',$ns))
     $landscape = Get-LandscapeNodes $Document $bodyNodes
+    # A document md-word made from a posted template: its values come from tagged controls, its opening pages are
+    # left out, its appendix titles are typed, and its revision record becomes the frontmatter revisions list.
+    $posted = Read-PostedValues $Document
+    $isPosted = $posted.Count -gt 0
+    $opening = [Collections.Generic.HashSet[Xml.XmlNode]]::new()
+    if ($isPosted) { $opening = Get-OpeningNodes $bodyNodes }
+    $revisions = $null
+    $postedAppendix = $false
     foreach ($node in $bodyNodes) {
+        if ($opening.Contains($node)) { continue }
+        if ($node.LocalName -eq 'tbl' -and $isPosted -and $null -eq $revisions) {
+            $record = Read-RevisionRecord $node
+            if ($null -ne $record) { $revisions = $record; continue }
+        }
         if ($node.LocalName -eq 'tbl') {
             $rows = foreach ($row in $node.SelectNodes('w:tr',$ns)) {
                 $cells = foreach ($cell in $row.SelectNodes('w:tc',$ns)) {
@@ -1024,7 +1143,18 @@ function Read-WordDocument($Document) {
         $num = Get-Val $node 'w:pPr/w:numPr/w:numId'
         if (!$num -and $definition) { $num = Get-Val $definition 'w:pPr/w:numPr/w:numId' }
         $level = Get-HeadingLevel $node $style $name
-        if ($level) {
+        # A posted appendix title is an unnumbered paragraph, "Appendix A - Title", and the chapters under it are
+        # the appendix's top headings, so each heading after it moves down one level.
+        $appendixTitle = $isPosted -and !$level -and $name -match 'Appendix' -and $plain -match '^(Appendix\s+[A-Z]{1,2}\s*[\u2013\u2014-]\s*)\S'
+        if ($appendixTitle) {
+            $block.Runs = @(Remove-RunPrefix $runs $Matches[1].Length)
+            $block.Text = $plain.Substring($Matches[1].Length)
+            $block.Type = 'Heading'
+            $block.Level = 1
+            $block.Appendix = $true
+            $postedAppendix = $true
+        } elseif ($level) {
+            if ($postedAppendix) { $level++ }
             if ($level -gt $maxHeadingLevel) {
                 Write-Warning "$(Get-NodeLocation $node): heading level $level is deeper than md-word's $maxHeadingLevel levels and was written as level $maxHeadingLevel. Move '$plain' under a shallower parent if the hierarchy matters."
                 $level = $maxHeadingLevel
@@ -1046,7 +1176,7 @@ function Read-WordDocument($Document) {
             # A paragraph that belongs to the list item at this depth.
             $block.Type = 'ListText'
             $block.Depth = if ($Matches[1]) { [int]$Matches[1] } else { 1 }
-        } elseif ($name -match '^(Table|Figure)Caption$' -or ($name -eq 'caption' -and $plain -match '^(Table|Figure)\s')) {
+        } elseif ($name -match '^(Table|Figure)Caption$' -or ($name -match '^caption' -and $plain -match '^(Table|Figure)\s')) {
             $block.Type=$Matches[1]+'Caption'
             $block.Caption=Get-CaptionTitle (Join-BrokenLines $plain $node 'caption')
             $block.Above=Test-KeepWithNext $node $style
@@ -1068,7 +1198,24 @@ function Read-WordDocument($Document) {
     $blocks = Resolve-Captions $blocks
     Test-HeadingOrder $blocks
     Resolve-References $Document $blocks
-    @{Metadata=(Resolve-CoverMetadata $cover $Document); Blocks=$blocks; Images=$index.Images; Landscape=$landscape}
+    $metadata = Resolve-CoverMetadata $cover $Document
+    if ($isPosted) {
+        # The revision and release date are md-word's, taken from the last revision, so they are not fields.
+        foreach ($field in $posted.Keys) {
+            if ($field -in 'revision', 'release_date' -or $metadata.Contains($field)) { continue }
+            $metadata[$field] = $posted[$field]
+        }
+        if (!$metadata.Contains('title')) {
+            Write-Warning "The Word cover has no title. Add 'title: ...' to the output's YAML frontmatter before converting with md-word."
+        }
+        if ($revisions) { $metadata['revisions'] = $revisions }
+        if ($metadata.Contains('title')) {
+            $ordered = [ordered]@{ title = $metadata['title'] }
+            foreach ($key in $metadata.Keys) { if ($key -ne 'title') { $ordered[$key] = $metadata[$key] } }
+            $metadata = $ordered
+        }
+    }
+    @{Metadata=$metadata; Blocks=$blocks; Images=$index.Images; Landscape=$landscape; Posted=$isPosted}
 }
 
 # Escapes Markdown punctuation in plain text.
@@ -1188,6 +1335,19 @@ function ConvertTo-MarkdownDocument($Model,$Directory) {
         $lines.Add('---')
         foreach ($pair in $Model.Metadata.GetEnumerator()) {
             # Single-quoted YAML keeps values such as 000123 and 2.10 exactly as written.
+            if ($pair.Value -is [array]) {
+                # A list of entries, such as the revisions, each a set of single-line values.
+                $lines.Add("$($pair.Key):")
+                foreach ($entry in $pair.Value) {
+                    $first = $true
+                    foreach ($item in $entry.GetEnumerator()) {
+                        $lead = if ($first) { '  - ' } else { '    ' }
+                        $lines.Add("$lead$($item.Key): '$(([string]$item.Value).Replace("'", "''"))'")
+                        $first = $false
+                    }
+                }
+                continue
+            }
             $lines.Add("$($pair.Key): '$($pair.Value.Replace("'", "''"))'")
         }
         $lines.Add('---')
