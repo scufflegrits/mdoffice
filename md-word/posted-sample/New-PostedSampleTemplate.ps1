@@ -37,12 +37,14 @@ $r = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 function ConvertTo-XmlText([string] $Text) { [Security.SecurityElement]::Escape($Text) }
 
 # A run of text. Highlighted runs are guidance for the writer.
-function T([string] $Text, [switch] $Highlight, [switch] $Bold) {
+# -Plain leaves out xml:space, as Word does for text with no space at either end.
+function T([string] $Text, [switch] $Highlight, [switch] $Bold, [switch] $Plain) {
     $props = ''
     if ($Bold) { $props += '<w:b/>' }
     if ($Highlight) { $props += '<w:highlight w:val="yellow"/>' }
     if ($props) { $props = "<w:rPr>$props</w:rPr>" }
-    '<w:r>{0}<w:t xml:space="preserve">{1}</w:t></w:r>' -f $props, (ConvertTo-XmlText $Text)
+    $space = if ($Plain) { '' } else { ' xml:space="preserve"' }
+    '<w:r>{0}<w:t{1}>{2}</w:t></w:r>' -f $props, $space, (ConvertTo-XmlText $Text)
 }
 function NbHyphen { '<w:r><w:noBreakHyphen/></w:r>' }
 function Tab { '<w:r><w:tab/></w:r>' }
@@ -184,7 +186,7 @@ function Add([string] $Xml) { [void] $body.Append($Xml) }
 # Cover.
 Add (P CoverTitle (T 'Example Systems [TITLE]'))
 Add ((Table -Widths 2880, 2880, 2880 -Rows @(, @('DOCUMENT NUMBER:', 'REVISION:', 'RELEASE DATE:')) -HeaderStyle CoverLabel) -replace '</w:tbl>', ('<w:tr>' + (('EX-1XXXXX', 'Rev ###', 'MM/DD/YYYY' | ForEach-Object { '<w:tc><w:tcPr><w:tcW w:w="2880" w:type="dxa"/></w:tcPr>' + (P CoverValue (T $_)) + '</w:tc>' }) -join '') + '</w:tr></w:tbl>'))
-Add (P CoverDocumentType (T 'REPORT R###'))
+Add (P CoverDocumentType (T 'REPORT R###' -Plain))
 Add (P CoverBlockText (T 'Information category: ????'))
 Add (P CoverBlockText (T 'Distribution: ????'))
 Add (P CoverBlockText ((T 'Choose the distribution statement for this document and paste it here.' -Highlight)))

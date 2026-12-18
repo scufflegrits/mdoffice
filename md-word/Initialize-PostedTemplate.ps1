@@ -411,7 +411,7 @@ try {
                         if ($t.InnerText -cnotmatch '(?<lead>.*?)(?<letter>[A-Z])$') { continue }
                         $lead = $Matches['lead']
                         $t.InnerText = $lead
-                        [void] $t.SetAttribute('space', 'http://www.w3.org/XML/1998/namespace', 'preserve')
+                        [void] $t.SetAttribute('xml:space', 'preserve')
                         $sdt = $footer.CreateElement('w', 'sdt', $wordNs)
                         $rPr = $before.SelectSingleNode('w:rPr', $footerNs)
                         $rPrXml = if ($rPr) { $rPr.OuterXml } else { '' }
@@ -554,9 +554,9 @@ try {
                         $value = $t.InnerText
                         if ($Offset -le 0 -or $Offset -ge $value.Length) { return $Run }
                         $copy = $Run.CloneNode($true)
-                        $t.InnerText = $value.Substring(0, $Offset); [void] $t.SetAttribute('space', 'http://www.w3.org/XML/1998/namespace', 'preserve')
+                        $t.InnerText = $value.Substring(0, $Offset); [void] $t.SetAttribute('xml:space', 'preserve')
                         $copyT = $copy.SelectSingleNode('w:t', $PartNs)
-                        $copyT.InnerText = $value.Substring($Offset); [void] $copyT.SetAttribute('space', 'http://www.w3.org/XML/1998/namespace', 'preserve')
+                        $copyT.InnerText = $value.Substring($Offset); [void] $copyT.SetAttribute('xml:space', 'preserve')
                         [void] $Run.ParentNode.InsertAfter($copy, $Run)
                         return $copy
                     }

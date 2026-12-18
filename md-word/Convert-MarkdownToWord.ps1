@@ -475,13 +475,23 @@ function Format-WordIndex([string] $Instruction, [object[]] $Entries, [string] $
     }
 }
 
-function Format-WordCaption($Entry, [string] $Label, [string] $Number, [string] $ChapterStyle, [string] $Text, [string] $Style, [switch] $NewPage, $Reference, [switch] $KeepNext) {
+function Format-WordCaption($Entry, [string] $Label, [string] $Number, [string] $ChapterStyle, [string] $Text, [string] $Style, [switch] $NewPage, $Reference, [switch] $KeepNext, $Chapter) {
     $runs = Format-BookmarkStart $Entry
     # A reference shows "Table 3", so its bookmark covers only the label and number, not the caption text.
     if ($Reference) { $runs += Format-BookmarkStart $Reference }
     $runs += Format-WordTextRun "$Label "
     $sequence = "SEQ $Label \* ARABIC"
-    if ($ChapterStyle) {
+    $titleSeparator = '. '
+    if ($Chapter) {
+        # Numbered within its chapter, as a posted template does: Table 2-1, or Table A2-1 in an appendix, where the
+        # appendix letter is typed and the chapter number comes from the nearest chapter heading.
+        $runs += Format-WordTextRun $Chapter.Letter
+        $runs += (Format-FieldStart 'STYLEREF 1 \s') + (Format-WordTextRun $Chapter.Number) + '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+        $runs += if ($Chapter.Separator -ceq [string] [char] 0x2011) { '<w:r><w:noBreakHyphen/></w:r>' } else { Format-WordTextRun $Chapter.Separator }
+        $sequence += ' \s 1'
+        $Number = $Chapter.Count
+        $titleSeparator = $Chapter.TitleSeparator
+    } elseif ($ChapterStyle) {
         $letter, $Number = $Number -split '-', 2
         $runs += (Format-FieldStart "STYLEREF $ChapterStyle \s") + (Format-WordTextRun $letter)
         $runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>' + (Format-WordTextRun '-')
@@ -490,7 +500,7 @@ function Format-WordCaption($Entry, [string] $Label, [string] $Number, [string] 
     $runs += (Format-FieldStart $sequence) + (Format-WordTextRun $Number)
     $runs += '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
     if ($Reference) { $runs += Format-BookmarkEnd $Reference }
-    $runs += (Format-WordTextRun ". $Text") + (Format-BookmarkEnd $Entry)
+    $runs += (Format-WordTextRun "$titleSeparator$Text") + (Format-BookmarkEnd $Entry)
     Format-WordParagraph $Style $runs -NewPage:$NewPage -KeepNext:$KeepNext
 }
 
@@ -576,9 +586,17 @@ function Format-WordTable([object[]] $Rows, [string[]] $Alignments, $Config, [sw
     $widths = [int[]]::new($columns)
     $cumulative = 0.0
     $left = 0
-    $style = ConvertTo-XmlText $Config.styles.table
     $xml = [Text.StringBuilder]::new()
-    [void] $xml.Append(('<w:tbl><w:tblPr><w:tblStyle w:val="{0}"/><w:tblW w:w="5000" w:type="pct"/><w:tblLayout w:type="fixed"/><w:tblLook w:val="04A0" w:firstRow="1" w:noVBand="1"/></w:tblPr><w:tblGrid>' -f $style))
+    $contentLayout = $Config.PSObject.Properties['tables'] -and $Config.tables.layout -eq 'content'
+    if ($contentLayout) {
+        # A posted template's own tables: no table style, sized to their contents, with the sample table's borders.
+        $properties = $Config.tables.properties -replace '\s+xmlns:w="[^"]*"', '' -replace '^<w:tblPr>', '' -replace '</w:tblPr>$', ''
+        [void] $xml.Append(('<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/>{0}</w:tblPr><w:tblGrid>' -f $properties))
+    } else {
+        $style = ConvertTo-XmlText $Config.styles.table
+        [void] $xml.Append(('<w:tbl><w:tblPr><w:tblStyle w:val="{0}"/><w:tblW w:w="5000" w:type="pct"/><w:tblLayout w:type="fixed"/><w:tblLook w:val="04A0" w:firstRow="1" w:noVBand="1"/></w:tblPr><w:tblGrid>' -f $style))
+    }
+    $headerStyle = if ($Config.styles.PSObject.Properties['headerCell']) { $Config.styles.headerCell } else { $Config.styles.cell }
     for ($i = 0; $i -lt $columns; $i++) {
         # Round boundaries so column widths sum to the section width in twips.
         $cumulative += $shares[$i]
@@ -596,7 +614,8 @@ function Format-WordTable([object[]] $Rows, [string[]] $Alignments, $Config, [sw
             $runs = ConvertTo-InlineRun $Rows[$r][$column] -Bold:($r -eq 0)
             $keep = ($r -eq 0 -and $Rows.Count -gt 1) -or ($KeepWithCaption -and $r -eq $Rows.Count - 1)
             [void] $xml.Append(('<w:tc><w:tcPr><w:tcW w:w="{0}" w:type="dxa"/></w:tcPr>' -f $widths[$column]))
-            [void] $xml.Append((Format-WordParagraph $Config.styles.cell $runs -Alignment $Alignments[$column] -KeepNext:$keep))
+            $cellStyle = if ($r -eq 0) { $headerStyle } else { $Config.styles.cell }
+            [void] $xml.Append((Format-WordParagraph $cellStyle $runs -Alignment $Alignments[$column] -KeepNext:$keep))
             [void] $xml.Append('</w:tc>')
         }
         [void] $xml.Append('</w:tr>')
@@ -870,6 +889,41 @@ function ConvertTo-LandscapeSection([Xml.XmlElement] $Section, $Ns) {
     [void] $size.SetAttribute('orient', $script:wordNs, 'landscape')
 }
 
+# Each appendix of a posted template has its own copy of the appendix footer, with its letter before the page
+# number. Returns the new relationship ID for each footer type the section uses.
+function Copy-AppendixFooter($Zip, $Section, $Ns, [xml] $Relations, [xml] $ContentTypes, [string] $Letter, [string] $Tag) {
+    $ids = @{}
+    $relationNs = [Xml.XmlNamespaceManager]::new($Relations.NameTable)
+    $relationNs.AddNamespace('rel', $script:relationNs)
+    foreach ($reference in $Section.SelectNodes('w:footerReference', $Ns)) {
+        $type = $reference.GetAttribute('type', $script:wordNs)
+        $relation = $Relations.SelectSingleNode("/rel:Relationships/rel:Relationship[@Id='$($reference.GetAttribute('id', $script:officeRelationNs))']", $relationNs)
+        if (-not $relation) { throw "The appendix section's $type footer is missing from the template." }
+        $footer = Read-Part $Zip "word/$($relation.GetAttribute('Target'))"
+        $footerNs = Get-WordNamespace $footer
+        if ($Tag) {
+            foreach ($control in $footer.SelectNodes("//w:sdt[w:sdtPr/w:tag/@w:val='$Tag']", $footerNs)) {
+                $texts = $control.SelectNodes('w:sdtContent//w:t', $footerNs)
+                if ($texts.Count -gt 0) { $texts[0].InnerText = $Letter; for ($t = 1; $t -lt $texts.Count; $t++) { $texts[$t].InnerText = '' } }
+            }
+        }
+        $name = "footerAppendix$Letter$type.xml"
+        Write-Part -Zip $Zip -Name "word/$name" -Part $footer
+        $id = "rIdMdAppendix$Letter$type"
+        $new = $Relations.CreateElement('Relationship', $script:relationNs)
+        [void] $new.SetAttribute('Id', $id)
+        [void] $new.SetAttribute('Type', $relation.GetAttribute('Type'))
+        [void] $new.SetAttribute('Target', $name)
+        [void] $Relations.DocumentElement.AppendChild($new)
+        $override = $ContentTypes.CreateElement('Override', $script:contentTypeNs)
+        [void] $override.SetAttribute('PartName', "/word/$name")
+        [void] $override.SetAttribute('ContentType', 'application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml')
+        [void] $ContentTypes.DocumentElement.AppendChild($override)
+        $ids[$type] = $id
+    }
+    $ids
+}
+
 function Set-BodyMarkerContent {
     [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
         Justification = 'This helper only updates the in-memory document XML.')]
@@ -921,6 +975,8 @@ function Set-MetadataValue {
 }
 
 function Get-TocInstruction($Config, $StyleNames) {
+    # A posted template's own contents field is kept exactly as it is.
+    if ($Config.PSObject.Properties['indexes'] -and $Config.indexes.contents) { return $Config.indexes.contents }
     $styles = [Collections.Generic.List[string]]::new()
     $custom = $false
     for ($level = 1; $level -le $Config.tocDepth; $level++) {
@@ -971,8 +1027,8 @@ function Get-LineLabel([int] $Index, [int] $From) {
 
 # Reads the YAML frontmatter at the top of the file, if there is one. Returns the values as text,
 # exactly as typed, so a release such as 1.0 is never read as a number, and the index of the closing line.
-function Read-Frontmatter([string[]] $Lines, [string[]] $Fields, [string[]] $ListFields = @(), [string[]] $OptionalFields = @()) {
-    $allFields = @($Fields) + @($OptionalFields) + @($ListFields)
+function Read-Frontmatter([string[]] $Lines, [string[]] $Fields, [string[]] $ListFields = @(), [string[]] $OptionalFields = @(), [string[]] $RecordFields = @()) {
+    $allFields = @($Fields) + @($OptionalFields) + @($ListFields) + @($RecordFields)
     $fieldLines = @{}
     $itemLines = @{}
     if ($Lines.Length -eq 0 -or $Lines[0].TrimEnd() -cne '---') { return $null }
@@ -1018,6 +1074,35 @@ function Read-Frontmatter([string[]] $Lines, [string[]] $Fields, [string[]] $Lis
             }
             $fieldLines[$name] = $line
             $value = $entry.Value
+            if ($RecordFields -ccontains $name) {
+                # A list of entries, each a set of single-line values, such as one revision per entry.
+                $records = [Collections.Generic.List[object]]::new()
+                $recordLines = [Collections.Generic.List[int]]::new()
+                $valid = $value -is [YamlDotNet.RepresentationModel.YamlSequenceNode] -and @($value.Children).Count -gt 0
+                if ($valid) {
+                    foreach ($item in $value.Children) {
+                        if ($item -isnot [YamlDotNet.RepresentationModel.YamlMappingNode]) { $valid = $false; break }
+                        $record = [ordered] @{}
+                        foreach ($pair in $item.Children.GetEnumerator()) {
+                            $text = if ($pair.Value -is [YamlDotNet.RepresentationModel.YamlScalarNode]) { [string] $pair.Value.Value } else { $null }
+                            if ($null -eq $text -or $text -match '[\r\n]') {
+                                Add-Problem ([int] $pair.Key.Start.Line + 1) "'$([string] $pair.Key)' in '$name' must be a single line of text."
+                                $text = ''
+                            }
+                            $record[[string] $pair.Key] = $text
+                        }
+                        $records.Add($record)
+                        $recordLines.Add([int] $item.Start.Line + 1)
+                    }
+                }
+                if (-not $valid) {
+                    Add-Problem $line "'$name' must be a list of entries, each starting with '- ', such as '- revision: A'."
+                    continue
+                }
+                $values[$name] = $records.ToArray()
+                $itemLines[$name] = $recordLines.ToArray()
+                continue
+            }
             if ($ListFields -ccontains $name) {
                 # A list of file names, one per line, each starting with "- ".
                 $items = @()
@@ -1233,7 +1318,23 @@ $supplement = if ($NoSupplement) { $null } else { Read-Supplement -ConfigDir $co
 if (-not $Output) { $Output = [IO.Path]::ChangeExtension($mdPath, '.docx') }
 $lines = [IO.File]::ReadAllLines($mdPath, $utf8)
 $metadataFields = 'title', 'release', 'marking'
-$frontmatter = Read-Frontmatter -Lines $lines -Fields $metadataFields -ListFields 'sections', 'appendices' -OptionalFields (@('status') + @($optionalMetadataTags.Keys))
+$frontmatterOptional = @('status') + @($optionalMetadataTags.Keys)
+$recordFields = @()
+# A posted template names its own fields. Only those in requiredFields must be given; the revision and release
+# date come from the last revision, never from fields of their own.
+$fieldMode = [bool] $config.PSObject.Properties['requiredFields']
+$derivedFields = @()
+if ($fieldMode) {
+    $metadataFields = @($config.requiredFields)
+    if ($config.PSObject.Properties['derivedFields']) { $derivedFields = @($config.derivedFields.PSObject.Properties.Name) }
+    $optionalMetadataTags = [ordered] @{}
+    foreach ($mapping in $config.metadataTags.PSObject.Properties) {
+        if ($metadataFields -cnotcontains $mapping.Name) { $optionalMetadataTags[$mapping.Name] = $mapping.Value }
+    }
+    $frontmatterOptional = @('status') + @($optionalMetadataTags.Keys | Where-Object { $derivedFields -cnotcontains $_ })
+    $recordFields = @('revisions')
+}
+$frontmatter = Read-Frontmatter -Lines $lines -Fields $metadataFields -ListFields 'sections', 'appendices' -OptionalFields $frontmatterOptional -RecordFields $recordFields
 $metadataPath = $null
 $values = $null
 if ($frontmatter) {
@@ -1244,6 +1345,13 @@ if ($frontmatter) {
         Add-Problem $null "The document has frontmatter and also a metadata file, $([IO.Path]::GetFileName($companion)). Use one or the other. Delete the metadata file to use the frontmatter."
     }
     $values = [pscustomobject] $frontmatter.Values
+    if ($fieldMode -and $frontmatter.Values.Contains('revisions') -and $frontmatter.Values['revisions']) {
+        $latest = @($frontmatter.Values['revisions'])[-1]
+        foreach ($field in $derivedFields) {
+            $column = $config.derivedFields.$field
+            if ($latest.Contains($column) -and $latest[$column]) { $values | Add-Member -NotePropertyName $field -NotePropertyValue $latest[$column] -Force }
+        }
+    }
     # A draft is marked as one on every page. Leaving status out means a finished document.
     if ($frontmatter.Values.Contains('status') -and $frontmatter.Values['status'] -and $frontmatter.Values['status'] -cne 'draft') {
         Add-Problem $frontmatter.FieldLines['status'] "'status' can only be draft. Remove the line for a finished document."
@@ -1287,6 +1395,10 @@ if (-not $Check) {
     }
 }
 Assert-HeadingConfig $config
+# A posted template's layout, when its config describes one.
+$postedLayout = $config.PSObject.Properties['layout'] -and $config.layout -eq 'posted'
+$chapterCaptions = $config.captions.PSObject.Properties['numbering'] -and $config.captions.numbering -eq 'chapter'
+$familyAppendices = $config.PSObject.Properties['appendices'] -and $config.appendices -and $config.appendices.families
 foreach ($kind in 'table', 'figure') {
     if ($config.captions.$kind.label -notmatch '^[A-Za-z][A-Za-z0-9_]*$' -or
         $config.captions.$kind.position -notin 'above', 'below') {
@@ -1717,7 +1829,7 @@ foreach ($field in $optionalMetadataTags.Keys) {
 }
 $appendixCount = 0
 $appendix = ''
-$headingCounts = [int[]]::new($config.styles.headings.Count + 1)
+$headingCounts = [int[]]::new($maxHeadingDepth + 1)
 # The line of an open <!-- landscape-begin -->, and how many blocks came before it.
 $landscapeBegin = -1
 $landscapeBlocks = 0
@@ -1903,7 +2015,14 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
             Add-Problem ($i + 1) "Headings support at most $maxHeadingDepth levels. Use 1 to $maxHeadingDepth # characters."
             continue
         }
-        if ($level -gt $config.styles.headings.Count) {
+        if ($familyAppendices -and $appendix -and $level -gt 1) {
+            # In a posted template each appendix letter has its own heading styles: # is the title, ## a chapter.
+            $family = @($config.appendices.families.$appendix)
+            if ($level - 1 -gt $family.Count) {
+                Add-Problem ($i + 1) "Appendix $appendix in this template has $($family.Count) heading levels under its title, ## to $('#' * ($family.Count + 1)). Choose a shallower heading."
+                continue
+            }
+        } elseif ($level -gt $config.styles.headings.Count) {
             Add-Problem ($i + 1) "This template supports only $($config.styles.headings.Count) heading levels. Choose a shallower heading or a different template."
             continue
         }
@@ -1918,6 +2037,10 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
                 $appendixCount++
                 # Word upperLetter numbering continues AA, BB, ... after Z.
                 $appendix = ([string][char](65 + (($appendixCount - 1) % 26))) * [int][Math]::Ceiling($appendixCount / 26)
+                if ($familyAppendices -and -not $config.appendices.families.PSObject.Properties[$appendix]) {
+                    $letters = @($config.appendices.families.PSObject.Properties.Name)
+                    Add-Problem ($i + 1) "This template has heading styles for appendices $($letters[0]) to $($letters[-1]) only, so it cannot have Appendix $appendix."
+                }
             } elseif ($appendix) {
                 Add-Problem ($i + 1) 'Only appendices may follow the first appendix. Use # Appendix: Title or ## for a subsection.'
             }
@@ -1929,7 +2052,7 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
         for ($k = $level + 1; $k -lt $headingCounts.Count; $k++) { $headingCounts[$k] = 0 }
         $number = $headingCounts[1..$level] -join '.'
         if ($appendix) {
-            $number = if ($level -eq 1) { "Appendix $appendix" } else { "$appendix." + ($headingCounts[2..$level] -join '.') }
+            $number = if ($level -eq 1) { "Appendix $appendix" } elseif ($familyAppendices) { "$appendix" + ($headingCounts[2..$level] -join '.') } else { "$appendix." + ($headingCounts[2..$level] -join '.') }
             if ($parts.Prefix -and $parts.Prefix -ne 'Appendix' -and $parts.Prefix.TrimEnd('.') -ne $number) {
                 $checkWarnings.Add("$($sources[$sourceOfLine[$i]].File), line $($fileLineOf[$i]). '$($parts.Prefix)' will be numbered '$number'.")
             }
@@ -2059,6 +2182,43 @@ foreach ($block in $blocks) {
         $targets[$block.Name].Add($block)
     }
 }
+if ($fieldMode -and $values) {
+    # A missing optional value leaves its place blank. Say so, so a release can be checked for gaps.
+    $missingDerived = @($derivedFields | Where-Object { -not $values.PSObject.Properties[$_] })
+    foreach ($field in $optionalMetadataTags.Keys) {
+        if ($derivedFields -ccontains $field -or $values.PSObject.Properties[$field]) { continue }
+        $checkWarnings.Add("'$field' is not in the frontmatter, so its place in the template is left blank.")
+    }
+    if ($missingDerived.Count) {
+        $checkWarnings.Add("There are no revisions, so the $(($missingDerived -replace '_', ' ') -join ' and ') $(if ($missingDerived.Count -gt 1) { 'are' } else { 'is' }) left blank. Add a revisions list to the frontmatter.")
+    }
+}
+if ($config.PSObject.Properties['revisionRecord'] -and $config.revisionRecord) {
+    $revisions = @(if ($frontmatter -and $frontmatter.Values.Contains('revisions')) { $frontmatter.Values['revisions'] })
+    $columns = @($config.revisionRecord.columns)
+    for ($r = 0; $r -lt $revisions.Count; $r++) {
+        foreach ($key in $revisions[$r].Keys) {
+            if ($columns -cnotcontains $key) {
+                Add-Problem $frontmatter.ItemLines['revisions'][$r] "Unknown revision field '$key'. The revision record has $($columns -join ', ')."
+            }
+        }
+    }
+    # The table goes at the end of the section under the template's revision record heading.
+    $recordName = ConvertTo-ReferenceName $config.revisionRecord.heading
+    $recordAt = -1
+    for ($k = 0; $k -lt $blocks.Count; $k++) {
+        if ($blocks[$k].Kind -eq 'heading' -and -not $blocks[$k].Appendix -and $blocks[$k].Name -eq $recordName) { $recordAt = $k; break }
+    }
+    if ($recordAt -ge 0) {
+        $insertAt = $blocks.Count
+        for ($k = $recordAt + 1; $k -lt $blocks.Count; $k++) {
+            if ($blocks[$k].Kind -eq 'heading' -and ($blocks[$k].Level -le $blocks[$recordAt].Level -or $blocks[$k].Appendix)) { $insertAt = $k; break }
+        }
+        $blocks.Insert($insertAt, @{ Kind = 'revisionRecord'; Entries = $revisions })
+    } elseif ($revisions.Count) {
+        Add-Problem $frontmatter.FieldLines['revisions'] "This template puts the revision record under a heading named '$($config.revisionRecord.heading)'. Add that heading where the record should appear."
+    }
+}
 foreach ($reference in $references) {
     $name = $reference.Name.ToLowerInvariant()
     if (-not $targets.ContainsKey($name)) {
@@ -2150,6 +2310,10 @@ try {
         }
         Assert-CoverSection $markers.contents $ns
         $found = @{ title = 0; release = 0; marking = 0 }
+        if ($fieldMode) {
+            $found = @{}
+            foreach ($field in $metadataFields) { $found[$field] = 0 }
+        }
         foreach ($field in $optionalMetadataTags.Keys) {
             if ($values.PSObject.Properties[$field] -and $config.metadataTags.PSObject.Properties[$field]) { $found[$field] = 0 }
         }
@@ -2190,7 +2354,7 @@ try {
                 $nextNumId = [Math]::Max($nextNumId, [int] $num.GetAttribute('numId', $wordNs) + 1)
             }
         }
-        if ($appendixCount) {
+        if ($appendixCount -and -not $familyAppendices) {
             $appendixList = $nextNumId++
             Add-AppendixList -Numbering $numbering -Ns $numberingNs -Id $appendixList
             $chapterStyle = if ($config.styles.headings[0] -eq 'Heading1') { '1' } else { '"' + $styleNames[$config.styles.headings[0]] + '"' }
@@ -2205,7 +2369,7 @@ try {
             })
         }
         # Commands, notes, code and checklists inside a list line up with the text of the item they belong to.
-        $listIndents = @(foreach ($styleId in @($config.styles.PSObject.Properties['listText'] | ForEach-Object { $_.Value })) {
+        $listIndents = @(foreach ($styleId in @($config.styles.PSObject.Properties['listText'] | Where-Object { $_ } | ForEach-Object { $_.Value })) {
             [int] (Get-StyleValue -StyleDoc $styleDoc -Ns $styleNs -StyleId $styleId -XPath 'w:pPr/w:ind' -Attribute 'left')
         })
         # Give each referenced table, figure and heading a bookmark, and work out the number its references show
@@ -2217,10 +2381,26 @@ try {
         })
         $chapter = ''
         $exhibitCounts = @{ table = 0; figure = 0 }
+        # Captions numbered by chapter count within each body chapter, or each appendix chapter.
+        $bodyChapter = 0
+        $appendixChapter = 0
         foreach ($block in $blocks) {
             if ($block.Kind -eq 'heading' -and $block.Level -eq 1 -and $block.Appendix) {
                 $chapter = $block.Appendix
                 $exhibitCounts = @{ table = 0; figure = 0 }
+                $appendixChapter = 0
+            } elseif ($chapterCaptions -and $block.Kind -eq 'heading' -and $block.Level -eq 1) {
+                $bodyChapter++
+                $exhibitCounts = @{ table = 0; figure = 0 }
+            } elseif ($chapterCaptions -and $block.Kind -eq 'heading' -and $block.Level -eq 2 -and $block.Appendix) {
+                $appendixChapter++
+                $exhibitCounts = @{ table = 0; figure = 0 }
+            } elseif ($block.Kind -in 'table', 'figure' -and $chapterCaptions) {
+                $count = ++$exhibitCounts[$block.Kind]
+                $chapterNumber = if ($chapter) { $appendixChapter } else { $bodyChapter }
+                $block.Chapter = @{ Letter = $chapter; Number = "$chapterNumber"; Count = "$count"
+                    Separator = $config.captions.chapterSeparator; TitleSeparator = $config.captions.titleSeparator }
+                $block.Number = "$chapter$chapterNumber$($config.captions.chapterSeparator)$count"
             } elseif ($block.Kind -in 'table', 'figure') {
                 $block.Number = ++$exhibitCounts[$block.Kind]
                 if ($chapter) {
@@ -2238,6 +2418,8 @@ try {
                 $field.Result = $block.Number
                 $field.Switches = '\w \h'
                 if ($block.Level -gt 1) { $field.Prefix = 'Section ' }
+                # A posted template's appendix title is not numbered: the bookmark covers its typed "Appendix A".
+                elseif ($familyAppendices) { $field.Switches = '\h' }
             } elseif ($numberedLevels[$block.Level - 1]) {
                 # The template numbers its headings, so Word supplies the number of the heading's paragraph.
                 $field.Prefix = 'Section '
@@ -2269,9 +2451,10 @@ try {
             [void] $props.AppendChild($opening)
             [void] $markers.body.ParentNode.InsertBefore($paragraph, $markers.body)
         }
-        # All sections from the contents through the exhibit lists share Roman numbering.
+        # All sections from the contents through the exhibit lists share Roman numbering. A posted template keeps its own.
         $start = 1
-        foreach ($end in $markers.contents.SelectNodes('following-sibling::w:p/w:pPr/w:sectPr', $ns)) {
+        $openingSections = if ($postedLayout) { @() } else { $markers.contents.SelectNodes('following-sibling::w:p/w:pPr/w:sectPr', $ns) }
+        foreach ($end in $openingSections) {
             Format-SectionPage -Section $end -Ns $ns -Format lowerRoman -Start $start
             $start = 0
             if ($end -eq $opening) { break }
@@ -2295,6 +2478,8 @@ try {
         $inLandscape = $false
         $landscapeLast = $false
         $chapterStarts = [Collections.Generic.HashSet[int]]::new()
+        $chapterLetters = @{}
+        $familyLists = @{}
         $blockIndex = -1
         $body = [Text.StringBuilder]::new()
         $newPage = $false
@@ -2313,7 +2498,7 @@ try {
                     $afterSectionBreak = $true
                     $sectionContent = $false
                 }
-                if ($startsChapter) { [void] $chapterStarts.Add($sectionBreaks.Count) }
+                if ($startsChapter) { [void] $chapterStarts.Add($sectionBreaks.Count); $chapterLetters[$sectionBreaks.Count] = $block.Appendix }
                 if ($afterSectionBreak) { $newPage = $false }
             }
             switch ($block.Kind) {
@@ -2329,16 +2514,44 @@ try {
                 'heading' {
                     # A template that numbers its headings shows Word's number, so a typed one would appear twice.
                     $headingList = ''
-                    if ($block.Appendix) {
+                    $headingStyle = $config.styles.headings[$block.Level - 1]
+                    $tocLevel = $block.Level
+                    if ($block.Appendix -and $familyAppendices -and $block.Level -eq 1) {
+                        # The appendix title, such as "Appendix A - Title": typed, unnumbered and not in the contents.
+                        $format = $config.appendices.titleFormat
+                        $letterAt = $format.IndexOf('{letter}')
+                        $rest = $format.Substring($letterAt + 8)
+                        $titleAt = $rest.IndexOf('{title}')
+                        $inner = Format-WordTextRun ($format.Substring(0, $letterAt) + $block.Appendix)
+                        if ($block.ContainsKey('Reference')) { $inner = (Format-BookmarkStart $block.Reference) + $inner + (Format-BookmarkEnd $block.Reference) }
+                        $runs = $inner + (Format-WordTextRun $rest.Substring(0, $titleAt)) + (ConvertTo-InlineRun $block.Parts.Rest) + (Format-WordTextRun $rest.Substring($titleAt + 7))
+                        $titleStyle = if ($config.appendices.titleStyle) { $config.appendices.titleStyle } else { $config.styles.body }
+                        [void] $body.Append((Format-WordParagraph $titleStyle $runs -NewPage:$newPage))
+                        $newPage = $false
+                        $sectionContent = $true; $afterSectionBreak = $false
+                        continue
+                    }
+                    if ($block.Appendix -and $familyAppendices) {
+                        # Each letter's own heading styles, with the level written out, because some name only the list.
+                        $family = @($config.appendices.families.($block.Appendix))
+                        $headingStyle = $family[$block.Level - 2]
+                        $tocLevel = $block.Level - 1
+                        if (-not $familyLists.ContainsKey($block.Appendix)) {
+                            $familyLists[$block.Appendix] = Get-StyleValue -StyleDoc $styleDoc -Ns $styleNs -StyleId $family[0] -XPath 'w:pPr/w:numPr/w:numId' -Attribute 'val'
+                        }
+                        if ($familyLists[$block.Appendix]) {
+                            $headingList = '<w:numPr><w:ilvl w:val="{0}"/><w:numId w:val="{1}"/></w:numPr>' -f ($block.Level - 2), $familyLists[$block.Appendix]
+                        }
+                    } elseif ($block.Appendix) {
                         $headingList = '<w:numPr><w:ilvl w:val="{0}"/><w:numId w:val="{1}"/></w:numPr>' -f ($block.Level - 1), $appendixList
                     }
                     $automatic = $block.Appendix -or ($numberedLevels[$block.Level - 1] -and $block.Parts.Kind -eq 'number')
                     $shown = if ($automatic) { $block.Parts.Rest } else { $block.Text }
                     $entryText = Get-InlinePlainText $shown
                     if ($block.Appendix) { $entryText = "$($block.Number) $entryText" }
-                    $entryStyle = if ($block.Level -le $config.tocDepth) { $config.styles.tocEntries[$block.Level - 1] }
+                    $entryStyle = if ($tocLevel -le $config.tocDepth) { $config.styles.tocEntries[$tocLevel - 1] }
                     $entry = ConvertTo-IndexEntry -Id ($nextId++) -Text $entryText -Style $entryStyle
-                    if ($block.Level -le $config.tocDepth) { $allIndexes.contents.Add($entry) }
+                    if ($tocLevel -le $config.tocDepth) { $allIndexes.contents.Add($entry) }
                     $inner = ConvertTo-InlineRun $shown
                     if ($block.ContainsKey('Reference')) {
                         $field = $script:referenceFields[$block.Name]
@@ -2351,7 +2564,7 @@ try {
                         }
                     }
                     $runs = (Format-BookmarkStart $entry) + $inner + (Format-BookmarkEnd $entry)
-                    [void] $body.Append((Format-WordParagraph $config.styles.headings[$block.Level - 1] $runs -Numbering $headingList -NewPage:$newPage))
+                    [void] $body.Append((Format-WordParagraph $headingStyle $runs -Numbering $headingList -NewPage:$newPage))
                 }
                 { $_ -in 'table', 'figure' } {
                     $kind = $block.Kind
@@ -2359,7 +2572,8 @@ try {
                     $caption = $config.captions.$kind
                     $above = $caption.position -eq 'above'
                     $number = $block.Number
-                    $entry = ConvertTo-IndexEntry -Id ($nextId++) -Text "$($caption.label) $number. $($block.Text)" -Style $config.styles.exhibitEntries
+                    $titleSeparator = if ($block.ContainsKey('Chapter')) { $block.Chapter.TitleSeparator } else { '. ' }
+                    $entry = ConvertTo-IndexEntry -Id ($nextId++) -Text "$($caption.label) $number$titleSeparator$($block.Text)" -Style $config.styles.exhibitEntries
                     $list.Add($entry)
                     $captionStyle = if ($kind -eq 'table') { $config.styles.tableCaption } else { $config.styles.figureCaption }
                     $captionArguments = @{
@@ -2372,6 +2586,7 @@ try {
                         KeepNext = $above
                         NewPage = $above -and $newPage
                         Reference = if ($block.ContainsKey('Reference')) { $block.Reference } else { $null }
+                        Chapter = if ($block.ContainsKey('Chapter')) { $block.Chapter } else { $null }
                     }
                     $captionXml = Format-WordCaption @captionArguments
                     if ($above) { [void] $body.Append($captionXml) }
@@ -2384,6 +2599,36 @@ try {
                         [void] $body.Append((Format-WordParagraph $config.styles.image $drawing -KeepNext:(!$above) -NewPage:($newPage -and -not $above)))
                     }
                     if (-not $above) { [void] $body.Append($captionXml) }
+                }
+                'revisionRecord' {
+                    # The template's own table: its header row, then a copy of its empty row for each revision.
+                    $record = [xml]::new()
+                    $record.LoadXml($config.revisionRecord.table)
+                    $recordNs = Get-WordNamespace $record
+                    $prototype = @($record.DocumentElement.SelectNodes('w:tr', $recordNs))[1]
+                    [void] $record.DocumentElement.RemoveChild($prototype)
+                    $entries = @($block.Entries)
+                    if ($entries.Count -eq 0) { $entries = @(@{}) }
+                    $columns = @($config.revisionRecord.columns)
+                    foreach ($revision in $entries) {
+                        $row = $prototype.CloneNode($true)
+                        $cells = @($row.SelectNodes('w:tc', $recordNs))
+                        for ($c = 0; $c -lt $cells.Count -and $c -lt $columns.Count; $c++) {
+                            $value = if ($revision.Contains($columns[$c])) { [string] $revision[$columns[$c]] } else { '' }
+                            $texts = @($cells[$c].SelectNodes('.//w:t', $recordNs))
+                            if ($texts.Count -gt 0) {
+                                $texts[0].InnerText = $value
+                                for ($t = 1; $t -lt $texts.Count; $t++) { $texts[$t].InnerText = '' }
+                            } elseif ($value) {
+                                $paragraph = $cells[$c].SelectSingleNode('w:p', $recordNs)
+                                $run = $paragraph.AppendChild($record.CreateElement('w', 'r', $wordNs))
+                                $text = $run.AppendChild($record.CreateElement('w', 't', $wordNs))
+                                $text.InnerText = $value
+                            }
+                        }
+                        [void] $record.DocumentElement.AppendChild($row)
+                    }
+                    [void] $body.Append(($record.DocumentElement.OuterXml -replace '\s+xmlns:w="[^"]*"', ''))
                 }
                 'step' {
                     $style = $stepStyles[$block.Depth - 1]
@@ -2443,22 +2688,48 @@ try {
         }
         Set-BodyMarkerContent -Marker $markers.body -Markup $body.ToString()
         $inAppendix = $false
+        $letter = ''
+        $appendixFooters = @{}
+        $ownAppendixSections = $familyAppendices -and $config.appendices.section
         for ($k = 0; $k -le $sectionBreaks.Count; $k++) {
             $final = $k -eq $sectionBreaks.Count
-            $section = if ($final) { $bodySection } else { $bodySection.CloneNode($true) }
-            if ($k -gt 0) { ConvertTo-FollowingSection $section $ns }
+            if ($chapterStarts.Contains($k)) { $inAppendix = $true; $letter = $chapterLetters[$k] }
+            if ($inAppendix -and $ownAppendixSections) {
+                # A posted template's appendix section: pages restart at 1, with the letter in the footer.
+                $fragment = $doc.CreateDocumentFragment()
+                $fragment.InnerXml = $config.appendices.section
+                $section = $fragment.FirstChild
+                if (-not $chapterStarts.Contains($k)) { ConvertTo-FollowingSection $section $ns }
+                if (-not $appendixFooters.ContainsKey($letter)) {
+                    $appendixFooters[$letter] = Copy-AppendixFooter -Zip $zip -Section $section -Ns $ns -Relations $rels -ContentTypes $contentTypes -Letter $letter -Tag $config.appendices.letterTag
+                }
+                foreach ($reference in $section.SelectNodes('w:footerReference', $ns)) {
+                    if ($appendixFooters[$letter].ContainsKey($reference.GetAttribute('type', $wordNs))) {
+                        [void] $reference.SetAttribute('id', $officeRelationNs, $appendixFooters[$letter][$reference.GetAttribute('type', $wordNs)])
+                    }
+                }
+                if ($final) { [void] $bodySection.ParentNode.ReplaceChild($section, $bodySection) }
+            } else {
+                $section = if ($final) { $bodySection } else { $bodySection.CloneNode($true) }
+                if ($k -gt 0) { ConvertTo-FollowingSection $section $ns }
+                if ($inAppendix) { Format-AppendixPage -Section $section -Ns $ns -Restart ($chapterStarts.Contains($k)) }
+            }
             $isLandscape = if ($final) { $landscapeLast } else { $sectionBreaks[$k] }
             if ($isLandscape) { ConvertTo-LandscapeSection $section $ns }
-            if ($chapterStarts.Contains($k)) { $inAppendix = $true }
-            if ($inAppendix) { Format-AppendixPage -Section $section -Ns $ns -Restart ($chapterStarts.Contains($k)) }
             if (!$final) {
                 $placeholder = $doc.SelectSingleNode("//w:sectPr[@w:rsidR='MarkdownSection$k']", $ns)
                 [void] $placeholder.ParentNode.ReplaceChild($section, $placeholder)
             }
         }
         $toc = Format-WordIndex -Instruction (Get-TocInstruction $config $styleNames) -Entries ($allIndexes.contents.ToArray()) -FallbackStyle $config.styles.tocEntries[0]
-        $listTables = Format-WordIndex -Instruction ('TOC \h \z \c "{0}"' -f $config.captions.table.label) -Entries ($allIndexes.tables.ToArray()) -FallbackStyle $config.styles.exhibitEntries
-        $listFigures = Format-WordIndex -Instruction ('TOC \h \z \c "{0}"' -f $config.captions.figure.label) -Entries ($allIndexes.figures.ToArray()) -FallbackStyle $config.styles.exhibitEntries
+        $tablesInstruction = 'TOC \h \z \c "{0}"' -f $config.captions.table.label
+        $figuresInstruction = 'TOC \h \z \c "{0}"' -f $config.captions.figure.label
+        if ($config.PSObject.Properties['indexes']) {
+            if ($config.indexes.tables) { $tablesInstruction = $config.indexes.tables }
+            if ($config.indexes.figures) { $figuresInstruction = $config.indexes.figures }
+        }
+        $listTables = Format-WordIndex -Instruction $tablesInstruction -Entries ($allIndexes.tables.ToArray()) -FallbackStyle $config.styles.exhibitEntries
+        $listFigures = Format-WordIndex -Instruction $figuresInstruction -Entries ($allIndexes.figures.ToArray()) -FallbackStyle $config.styles.exhibitEntries
         Set-BodyMarkerContent -Marker $markers.contents -Markup ($toc -join '')
         Set-BodyMarkerContent -Marker $markers.tables -Markup ($listTables -join '')
         Set-BodyMarkerContent -Marker $markers.figures -Markup ($listFigures -join '')
@@ -2469,12 +2740,15 @@ try {
             $type.SetAttribute('ContentType', 'image/png')
             [void] $contentTypes.DocumentElement.PrependChild($type)
         }
-        $core = Read-Part $zip 'docProps/core.xml'
-        $coreNs = [Xml.XmlNamespaceManager]::new($core.NameTable)
-        $coreNs.AddNamespace('dc', 'http://purl.org/dc/elements/1.1/')
-        $title = $core.SelectSingleNode('//dc:title', $coreNs)
-        if ($title) { $title.InnerText = $values.title }
-        Write-Part -Zip $zip -Name 'docProps/core.xml' -Part $core
+        # The document's title property, when the template has document properties.
+        if ($zip.GetEntry('docProps/core.xml')) {
+            $core = Read-Part $zip 'docProps/core.xml'
+            $coreNs = [Xml.XmlNamespaceManager]::new($core.NameTable)
+            $coreNs.AddNamespace('dc', 'http://purl.org/dc/elements/1.1/')
+            $title = $core.SelectSingleNode('//dc:title', $coreNs)
+            if ($title) { $title.InnerText = $values.title }
+            Write-Part -Zip $zip -Name 'docProps/core.xml' -Part $core
+        }
         if ($numbering) { Write-Part -Zip $zip -Name 'word/numbering.xml' -Part $numbering }
         Write-Part -Zip $zip -Name 'word/document.xml' -Part $doc
         Write-Part -Zip $zip -Name 'word/_rels/document.xml.rels' -Part $rels

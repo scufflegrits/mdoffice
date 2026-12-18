@@ -52,6 +52,11 @@ Describe 'Preparing a posted template' {
         $Prepared.Config.requiredFields | Should -Be @('title')
     }
 
+    It 'splits text without inventing a prefix for xml:space' {
+        $Document | Should -Not -Match 'XML/1998/namespace'
+        $Document | Should -Match '<w:t xml:space="preserve">REPORT </w:t>'
+    }
+
     It 'removes highlighted guidance from the cover' {
         $Document | Should -Not -Match 'Choose the distribution statement'
         $Prepared.Report.removedGuidance | Should -HaveCount 1
@@ -149,5 +154,167 @@ Describe 'Preparing a posted template' {
         & $Extractor -Template $Sample -OutputFolder $Prepared.Folder -Force 6>$null 3>$null
         Test-Path (Join-Path $Prepared.Folder 'template.json') | Should -BeTrue
         @(Get-ChildItem -Force $Prepared.Folder -Filter '.prepare-*') | Should -HaveCount 0
+    }
+}
+
+Describe 'Converting with a posted template' {
+    BeforeAll {
+        $script:Converter = Join-Path $PSScriptRoot '../Convert-MarkdownToWord.ps1'
+        $script:Config = Join-Path $Prepared.Folder 'template.json'
+        $script:Front = "---`ntitle: Pump Station`ndocument_number: EX-1004`ncopyright_year: '2026'`nrevisions:`n  - revision: '000'`n    date: 03/02/2026`n    change: First`n  - revision: '001'`n    date: 12/18/2026`n    authorization: CCB-12`n    change: Second`n---`n"
+
+        # Runs the converter in its own PowerShell, so the exit code is real.
+        function script:Invoke-Posted([string] $Text, [switch] $Check, [string] $Frontmatter = $Front) {
+            $folder = Join-Path $TestDrive ([guid]::NewGuid())
+            New-Item -ItemType Directory $folder | Out-Null
+            $markdown = Join-Path $folder 'doc.md'
+            [IO.File]::WriteAllText($markdown, $Frontmatter + $Text, [Text.UTF8Encoding]::new($false))
+            [string[]] $arguments = if ($Check) { '-Check' } else { '-Output', (Join-Path $folder 'doc.docx') }
+            $output = & pwsh -NoProfile -File $Converter -Markdown $markdown -TemplateConfig $Config -NoReviewFile @arguments 2>&1
+            $text = ($output | Out-String) -replace '\x1b\[[0-9;]*m' -replace '(?m)^\s*\|\s?' -replace '\s+', ' '
+            $docx = Join-Path $folder 'doc.docx'
+            @{ Code = $LASTEXITCODE; Text = $text.Trim(); Docx = $docx
+                Document = if (Test-Path $docx) { Read-DocxPart $docx 'word/document.xml' } }
+        }
+        $script:Body = @'
+# Introduction
+
+See [@pump-ratings] and [@port-list].
+
+| Pump | Rating |
+| --- | --- |
+| P-101 | 40 kW |
+Table: Pump ratings
+
+# Design
+
+| A | B |
+| --- | --- |
+| 1 | 2 |
+Table: Second table
+
+# Supplementary Information
+
+## Revision Record
+
+The changes in each release.
+
+# Appendix: Port List
+
+## Ports
+
+| Port | Use |
+| --- | --- |
+| 443 | Web |
+Table: Ports in use
+
+### Notes
+
+Text.
+
+# Appendix: Codes
+
+## Codes
+
+Text.
+'@
+        $script:Result = Invoke-Posted $Body
+    }
+
+    It 'fills the cover, header and footers, and the revision and date from the last revision' {
+        $Result.Code | Should -Be 0
+        $Result.Document | Should -Match '>Pump Station</w:t>'
+        $Result.Document | Should -Match '>EX-1004</w:t>'
+        $Result.Document | Should -Match '>001</w:t>'
+        $Result.Document | Should -Match '>12/18/2026</w:t>'
+        $header = Read-DocxPart $Result.Docx 'word/header1.xml'
+        ($header -replace '<[^>]+>') | Should -Match 'EX-1004, Rev 00112/18/2026'
+        (Read-DocxPart $Result.Docx 'word/footer4.xml') | Should -Match '>2026</w:t>'
+    }
+
+    It 'leaves a missing value blank and says so in the check' {
+        $check = Invoke-Posted $Body -Check | ForEach-Object { $_.Text } | ConvertFrom-Json
+        $check.problems | Should -HaveCount 0
+        $check.warnings | Should -Contain "'report' is not in the frontmatter, so its place in the template is left blank."
+        $Result.Document | Should -Not -Match 'R###|\?\?\?\?|First Last'
+        $none = Invoke-Posted "# Introduction`n`nText.`n" -Check -Frontmatter "---`ntitle: Pump Station`n---`n" | ForEach-Object { $_.Text } | ConvertFrom-Json
+        $none.warnings | Should -Contain 'There are no revisions, so the revision and release date are left blank. Add a revisions list to the frontmatter.'
+    }
+
+    It 'requires only the title, and never a revision or date of its own' {
+        $check = Invoke-Posted "# A`n" -Check -Frontmatter "---`nrevision: '002'`n---`n"
+        $check.Code | Should -Be 2
+        $check.Text | Should -Match "The frontmatter has no 'title'"
+        $check.Text | Should -Match "Unknown field 'revision'"
+    }
+
+    It 'numbers captions by chapter, with the template''s separators' {
+        $nb = [char] 0x2011
+        ($Result.Document -replace '<[^>]+>') | Should -Match "Table 1${nb}1  Pump ratings"
+        ($Result.Document -replace '<[^>]+>') | Should -Match "Table 2${nb}1  Second table"
+        ($Result.Document -replace '<[^>]+>') | Should -Match "Table A1${nb}1  Ports in use"
+        $Result.Document | Should -Match 'STYLEREF 1 \\s'
+        $Result.Document | Should -Match 'SEQ Table \\\* ARABIC \\s 1'
+        $Result.Document | Should -Match '<w:noBreakHyphen />'
+        ($Result.Document -replace '<[^>]+>') | Should -Match "See  REF _Ref\d+ \\h Table 1${nb}1 and  REF _Ref\d+ \\h Appendix A\."
+    }
+
+    It 'keeps the template''s contents and list fields and its opening page numbers' {
+        $Result.Document | Should -Match 'TOC \\h \\z \\t &quot;Caption Figure&quot; \\c|TOC \\h \\z \\t "Caption Figure" \\c'
+        $Result.Document | Should -Match 'Appendix A Heading 1,1'
+        $Result.Document | Should -Match '<w:pgNumType w:fmt="lowerRoman" w:start="2" />'
+    }
+
+    It 'writes each appendix as a title and chapters in its letter''s heading styles' {
+        $text = $Result.Document -replace '<[^>]+>'
+        $text | Should -Match "Appendix A $([char] 0x2013) Port List"
+        $Result.Document | Should -Match '<w:pStyle w:val="AppendixTitle" />'
+        $Result.Document | Should -Match '<w:pStyle w:val="AppxA1" /><w:numPr><w:ilvl w:val="0" /><w:numId w:val="2" />'
+        $Result.Document | Should -Match '<w:pStyle w:val="AppxA2" /><w:numPr><w:ilvl w:val="1" /><w:numId w:val="2" />'
+        $Result.Document | Should -Match '<w:pStyle w:val="AppxB1" /><w:numPr><w:ilvl w:val="0" /><w:numId w:val="3" />'
+        $text | Should -Match 'Appendix A\.'
+    }
+
+    It 'gives each appendix its own section and footer with its letter' {
+        $Result.Document | Should -Match 'footerReference w:type="default" r:id="rIdMdAppendixAdefault"'
+        $Result.Document | Should -Match 'footerReference w:type="default" r:id="rIdMdAppendixBdefault"'
+        ((Read-DocxPart $Result.Docx 'word/footerAppendixBdefault.xml') -replace '<[^>]+>') | Should -Match 'Page B'
+        ([regex]::Matches($Result.Document, '<w:pgNumType w:start="1" />')).Count | Should -Be 2
+    }
+
+    It 'lays out tables as the template''s samples are' {
+        $table = [regex]::Match($Result.Document, '<w:tbl><w:tblPr>.*?</w:tblPr>').Value
+        $table | Should -Match '<w:tblW w:w="0" w:type="auto" />'
+        $table | Should -Match '<w:jc w:val="center" />'
+        $table | Should -Not -Match 'tblStyle|tblInd|fixed'
+        $Result.Document | Should -Match 'TableText10BoldCentered'
+    }
+
+    It 'fills the revision record table under its heading' {
+        $text = $Result.Document -replace '<[^>]+>'
+        $text | Should -Match 'The changes in each release\.RevisionRelease DateChange AuthorizationChanges Made000.*03/02/2026.*First001.*12/18/2026CCB-12Second'
+        $empty = Invoke-Posted "# Revision Record`n`nNone yet.`n" -Frontmatter "---`ntitle: T`n---`n"
+        $empty.Code | Should -Be 0
+        ($empty.Document -replace '<[^>]+>') | Should -Match 'None yet\.RevisionRelease DateChange AuthorizationChanges Made$|None yet\.RevisionRelease DateChange AuthorizationChanges Made'
+    }
+
+    It 'reports a revision without its heading, and an unknown revision field' {
+        $check = Invoke-Posted "# Introduction`n" -Check
+        $check.Text | Should -Match "under a heading named 'Revision Record'"
+        $unknown = Invoke-Posted "## Revision Record`n" -Check -Frontmatter "---`ntitle: T`nrevisions:`n  - revision: A`n    author: Me`n---`n"
+        $unknown.Text | Should -Match "Unknown revision field 'author'"
+    }
+
+    It 'stops at an appendix letter or depth the template does not have' {
+        $deep = Invoke-Posted "# Appendix: A`n`n# Appendix: B`n`n# Appendix: C`n`n## C1`n`n### C2`n`n#### C3`n`n##### C4`n`n###### Too deep`n" -Check -Frontmatter "---`ntitle: T`n---`n"
+        $deep.Text | Should -Match 'Appendix C in this template has 4 heading levels'
+        $many = Invoke-Posted ((1..5 | ForEach-Object { "# Appendix: Part $_`n" }) -join "`n") -Check -Frontmatter "---`ntitle: T`n---`n"
+        $many.Text | Should -Match 'appendices A to D only, so it cannot have Appendix E'
+    }
+
+    It 'writes the level on appendix headings whose style names only the list' {
+        $d = Invoke-Posted ((1..4 | ForEach-Object { "# Appendix: Part $_`n`n## Chapter $_`n`n### Section $_`n" }) -join "`n") -Frontmatter "---`ntitle: T`n---`n"
+        $d.Code | Should -Be 0
+        $d.Document | Should -Match '<w:pStyle w:val="AppxD2" /><w:numPr><w:ilvl w:val="1" /><w:numId w:val="5" />'
     }
 }
