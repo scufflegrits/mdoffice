@@ -37,7 +37,7 @@ The features under "Requirements", in the order given under "Build order".
 ### What to ignore for now
 
 - Handling future template changes. The target is the **current template only**. The user will deal with a new template when one arrives.
-- Making the extractor work on any template, or on the posted template. "Templates as posted" is planned for later and is not ready to build.
+- Making the extractor work on any template. The posted template is now the target: see "Templates as posted".
 - Everything under "Later" and "Out of scope".
 - The ZIP files, sample templates and line-level details of the code in this repository, if the development copy has moved past them.
 
@@ -551,9 +551,44 @@ A version number means PowerShell can start Word. It does not prove that updatin
 
 ### 12. Templates as posted
 
-**Not ready to build.** This is planned work further down the road. The plan below is a first outline, and it needs more planning conversations with the user before any of it is built, starting with the questions under "Ask the user". Do not start it, or change the extractor for it, until the user says the plan is ready.
+**Approved on 2026-12-18 and in progress.** The user reviewed the posted templates' parts and approved a plan. The posted templates are where the project is going: where they differ from what md-word does today, or from earlier items in this file, the template wins. The real templates cannot come here, so a made-up sample laid out the same way stands in for them in tests.
 
-**Decided**
+**What the posted templates are like**
+
+- **No tags, fields or bookmarks.** Every value that changes between documents is placeholder text, such as a bracketed title, `Rev ###` or `MM/DD/YYYY`. Guidance for the writer is highlighted text.
+- **Four sections.** The cover is page i. The contents and the lists of figures and tables continue in lower-case Roman from ii. The body restarts at 1. The appendices restart at 1, and their footer types the appendix letter before the page number, as "A1". No footer shows a page total.
+- **One header** on every page after the cover, holding the marking and the document's identifier, revision and date.
+- **Headings.** The body uses the template's numbered `Heading 1`–`Heading 6`. Each appendix has a centred, unnumbered title paragraph, "Appendix A – Title", and under it chapters numbered `A1.`, `A2.`, with `A1.1` and so on below them. Each appendix letter has its own family of heading styles, for a limited number of letters.
+- **Captions** are numbered by chapter: `Table 2‑1  Title` and `Figure 2‑1  Title`, with a non-breaking hyphen, two spaces and no period. In an appendix they read `Table A2‑1`. Table captions go above, figure captions below. The List of Figures collects by caption style, the List of Tables by caption label.
+- **Tables** in the samples have no table style: centred, sized to their contents, with a bold centred header row that repeats.
+- **No signature page.** The revision record is a table in the body, near the end.
+- **Missing styles:** code, command, note, caution, warning, checklist, and numbered steps below the first level.
+
+**Decided** by the user on 2026-12-18
+
+- **Appendices in Markdown.** `# Appendix: Title` makes the appendix's title paragraph. `##` makes a chapter (`A1.`), and deeper levels follow. Letters are assigned by order, as before.
+- **Frontmatter.** Only `title` is required. Every other value is optional.
+- **Revision record** comes from the frontmatter `revisions` list. Without one the table stays empty.
+- **Signature page.** Dropped: the posted templates have none. This replaces item 7.
+- **Reference, definition and abbreviation sections.** word-md turns them into Markdown tables when a Word document has them. md-word converts whatever the Markdown has, and never adds these sections or placeholders for them.
+- **Marking.** Only the header and footer are marked. The converter does not check portion marking in the body.
+- **Missing styles** come from the group's template supplement.
+- **Two templates** with the same layout and different cover values are two template folders, sharing the same rules.
+- **Mistakes in the template**, such as a heading in the wrong appendix's style, are the template's. The converter chooses styles itself and does not copy them from the sample content.
+
+**Default**, chosen when the plan was approved
+
+- An optional value that is missing leaves its place blank, and the check lists it as a warning.
+- The revision and release date come from the last `revisions` entry, as item 1 says.
+- Highlighted guidance on the cover is removed from every output.
+- Tables copy the sample tables' layout, not the template's indented grid table style.
+
+**Try in desktop Word before relying on it**
+
+- Whether the contents can show appendix pages as "A1". Word's chapter page numbering always puts a separator between the letter and the number.
+- Whether a caption's chapter field finds an appendix chapter heading, and whether caption numbers restart at each appendix chapter.
+
+**Earlier outline, still the approach**
 
 - Engineers download the template from the SharePoint site to their own PC. That posted file has **no tagged content controls or bookmarks**, and nobody prepares a copy by hand.
 - The extractor must therefore work on the template exactly as posted. Today it needs tags and bookmarks added first.
@@ -927,7 +962,7 @@ Start by comparing the development copy with this file. Show the user a short li
 7. Split documents
 8. Draft watermark
 9. `-Finish`
-10. Templates as posted. **Not ready to build:** it needs more planning conversations first. It comes after items 1 to 4, because it has to find everything they fill in. Until it is built, test with hand-prepared templates.
+10. Templates as posted. **Approved 2026-12-18, in progress.** Test with the made-up sample laid out like the posted templates.
 11. Mermaid diagrams. **Built in this repository, for comparison.** Managed-PC validation is still pending.
 12. Template supplements. **Built in this repository, for comparison.** Paragraph and character styles only, so far.
 

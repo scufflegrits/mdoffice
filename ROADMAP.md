@@ -31,6 +31,8 @@ Use the [work-PC checklist](work-pc-checks.md) and [acceptance documents](testdo
    - **Done:** split output. `-Split` writes md-word's split form, one file per top-level heading, and the portal has a **Split into one file per section** tick box. The split, operations, technical-report and appendices test documents round-trip through it. See [the word-md guide](word-md/README.md#split-into-one-file-per-section).
    - **Built, pending Windows check:** a Word to Markdown tab in md-portal. It runs word-md from the browser, remembers the output folder, asks before replacing the Markdown, sidecar or picture folder, and puts the new files in place as one set with a backup. See [the portal README](md-portal/README.md#word-to-markdown) and the checks in [work-pc-checks.md](work-pc-checks.md#3-the-portal-on-windows).
 
+5. **Templates as posted — in progress.** Approved 2026-12-18. The posted templates are now the target layout, and they win where md-word differs: chapter-numbered captions, appendices with a title and lettered chapters, placeholder text on the cover, a revision record table in the body and no signature page. See "Templates as posted" in [md-word/CLAUDE.md](md-word/CLAUDE.md#12-templates-as-posted). Planned stages: a made-up sample template laid out the same way, the extractor that prepares a copy of the posted file, the converter changes, then word-md.
+
 ## Proposed delivery order
 
 Start with the [Word finishing design and COM trial](md-word/docs/finish.md). Both `-Finish` commands and the portal fallback are implemented. Keep production finishing manual until the revised trial demonstrates correct page labels after reopening and safe shutdown.
@@ -43,9 +45,9 @@ The first priority is the finishing step once desktop Word is available. Appendi
 | 2 | Appendix numbering and references | Single and split documents assign letters in order. Headings, references and captions follow renumbering. Table and figure counts restart in each appendix. Check chapter page numbers in the footer and contents early. |
 | 3 | Opening pages and body pagination | Implemented and checked in XML on Mac and Windows. Verify Roman opening pages, body page 1 and landscape continuity in desktop Word. |
 | 4 | Extended document metadata | Confirm the actual template fields and which ones are required. Populate document number, cover, headers and footers consistently. |
-| 5 | Signatures and revision history | Generate both from agreed metadata and verify references after sections move. |
+| 5 | Revision record | Fill the template's revision record table from the frontmatter `revisions` list. The posted templates have no signature page, so it is dropped. |
 | 6 | Table layout | Built; see Current development item 2. Verify in desktop Word: no word broken mid-word, the caption on the same page as its table, and the header row repeated on each page. |
-| 7 | Official templates as published | Agree on a mapping approach with a representative template before implementation. Verify that the original stays untouched. |
+| 7 | Official templates as published | Approved 2026-12-18, in progress; see Current development item 5. Verify that the original stays untouched. |
 | 8 | Portal template management | Add or replace validated templates without manual folder edits. |
 
 ## Longer term
