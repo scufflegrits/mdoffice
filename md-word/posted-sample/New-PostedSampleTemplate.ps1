@@ -71,8 +71,8 @@ function Table([string[]] $Widths, [object[]] $Rows, [string] $HeaderStyle = 'Ta
         $rowProps = if ($i -eq 0) { '<w:trPr><w:tblHeader/></w:trPr>' } else { '' }
         $xml += "<w:tr>$rowProps"
         for ($c = 0; $c -lt $Widths.Count; $c++) {
-            $cellStyle = if ($i -eq 0) { $HeaderStyle } else { $CellStyle }
-            $xml += '<w:tc><w:tcPr><w:tcW w:w="{0}" w:type="dxa"/></w:tcPr>{1}</w:tc>' -f $Widths[$c], (P $cellStyle (T ([string] $Rows[$i][$c])))
+            $rowStyle = if ($i -eq 0) { $HeaderStyle } else { $CellStyle }
+            $xml += '<w:tc><w:tcPr><w:tcW w:w="{0}" w:type="dxa"/></w:tcPr>{1}</w:tc>' -f $Widths[$c], (P $rowStyle (T ([string] $Rows[$i][$c])))
         }
         $xml += '</w:tr>'
     }
@@ -214,6 +214,10 @@ Add (P Heading1 (Bookmark 1 '_Toc100' (T 'Introduction')))
 Add (P BodyText (T 'Follow the order the contract asks for. Otherwise use the sections below.' -Highlight))
 Add (P Heading2 (Bookmark 2 '_Toc101' (T 'Purpose')))
 Add (P BodyText (T 'Each table and figure has a caption numbered within its chapter: the number, two spaces and the title, with no period.' -Highlight))
+Add (P BulletDot (T 'The chapter number comes first.'))
+Add (P BulletDot (T 'The number within the chapter follows a hyphen.'))
+Add (P NumberedStep (T 'Insert the caption.'))
+Add (P NumberedStep (T 'Type the title after two spaces.'))
 Add (Caption CaptionTable Table 1 1 'Sample Table')
 Add (Table -Widths 2200, 6000 -Rows @(@('Column Heading 1', 'Column Heading 2'), @('X', 'Chapter number'), @('Y', 'Number within the chapter')))
 Add (P FigureImage '')
