@@ -106,7 +106,8 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | --- | --- | --- | --- | --- | --- |
 | Config from a prepared template | Pass | Cannot |  |  | Matches the sample configs |
 | Optional styles: lists, commands, code, notes, checklists, links | Pass | Cannot |  |  |  |
-| Templates as posted, with no tags or bookmarks | Not built | Not built |  |  | Planned. See "Templates as posted" in `md-word/CLAUDE.md`. |
+| Templates as posted: prepare a copy | Pass | Cannot |  |  | 2026-12-18. 14 Pester tests on the made-up sample in `md-word/posted-sample`. Placeholders on the cover and in headers and footers become tagged controls, guidance is removed, the contents and lists become bookmarks, and styles, captions, appendix families and the revision record are found. Also tried privately on the two real templates. |
+| Templates as posted: convert | Pass | Pass |  |  | 2026-12-18. 12 Pester tests. In Pages the cover, header, footers with "Page B1", appendix titles and chapters looked right; Pages leaves out the non-breaking hyphen in captions ("Table 11"), which Word shows. Optional fields, values from the last revision, chapter-numbered captions, appendix titles and letter styles, a section and footer per appendix, sample table layout and the revision record. Not yet opened in Word: see the posted-template trial in `work-pc-checks.md`. |
 
 ## word-md
 
@@ -116,6 +117,7 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | Review sidecar output | Pass |  |  |  | 73 Pester tests. Writes an empty sidecar without comments; preserves Word comment ID, author, initials, date, text and a quote/context anchor. Missing, mismatched or ambiguous anchors are marked unmapped with warnings. |
 | Sidecar compatibility with md-word | Pass |  |  |  | A generated comment sidecar is accepted by md-word `-Check`; exclusions are applied while comment text stays out of the DOCX. Word comment bubbles and replies/status are not exported back into DOCX yet. |
 | Comment replies and resolved status | Pass |  |  |  | 2026-12-16. 5 Pester tests. Replies nest under their parent with no anchor of their own; a reply to a reply joins the same thread; a comment marked done gets `resolved: true`; a reply whose parent is missing stays a comment of its own, with a warning. Not yet tried on a document with real Word threads. |
+| Documents made with a posted template | Pass |  |  |  | 2026-12-18. 5 Pester tests. Frontmatter from the tagged controls, revisions from the record table, opening pages left out, appendix titles and chapter captions, and an exact second round trip. Documents written by hand from a posted template, with no tags, are not read yet. |
 | Split into one file per section (`-Split`) | Pass | Pass |  |  | 2026-12-16. 10 Pester tests and split round trips of the split-document, operations, technical-report and appendices test documents through md-word in all three templates. Picture links and comment anchors point to the right part. Not yet on Windows. |
 | Real Word comment import on managed Windows |  |  |  |  | Use the [work-PC checks](work-pc-checks.md#5-word-to-markdown-comments) to confirm author, selected text, context and resulting DOCX behavior. |
 

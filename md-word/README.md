@@ -261,6 +261,47 @@ The [finishing commands](docs/finish.md#commands) currently give manual instruct
 
 Open the result in desktop Word and use **Update Field** on the three lists to recalculate page numbers. Select **Update entire table** when prompted.
 
+## Use a posted template
+
+A posted template is one downloaded as it is, with placeholder text such as `[TITLE]` or `MM/DD/YYYY` instead of tagged controls and bookmarks. `Initialize-PostedTemplate.ps1` prepares a copy for the converter and never changes the downloaded file. Try it with the made-up sample in `posted-sample`:
+
+~~~powershell
+pwsh -NoProfile -File ./Initialize-PostedTemplate.ps1 -Template ./posted-sample/posted-template.docx -OutputFolder ./my-template
+~~~
+
+The folder gets `template.docx`, the prepared copy, and `template.json`. It also gets `posted.docx`, an untouched copy of the download with its SHA-256 hash recorded, and `extraction-report.json`, which lists what was found and what was guessed. The tool names each placeholder from the label in front of it, such as `document_number` for `EX-1XXXXX` after "Document number". To rename a field, keep a placeholder as fixed text (`null`), choose different styles, or require more fields, pass a JSON file with `-Answers`. With the sample:
+
+~~~json
+{
+  "fields": { "report": "report_number", "distribution": null },
+  "styles": { "bullet": ["BulletDot", "BulletDash"] },
+  "requiredFields": ["title"]
+}
+~~~
+
+Converting with a prepared posted template differs from the bundled templates:
+
+- **Frontmatter.** Only `title` is required. Every other field the template has is optional; a missing one leaves its place blank, and `-Check` lists it as a warning. The revision and release date come from the last entry of `revisions`:
+
+  ~~~yaml
+  revisions:
+    - revision: '000'
+      date: 03/02/2026
+      change: Initial release
+    - revision: '001'
+      date: 12/18/2026
+      authorization: CCB-12
+      change: Added the appendices
+  ~~~
+
+  The entries fill the template's revision record table, under the heading the template gives it, such as `## Revision Record`. Without `revisions` the table stays empty. An entry can use only the table's columns.
+- **Appendices.** `# Appendix: Port List` becomes the title paragraph, "Appendix A – Port List". `##` starts a chapter numbered `A1.`, and deeper headings follow, in that letter's own heading styles. A template has styles for a limited number of letters and levels, and the check reports an appendix past them. Each appendix restarts its pages at 1, with its letter typed in the footer.
+- **Captions** are numbered by chapter: `Table 2‑1  Pump ratings`, and `Table A1‑1` in an appendix. References read the same.
+- **Tables** take the layout of the template's sample tables.
+- The contents, the lists and the opening pages' numbering are the template's own.
+
+Styles the template lacks, such as code, notes or a second step level, come from a [template supplement](supplement-sample/README.md).
+
 ## Run the checks
 
 In this folder, run `Invoke-Pester ./tests` to test the converter. In the With Checks bundle, run the quality checks from the extracted folder.

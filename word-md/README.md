@@ -72,6 +72,12 @@ comments:
     resolved: true
 ~~~
 
+## Documents made with a posted template
+
+When md-word made the document from a [posted template](../md-word/README.md#use-a-posted-template), word-md reads it back for that template. The frontmatter comes from the values on the cover and in the headers and footers, and `revisions` from the revision record table; the revision and release date are left out, because md-word takes them from the last revision. The cover, contents and lists are left out. Each appendix title, "Appendix A – Port List", becomes `# Appendix: Port List`, with the appendix's chapters at `##`. Chapter-numbered captions such as `Table 2‑1  Pump ratings` become `Table: Pump ratings`.
+
+A document written by hand from a posted template, without md-word's tagged values, is read as any other Word document for now.
+
 ## Split into one file per section
 
 Add `-Split` to write md-word's [split form](../md-word/docs/split-documents.md) instead of one long file:

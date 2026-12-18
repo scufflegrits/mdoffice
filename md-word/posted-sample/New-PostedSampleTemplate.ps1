@@ -133,7 +133,8 @@ foreach ($letter in $families.Keys) {
     for ($level = 1; $level -le $families[$letter]; $level++) {
         # Family D, below its first level, names the list but not the level, as a real template does.
         $numbering = if ($letter -eq 'D' -and $level -gt 1) { "<w:numPr><w:numId w:val=""$numId""/></w:numPr>" } else { "<w:numPr><w:ilvl w:val=""$($level - 1)""/><w:numId w:val=""$numId""/></w:numPr>" }
-        $pageBreak = if ($level -eq 1) { '<w:pageBreakBefore/>' } else { '' }
+        # A chapter follows its appendix's title on the same page.
+        $pageBreak = ''
         $styles.Add((Style paragraph "Appx$letter$level" "Appendix $letter Heading $level" ("<w:basedOn w:val=""Normal""/><w:next w:val=""BodyText""/><w:pPr><w:keepNext/>$pageBreak$numbering<w:spacing w:before=""240"" w:after=""120""/><w:outlineLvl w:val=""$($level - 1)""/></w:pPr><w:rPr><w:b/><w:sz w:val=""$($headingSizes[$level - 1])""/></w:rPr>") -Custom))
     }
     $numId++

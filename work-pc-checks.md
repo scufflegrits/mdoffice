@@ -170,6 +170,22 @@ From `md-word`, create a fresh example. Keep it closed and unedited for the tria
 - [ ] Compare references in the overview with later captions. Record chapter labels, page numbers and refreshed references in the contents, lists, body and footer. Check for duplicated “Appendix”, missing letters and stale bookmark-based totals.
 - [ ] Close and delete the generated `word-trial-<guid>.docx` copies after recording results.
 
+### Posted-template trial in desktop Word
+
+From `md-word`, prepare the real template you downloaded and convert `example/example.md` with it. Keep the prepared folder on the work PC only.
+
+~~~powershell
+./Initialize-PostedTemplate.ps1 -Template <downloaded template.docx> -OutputFolder <private folder>
+./Convert-MarkdownToWord.ps1 -Markdown ./example/example.md -TemplateConfig <private folder>/template.json -NoReviewFile -Output ./posted-example.docx
+~~~
+
+- [ ] Open the result, update all fields, and compare it with the template. Confirm Word opens it without repair.
+- [ ] Contents: what page do appendix headings show, "A1", "A-1" or "1"? Result:
+- [ ] Appendix captions: after updating fields, do they read "Table A1‑1", and does the count restart at each appendix chapter? Result:
+- [ ] Headings in appendices C onwards: numbered `C1.`, `C1.1` and so on, at the right level? Result:
+- [ ] Each appendix footer shows its own letter before the page number. Result:
+- [ ] Cover, header and footers show the frontmatter values, and blank places where a value was left out. Result:
+
 ## 5. Word to Markdown comments
 
 Use the `appendices.docx` copy made in section 4. Keep the document text unchanged. In Word, add a comment to one sentence and save a copy as `appendices-reviewed.docx`.
