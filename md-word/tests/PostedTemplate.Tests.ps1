@@ -34,6 +34,27 @@ BeforeAll {
 }
 
 Describe 'Preparing a posted template' {
+    It 'reports appendix heading styles without the outline level of their level, for the template owners' {
+        $Prepared.Report.Contains('appendixOutlineLevels') | Should -BeFalse
+        # As in the CDRL and Misc templates: a level-2 style with no outline level of its own, so it takes
+        # its base style's, or none.
+        $broken = Join-Path $TestDrive 'broken-levels.docx'
+        Copy-Item $Sample $broken
+        $zip = [IO.Compression.ZipFile]::Open($broken, 'Update')
+        try {
+            $entry = $zip.GetEntry('word/styles.xml')
+            $reader = [IO.StreamReader]::new($entry.Open()); $styles = $reader.ReadToEnd(); $reader.Dispose()
+            $styles = [regex]::Replace($styles, '(<w:style [^>]*w:styleId="AppxA2".*?)<w:outlineLvl w:val="1"/>', '$1', 'Singleline')
+            $entry.Delete()
+            $writer = [IO.StreamWriter]::new($zip.CreateEntry('word/styles.xml').Open()); $writer.Write($styles); $writer.Dispose()
+        } finally { $zip.Dispose() }
+        $folder = Join-Path $TestDrive 'broken-levels'
+        $warnings = & $Extractor -Template $broken -OutputFolder $folder 3>&1 6>$null | Where-Object { $_ -is [Management.Automation.WarningRecord] }
+        $report = Get-Content -Raw (Join-Path $folder 'extraction-report.json') | ConvertFrom-Json -AsHashtable
+        $report.appendixOutlineLevels | Should -Be @('Appendix A Heading 2 (none, should be 2)')
+        @($warnings.Message -match '^1 appendix heading styles do not have the outline level') | Should -HaveCount 1
+    }
+
     It 'keeps the downloaded file unchanged and records its hash' {
         $hash = (Get-FileHash $Sample -Algorithm SHA256).Hash.ToLowerInvariant()
         $Prepared.Config.posted.sha256 | Should -Be $hash

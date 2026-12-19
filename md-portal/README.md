@@ -117,7 +117,7 @@ The first version is a proof of concept for one person's PC, with templates stor
 | `start-portal.cmd` | Starts the portal with a window that shows its messages |
 | `icons/` | The portal's icon, and `make_icons.py`, which draws it |
 | `run-converter.ps1` | Runs the converter and returns its result to the server |
-| `templates/` | The templates shown on the page: sanitized copies of the CDRL and Misc posted templates, with made-up program, agency, contract, CAGE, place and marking details. The tests use the made-up templates in `../testdocs/templates/`. |
+| `templates/` | The templates shown on the page: sanitized copies of the CDRL and Misc posted templates, with made-up program, agency, contract, CAGE, place and marking details. Their appendix heading styles have the right outline levels, a fix reported to the template owners. The tests use the made-up templates in `../testdocs/templates/`. |
 | `tests/` | Run with the project's Python: `../runtime/python/python.exe -m unittest discover tests` on Windows, `../runtime/python/bin/python3 …` on a Mac |
 | [`ui/`](ui/README.md) | The page, and how to connect it to the server |
 | [`md-portal-roadmap.md`](md-portal-roadmap.md) | Ideas for later |

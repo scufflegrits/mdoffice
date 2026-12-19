@@ -380,6 +380,25 @@ try {
             $sorted = [ordered] @{}
             foreach ($letter in @($families.Keys | Sort-Object)) { $sorted[$letter] = $families[$letter] }
             $families = $sorted
+            # Each appendix heading style needs the outline level of its level, as the body's headings have.
+            # Without it the contents and the navigation pane put the heading at the wrong level, or leave it
+            # out. The converter does not change the template's styles, so this is for the template's owners.
+            $wrongLevels = [Collections.Generic.List[string]]::new()
+            foreach ($letter in $families.Keys) {
+                for ($i = 0; $i -lt $families[$letter].Count; $i++) {
+                    $id = $families[$letter][$i]
+                    $outline = Get-StyleProperty $id 'w:pPr/w:outlineLvl'
+                    if ("$outline" -ne "$i") {
+                        $name = Get-Val $styleById[$id] 'w:name' $styleNs
+                        $now = if ($null -eq $outline -or [int] $outline -ge 9) { 'none' } else { "$([int] $outline + 1)" }
+                        $wrongLevels.Add("$name ($now, should be $($i + 1))")
+                    }
+                }
+            }
+            if ($wrongLevels.Count) {
+                $report.appendixOutlineLevels = $wrongLevels.ToArray()
+                $report.notes.Add("$($wrongLevels.Count) appendix heading styles do not have the outline level of their level, so the contents and the navigation pane put those headings at the wrong level or leave them out: $($wrongLevels -join ', '). Ask the template owners to set each style's outline level (Modify Style, Format, Paragraph, Outline level).")
+            }
             # The title paragraph is the unnumbered one just before the sample appendix's first chapter.
             $titleStyle = $null; $titleFormat = 'Appendix {letter} {dash} {title}'
             foreach ($p in $sample | Where-Object { $_.LocalName -eq 'p' }) {
