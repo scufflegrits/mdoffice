@@ -264,7 +264,7 @@ The folder gets `template.docx`, the prepared copy, and `template.json`. It also
 
 ~~~json
 {
-  "fields": { "report": "report_number", "distribution": null },
+  "fields": { "report": "report_number", "distribution_statement": null },
   "styles": { "bullet": ["BulletDot", "BulletDash"] },
   "requiredFields": ["title"]
 }

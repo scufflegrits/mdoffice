@@ -1,7 +1,10 @@
 ---
 title: Pump Station Upgrade
 document_number: EX-1004
+marking_category: General
+distribution_statement: Project team only
 point_of_contact: Sam Example, 555-0100
+cage_code: 0EX00
 copyright_year: '2026'
 revisions:
   - revision: '000'

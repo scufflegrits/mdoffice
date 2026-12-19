@@ -41,7 +41,7 @@ Describe 'Preparing a posted template' {
     }
 
     It 'tags each placeholder on the cover and in the headers and footers with its field' {
-        $Prepared.Config.metadataTags.Keys | Should -Be @('title', 'document_number', 'revision', 'release_date', 'report', 'information_category', 'distribution', 'point_of_contact', 'copyright_year')
+        $Prepared.Config.metadataTags.Keys | Should -Be @('title', 'document_number', 'revision', 'release_date', 'report', 'marking_category', 'distribution_statement', 'point_of_contact', 'cage_code', 'copyright_year')
         $Document | Should -Match '<w:tag w:val="mdword:title" />.*?<w:t xml:space="preserve">\[TITLE\]</w:t>'
         $Document | Should -Match 'Example Systems </w:t>'
         $header = Read-DocxPart (Join-Path $Prepared.Folder 'template.docx') 'word/header1.xml'
@@ -143,12 +143,12 @@ Describe 'Preparing a posted template' {
     }
 
     It 'renames fields, keeps one as text and chooses styles from the answers' {
-        $result = Invoke-Extractor -Answers @{ fields = @{ report = 'report_number'; distribution = $null }; styles = @{ bullet = @('BulletDash') } }
+        $result = Invoke-Extractor -Answers @{ fields = @{ report = 'report_number'; distribution_statement = $null }; styles = @{ bullet = @('BulletDash') } }
         $result.Config.metadataTags.Keys | Should -Contain 'report_number'
-        $result.Config.metadataTags.Keys | Should -Not -Contain 'distribution'
+        $result.Config.metadataTags.Keys | Should -Not -Contain 'distribution_statement'
         $result.Config.styles.bullet | Should -Be @('BulletDash')
         $document = Read-DocxPart (Join-Path $result.Folder 'template.docx') 'word/document.xml'
-        $document | Should -Match 'Distribution: \?\?\?\?</w:t>'
+        $document | Should -Match 'Distribution Statement: \?\?\?\?</w:t>'
     }
 
     It 'refuses unknown answers and a style the template lacks' {

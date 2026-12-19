@@ -15,7 +15,7 @@ The rule they test: **every kind of Markdown either converts correctly or stops 
 | [`appendix-order.md`](appendix-order.md) | Appendix letters before and after moving an appendix, in desktop Word. See [below](#appendix-ordermd). | Converts |
 | [`split-document/main.md`](split-document/main.md) | A split document for the tests and round trips | Converts |
 | [`split-example/architecture.md`](split-example/architecture.md) | The split document the [split-document guide](../md-word/docs/split-documents.md) walks through | Converts |
-| [`posted/example.md`](posted/example.md) | A document for posted templates: the made-up [sample](../md-word/posted-sample/README.md) and the CDRL and Misc templates in the portal. Its frontmatter has only the fields all three share, so each template leaves its own other fields blank, with a warning. | Converts with that template |
+| [`posted/example.md`](posted/example.md) | A document for posted templates: the made-up [sample](../md-word/posted-sample/README.md) and the CDRL and Misc templates in the portal. It fills every field the Misc template has. CDRL also has `cdrl`, and the sample `report`; those stay blank, with a warning, because a field a template lacks would stop the conversion with the others. | Converts with that template |
 | [`should-stop.md`](should-stop.md), [`invalid-headings.md`](invalid-headings.md), [`invalid-metadata.md`](invalid-metadata.md) | Mistakes that must each be reported. See [below](#expected-problems). | Stops, creating nothing |
 
 [`templates/`](templates/) holds the three made-up templates the tests use: Operations Report, Procedure Guide and Technical Memo. The portal itself shows the posted templates in `../md-portal/templates/`.
