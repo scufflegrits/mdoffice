@@ -141,6 +141,16 @@ Describe 'A document typed into a posted template by hand' -Skip:(!$HasYaml) {
         $Result.Markdown | Should -Match 'Follow the order the contract asks for\.'
     }
 
+    It 'warns when most of a paragraph is highlighted, as guidance ending in a bold note that is not, but not about a few highlighted words' {
+        $mixed = Join-Path $TestDrive 'mixed.docx'
+        $yellow = '<w:rPr><w:highlight w:val="yellow"/></w:rPr>'
+        [void] (New-TestDocx -Path $mixed -Body ("<w:p><w:r>$yellow<w:t xml:space=`"preserve`">Delete the table and write Not Applicable if it is not used. </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>Note: optional.</w:t></w:r></w:p>" +
+            "<w:p><w:r><w:t xml:space=`"preserve`">The pumps were checked on site by the team on </w:t></w:r><w:r>$yellow<w:t>Monday</w:t></w:r><w:r><w:t>.</w:t></w:r></w:p>"))
+        $read = Invoke-TestConversion -Docx $mixed -OutputPath (Join-Path $TestDrive 'mixed.md') -TemplateConfig $Config
+        $read.Warnings -match "'Delete the table and write Not Applicable if it is not used\.\.\.\.' is highlighted" | Should -HaveCount 1
+        $read.Warnings -match "'The pumps were checked.*' is highlighted" | Should -HaveCount 0
+    }
+
     It 'leaves out the template''s sample revision row while its date is not filled in' {
         $blank = Join-Path $TestDrive 'blank.docx'
         Copy-Item (Join-Path $RepoRoot 'md-word/posted-sample/posted-template.docx') $blank
@@ -166,5 +176,31 @@ Describe 'A document typed into a posted template by hand' -Skip:(!$HasYaml) {
     It 'refuses a template that was not prepared from a posted template' {
         $other = Join-Path $RepoRoot 'testdocs/templates/operations-report/template.json'
         { & $script:Converter -InputPath $Hand -OutputPath (Join-Path $TestDrive 'other.md') -TemplateConfig $other -Force } | Should -Throw "*layout 'posted'*"
+    }
+}
+
+Describe 'The document typed into the CDRL template in desktop Word' -Skip:(!$HasYaml) {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot 'TestDocx.ps1')
+        # Made in Word 16 by testdocs/posted/New-CdrlTestDocument.ps1. testdocs/README.md lists what it should give.
+        $script:Typed = Invoke-TestConversion -Docx (Join-Path $RepoRoot 'testdocs/posted/cdrl-hand-typed.docx') -OutputPath (Join-Path $TestDrive 'typed.md') -ExtractImages `
+            -TemplateConfig (Join-Path $RepoRoot 'md-portal/templates/cdrl/template.json')
+    }
+
+    It 'reads every cover value and the revision record into the frontmatter' {
+        $Typed.Markdown | Should -Match "(?s)^---\ntitle: 'Pump Station Upgrade'\ndocument_number: 'A001-EXC-10042'\ncdrl: 'A001'\nmarking_category: 'General'\ndistribution_statement: 'D'\npoint_of_contact: 'Sam Example, 555-0100'\ncage_code: '0EX00'\ncopyright_year: '2026'\nrevisions:\n  - revision: '000'.*  - revision: '002'\n    date: '12/18/2026'"
+    }
+
+    It 'warns about the pasted cover text, the guidance left in and the comment, and nothing else' {
+        @($Typed.Warnings -match 'the cover has text the template does not') | Should -HaveCount 1
+        @($Typed.Warnings -match 'is highlighted, as the template') | Should -HaveCount 6
+        @($Typed.Warnings -match 'Word comment') | Should -HaveCount 1
+    }
+
+    It 'reads the body, references, landscape part, supplementary tables and both appendices' {
+        foreach ($line in '###### Torque sequence', 'The ratings are in [@pump-ratings], and the handoff is in [@request-handoff].', '[@installation]',
+            '<!-- landscape-begin -->', '| 2 | EX-STD-10 | Example Safety Standard |', 'Not Applicable.', '# Appendix: Port List', '### Firewall', '# Appendix: Error Codes', 'Table: Error codes') {
+            $Typed.Markdown | Should -Match ([regex]::Escape($line))
+        }
     }
 }

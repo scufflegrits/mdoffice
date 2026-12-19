@@ -16,6 +16,7 @@ The rule they test: **every kind of Markdown either converts correctly or stops 
 | [`split-document/main.md`](split-document/main.md) | A split document for the tests and round trips | Converts |
 | [`split-example/architecture.md`](split-example/architecture.md) | The split document the [split-document guide](../md-word/docs/split-documents.md) walks through | Converts |
 | [`posted/example.md`](posted/example.md) | A document for posted templates: the made-up [sample](../md-word/posted-sample/README.md) and the CDRL and Misc templates in the portal. It fills every field the Misc template has. CDRL also has `cdrl`, and the sample `report`; those stay blank, with a warning, because a field a template lacks would stop the conversion with the others. | Converts with that template |
+| [`posted/cdrl-hand-typed.docx`](posted/cdrl-hand-typed.docx) | A Word document typed into the CDRL template by hand, with no tags, made in desktop Word by [`New-CdrlTestDocument.ps1`](posted/New-CdrlTestDocument.ps1). See [below](#a-document-typed-into-the-cdrl-template). | word-md reads it with `-TemplateConfig ../md-portal/templates/cdrl/template.json` |
 | [`should-stop.md`](should-stop.md), [`invalid-headings.md`](invalid-headings.md), [`invalid-metadata.md`](invalid-metadata.md) | Mistakes that must each be reported. See [below](#expected-problems). | Stops, creating nothing |
 
 [`templates/`](templates/) holds the three made-up templates the tests use: Operations Report, Procedure Guide and Technical Memo. The portal itself shows the posted templates in `../md-portal/templates/`.
@@ -245,3 +246,28 @@ The VS Code preview shows the expected result for most of it. These parts are di
 **List of Figures:** Figure inside a step, The alt text becomes the caption, Path in angle brackets, Path defined elsewhere. These are Figures 1 to 4.
 
 There is no `status` in the frontmatter, so there must be no draft watermark. The revision must show as `1.0`, not `1`.
+
+## A document typed into the CDRL template
+
+`posted/cdrl-hand-typed.docx` is what an engineer makes by typing into the CDRL template as posted. `posted/New-CdrlTestDocument.ps1` made it in Word 16 on Windows, on 2026-12-19, through Word's own commands: typing, styles, Insert Caption fields, Insert Cross-reference, section breaks and comments. Everything in it is made up. To make it again, run the script on Windows with Word, as its help says, and replace the file.
+
+Read it with the template:
+
+~~~sh
+pwsh word-md/Convert-WordDocumentToMarkdown.ps1 testdocs/posted/cdrl-hand-typed.docx out/cdrl-hand-typed.md -TemplateConfig md-portal/templates/cdrl/template.json -ExtractImages
+~~~
+
+word-md should write:
+
+- **Frontmatter** with every cover, header and footer value, in the template's order: title, document number, CDRL, marking category, distribution statement, point of contact, CAGE code and copyright year. The revision and release date are left out, because md-word takes them from the last revision. `revisions` has the three rows of the revision record.
+- **The body**: bold, italic and a link; three bullet levels; numbered steps; headings to level 6; three table and two figure captions; references to a table, a figure and a heading as `[@name]`; a page break; and a table between landscape markers.
+- **Supplementary information**: the three reference tables, one written as "Not Applicable.", and the definitions and abbreviations, as Markdown tables.
+- **Appendices** A and B, with their chapters at `##` and `###`, and their captions.
+
+And warn about:
+
+- the distribution statement pasted on the cover, which md-word would not write;
+- six highlighted paragraphs: one typed in the body, and five pieces of the template's guidance left in. One of those ends in a bold note that is not highlighted;
+- the comment, whose selected text holds cross-references, so it is saved with context for repair.
+
+md-word's check of the result then reports one problem: the spare-parts table has no caption, as the document says. With a caption added, the Markdown converts, and word-md reads the new Word file back with the same frontmatter and body.

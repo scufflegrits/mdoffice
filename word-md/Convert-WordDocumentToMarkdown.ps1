@@ -1293,11 +1293,17 @@ function Read-WordDocument($Document) {
             $blocks.Add(@{Type='Page'})
         }
         if (!$plain) { continue }
-        # In a document typed into a posted template, text still highlighted throughout is usually the
-        # template's guidance for the writer. It is kept, so nothing is lost, with a warning.
+        # In a document typed into a posted template, a paragraph that is mostly highlighted is usually the
+        # template's guidance for the writer. The posted templates' guidance can end in a note that is bold and
+        # not highlighted, so most of the text is enough. It is kept, so nothing is lost, with a warning.
         if ($templatePatterns) {
-            $textRuns = @($node.SelectNodes('.//w:r[w:t[normalize-space()]]', $ns))
-            if ($textRuns.Count -and !@($textRuns | Where-Object { !$_.SelectSingleNode('w:rPr/w:highlight[@w:val!="none"]', $ns) }).Count) {
+            $marked = 0; $all = 0
+            foreach ($textRun in $node.SelectNodes('.//w:r[w:t]', $ns)) {
+                $length = (($textRun.SelectNodes('w:t', $ns) | ForEach-Object InnerText) -join '' -replace '\s', '').Length
+                $all += $length
+                if ($textRun.SelectSingleNode('w:rPr/w:highlight[@w:val!="none"]', $ns)) { $marked += $length }
+            }
+            if ($all -and $marked * 2 -gt $all) {
                 $shown = if ($plain.Length -gt 60) { $plain.Substring(0, 60) + '...' } else { $plain }
                 Write-Warning "$(Get-NodeLocation $node): '$shown' is highlighted, as the template's guidance is. It was kept; delete it from the Markdown if it is guidance."
             }
@@ -1307,7 +1313,7 @@ function Read-WordDocument($Document) {
         $num = Get-Val $node 'w:pPr/w:numPr/w:numId'
         if (!$num -and $definition) { $num = Get-Val $definition 'w:pPr/w:numPr/w:numId' }
         $level = Get-HeadingLevel $node $style $name
-        if ($templatePatterns -and $templatePatterns.AppendixLevels.ContainsKey($style)) { $level = $templatePatterns.AppendixLevels[$style] }
+        if ($templatePatterns -and $style -and $templatePatterns.AppendixLevels.ContainsKey($style)) { $level = $templatePatterns.AppendixLevels[$style] }
         # A posted appendix title is an unnumbered paragraph, "Appendix A - Title", and the chapters under it are
         # the appendix's top headings, so each heading after it moves down one level.
         $appendixTitle = $isPosted -and !$level -and $name -match 'Appendix' -and $plain -match '^(Appendix\s+[A-Z]{1,2}\s*[\u2013\u2014-]\s*)\S'
