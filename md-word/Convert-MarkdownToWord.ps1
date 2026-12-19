@@ -485,10 +485,18 @@ function Format-WordCaption($Entry, [string] $Label, [string] $Number, [string] 
     if ($Chapter) {
         # Numbered within its chapter, as a posted template does: Table 2-1, or Table A2-1 in an appendix, where the
         # appendix letter is typed and the chapter number comes from the nearest chapter heading.
-        $runs += Format-WordTextRun $Chapter.Letter
-        $runs += (Format-FieldStart 'STYLEREF 1 \s') + (Format-WordTextRun $Chapter.Number) + '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+        # Word's \s switches follow only its built-in Heading styles. An appendix chapter has a style of its own,
+        # so the chapter field names that style and shows its whole number, A2, and the chapter heading holds
+        # hidden fields that restart the counts. Tried in Word on 2026-12-18: a restart on the first caption
+        # went wrong once captions were moved or copied.
+        $styleName = if ($Chapter.ContainsKey('StyleName')) { $Chapter.StyleName } else { $null }
+        if ($styleName) {
+            $runs += (Format-FieldStart "STYLEREF ""$styleName"" \n") + (Format-WordTextRun "$($Chapter.Letter)$($Chapter.Number)") + '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+        } else {
+            $runs += (Format-FieldStart 'STYLEREF 1 \s') + (Format-WordTextRun $Chapter.Number) + '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+            $sequence += ' \s 1'
+        }
         $runs += if ($Chapter.Separator -ceq [string] [char] 0x2011) { '<w:r><w:noBreakHyphen/></w:r>' } else { Format-WordTextRun $Chapter.Separator }
-        $sequence += ' \s 1'
         $Number = $Chapter.Count
         $titleSeparator = $Chapter.TitleSeparator
     } elseif ($ChapterStyle) {
@@ -560,7 +568,7 @@ function Get-ColumnShare([double[]] $Weights, [double[]] $Minimums, [double] $To
 
 # The header row keeps with the first body row, so it is never left alone at the foot of a page.
 # -KeepWithCaption keeps the last row with a caption written below the table.
-function Format-WordTable([object[]] $Rows, [string[]] $Alignments, $Config, [switch] $KeepWithCaption) {
+function Format-WordTable([object[]] $Rows, [string[]] $Alignments, $Config, [switch] $KeepWithCaption, [string] $HeaderStyle, [string] $CellStyle) {
     $columns = $Rows[0].Count
     # Use the longest visible cell, including the header. The square root and
     # length bounds keep even very long descriptions within a 4:1 width ratio.
@@ -596,7 +604,8 @@ function Format-WordTable([object[]] $Rows, [string[]] $Alignments, $Config, [sw
         $style = ConvertTo-XmlText $Config.styles.table
         [void] $xml.Append(('<w:tbl><w:tblPr><w:tblStyle w:val="{0}"/><w:tblW w:w="5000" w:type="pct"/><w:tblLayout w:type="fixed"/><w:tblLook w:val="04A0" w:firstRow="1" w:noVBand="1"/></w:tblPr><w:tblGrid>' -f $style))
     }
-    $headerStyle = if ($Config.styles.PSObject.Properties['headerCell']) { $Config.styles.headerCell } else { $Config.styles.cell }
+    $headerStyle = if ($HeaderStyle) { $HeaderStyle } elseif ($Config.styles.PSObject.Properties['headerCell']) { $Config.styles.headerCell } else { $Config.styles.cell }
+    $bodyCellStyle = if ($CellStyle) { $CellStyle } else { $Config.styles.cell }
     for ($i = 0; $i -lt $columns; $i++) {
         # Round boundaries so column widths sum to the section width in twips.
         $cumulative += $shares[$i]
@@ -614,7 +623,7 @@ function Format-WordTable([object[]] $Rows, [string[]] $Alignments, $Config, [sw
             $runs = ConvertTo-InlineRun $Rows[$r][$column] -Bold:($r -eq 0)
             $keep = ($r -eq 0 -and $Rows.Count -gt 1) -or ($KeepWithCaption -and $r -eq $Rows.Count - 1)
             [void] $xml.Append(('<w:tc><w:tcPr><w:tcW w:w="{0}" w:type="dxa"/></w:tcPr>' -f $widths[$column]))
-            $cellStyle = if ($r -eq 0) { $headerStyle } else { $Config.styles.cell }
+            $cellStyle = if ($r -eq 0) { $headerStyle } else { $bodyCellStyle }
             [void] $xml.Append((Format-WordParagraph $cellStyle $runs -Alignment $Alignments[$column] -KeepNext:$keep))
             [void] $xml.Append('</w:tc>')
         }
@@ -2133,6 +2142,20 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
             $i++
         }
         if ($i -ge $lines.Length -or $lines[$i] -notmatch '^Table:\s*(\S.*)$') {
+            # A posted template leaves some tables uncaptioned, such as its list of abbreviations, under headings
+            # it names. Anywhere else a missing caption is still a mistake.
+            $plainTable = $null
+            if ($config.PSObject.Properties['uncaptionedTables'] -and $config.uncaptionedTables) {
+                $section = $blocks | Where-Object { $_.Kind -eq 'heading' } | Select-Object -Last 1
+                if ($section) { $plainTable = @($config.uncaptionedTables) | Where-Object { (ConvertTo-ReferenceName $_.heading) -eq $section.Name } | Select-Object -First 1 }
+            }
+            if ($plainTable) {
+                if ($tableOk) {
+                    $blocks.Add(@{ Kind = 'plainTable'; Rows = $rows.ToArray(); Alignments = @($alignments); HeaderCell = $plainTable.headerCell; Cell = $plainTable.cell; Index = $lineNumber - 1 })
+                }
+                $i--
+                continue
+            }
             Add-Problem $lineNumber 'The table needs a Table: caption immediately below it.'
             # Read the line after the table again, because it is not a caption.
             $i--
@@ -2399,7 +2422,8 @@ try {
                 $count = ++$exhibitCounts[$block.Kind]
                 $chapterNumber = if ($chapter) { $appendixChapter } else { $bodyChapter }
                 $block.Chapter = @{ Letter = $chapter; Number = "$chapterNumber"; Count = "$count"
-                    Separator = $config.captions.chapterSeparator; TitleSeparator = $config.captions.titleSeparator }
+                    Separator = $config.captions.chapterSeparator; TitleSeparator = $config.captions.titleSeparator
+                    StyleId = if ($chapter -and $familyAppendices) { @($config.appendices.families.$chapter)[0] } else { $null } }
                 $block.Number = "$chapter$chapterNumber$($config.captions.chapterSeparator)$count"
             } elseif ($block.Kind -in 'table', 'figure') {
                 $block.Number = ++$exhibitCounts[$block.Kind]
@@ -2564,6 +2588,12 @@ try {
                         }
                     }
                     $runs = (Format-BookmarkStart $entry) + $inner + (Format-BookmarkEnd $entry)
+                    if ($block.Appendix -and $familyAppendices -and $chapterCaptions -and $block.Level -eq 2) {
+                        # Hidden fields that start this appendix chapter's table and figure counts again.
+                        foreach ($label in @($config.captions.table.label, $config.captions.figure.label)) {
+                            $runs += (Format-FieldStart "SEQ $label \r 0 \h") + '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+                        }
+                    }
                     [void] $body.Append((Format-WordParagraph $headingStyle $runs -Numbering $headingList -NewPage:$newPage))
                 }
                 { $_ -in 'table', 'figure' } {
@@ -2588,6 +2618,9 @@ try {
                         Reference = if ($block.ContainsKey('Reference')) { $block.Reference } else { $null }
                         Chapter = if ($block.ContainsKey('Chapter')) { $block.Chapter } else { $null }
                     }
+                    if ($captionArguments.Chapter -and $captionArguments.Chapter.StyleId -and -not $captionArguments.Chapter.ContainsKey('StyleName')) {
+                        $captionArguments.Chapter.StyleName = Get-StyleValue -StyleDoc $styleDoc -Ns $styleNs -StyleId $captionArguments.Chapter.StyleId -XPath 'w:name' -Attribute 'val'
+                    }
                     $captionXml = Format-WordCaption @captionArguments
                     if ($above) { [void] $body.Append($captionXml) }
                     if ($kind -eq 'table') {
@@ -2599,6 +2632,10 @@ try {
                         [void] $body.Append((Format-WordParagraph $config.styles.image $drawing -KeepNext:(!$above) -NewPage:($newPage -and -not $above)))
                     }
                     if (-not $above) { [void] $body.Append($captionXml) }
+                }
+                'plainTable' {
+                    if ($newPage) { [void] $body.Append((Format-WordParagraph $config.styles.body '' -NewPage)) }
+                    [void] $body.Append((Format-WordTable -Rows $block.Rows -Alignments $block.Alignments -Config $pageConfig -HeaderStyle $block.HeaderCell -CellStyle $block.Cell))
                 }
                 'revisionRecord' {
                     # The template's own table: its header row, then a copy of its empty row for each revision.

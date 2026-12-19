@@ -463,6 +463,23 @@ try {
         }
         if (-not $revisionRecord) { $report.notes.Add('No revision record table was found in the sample body: a table whose header has a revision column and a date column.') }
 
+        # --- Tables the sample leaves uncaptioned, such as the abbreviations, and the headings they are under ---
+        $uncaptioned = [Collections.Generic.List[object]]::new()
+        $lastHeading = $null
+        foreach ($node in $sample) {
+            if ($node.LocalName -eq 'p' -and (Get-ParagraphStyle $node) -in $headingStyles) { $lastHeading = Get-Text $node $ns; continue }
+            if ($node.LocalName -ne 'tbl' -or -not $lastHeading) { continue }
+            $neighbour = if ($tableCaption.Position -eq 'above') { $node.PreviousSibling } else { $node.NextSibling }
+            if ($neighbour -and $neighbour.LocalName -eq 'p' -and (Get-ParagraphStyle $neighbour) -eq $tableCaption.Style) { continue }
+            $headerTexts = @($node.SelectNodes('w:tr[1]/w:tc', $ns) | ForEach-Object { (Get-Text $_ $ns).Trim() })
+            if (($headerTexts -match '(?i)^rev') -and ($headerTexts -match '(?i)date')) { continue }
+            if (@($uncaptioned | Where-Object { $_.heading -eq $lastHeading }).Count) { continue }
+            $tableRows = @($node.SelectNodes('w:tr', $ns))
+            $plainHeader = Get-ParagraphStyle ($tableRows[0].SelectSingleNode('w:tc/w:p', $ns))
+            $plainCell = if ($tableRows.Count -gt 1) { Get-ParagraphStyle ($tableRows[1].SelectSingleNode('w:tc[last()]/w:p', $ns)) } else { $plainHeader }
+            $uncaptioned.Add([ordered] @{ heading = $lastHeading; headerCell = $plainHeader; cell = $plainCell })
+        }
+
         # --- Remove the sample body and appendix, and mark where the body goes ------------------------
         $bodySection = if ($bodyEnd.Count -gt 0) { $bodyEnd[0].SelectSingleNode('w:pPr/w:sectPr', $ns).CloneNode($true) } else { $finalSection.CloneNode($true) }
         foreach ($node in $sample) { [void] $body.RemoveChild($node) }
@@ -473,7 +490,7 @@ try {
 
         # --- Placeholders on the cover and in the headers and footers --------------------------------
         $placeholderPattern = [regex]::new(
-            '(?<date>MM/DD/YYYY)' +
+            '(?<date>MM/DD/Y{2,4})' +
             '|(?<=\bRev(?:ision)?\.?\s+)(?<revision>#{2,}|0{3})' +
             '|\[(?<bracket>[^\[\]\r\n]{1,40})\]' +
             '|(?<unknown>\?{3,})' +
@@ -654,6 +671,7 @@ try {
         tables = [ordered] @{ layout = 'content'; properties = $tableProperties.OuterXml; style = $tableStyle }
         appendices = $appendixConfig
         revisionRecord = $revisionRecord
+        uncaptionedTables = @($uncaptioned)
         pageWidthInches = [Math]::Round($width / 1440, 2)
         maxImageWidthInches = $null
         maxImageHeightInches = $null

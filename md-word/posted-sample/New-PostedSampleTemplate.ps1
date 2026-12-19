@@ -113,7 +113,7 @@ for ($level = 1; $level -le 6; $level++) {
     $styles.Add((Style paragraph "TOC$level" "toc $level" ("<w:basedOn w:val=""Normal""/><w:next w:val=""Normal""/><w:pPr><w:tabs><w:tab w:val=""right"" w:leader=""dot"" w:pos=""9350""/></w:tabs><w:ind w:left=""$(($level - 1) * 240)""/></w:pPr>")))
 }
 $styles.Add((Style paragraph TableofFigures 'table of figures' '<w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="9350"/></w:tabs><w:ind w:left="480" w:hanging="480"/></w:pPr>'))
-$styles.Add((Style paragraph ListTitle 'List Title' '<w:basedOn w:val="Normal"/><w:pPr><w:jc w:val="center"/><w:spacing w:after="240"/></w:pPr><w:rPr><w:b/><w:sz w:val="32"/></w:rPr>' -Custom))
+$styles.Add((Style paragraph ListTitle 'List Title' '<w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="240"/><w:jc w:val="center"/></w:pPr><w:rPr><w:b/><w:sz w:val="32"/></w:rPr>' -Custom))
 $styles.Add((Style paragraph ListPageLabel 'List Page Label' '<w:basedOn w:val="Normal"/><w:pPr><w:jc w:val="right"/></w:pPr><w:rPr><w:b/></w:rPr>' -Custom))
 $styles.Add((Style paragraph CaptionTable 'Caption Table' '<w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/><w:jc w:val="center"/></w:pPr><w:rPr><w:sz w:val="20"/></w:rPr>' -Custom))
 $styles.Add((Style paragraph CaptionFigure 'Caption Figure' '<w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="240"/><w:jc w:val="center"/></w:pPr><w:rPr><w:sz w:val="20"/></w:rPr>' -Custom))
@@ -125,7 +125,7 @@ $styles.Add((Style paragraph BulletDot 'Bullet Dot' '<w:basedOn w:val="Normal"/>
 $styles.Add((Style paragraph BulletDash 'Bullet Dash' '<w:basedOn w:val="Normal"/><w:pPr><w:numPr><w:numId w:val="7"/></w:numPr><w:spacing w:before="60" w:after="60"/></w:pPr>' -Custom))
 $styles.Add((Style paragraph BulletCircle 'Bullet Circle' '<w:basedOn w:val="Normal"/><w:pPr><w:numPr><w:numId w:val="8"/></w:numPr><w:spacing w:before="60" w:after="60"/></w:pPr>' -Custom))
 $styles.Add((Style paragraph NumberedStep 'Numbered Step' '<w:basedOn w:val="Normal"/><w:pPr><w:numPr><w:numId w:val="9"/></w:numPr><w:spacing w:before="60" w:after="60"/></w:pPr>' -Custom))
-$styles.Add((Style paragraph AppendixTitle 'Appendix Title' '<w:basedOn w:val="Normal"/><w:next w:val="BodyText"/><w:pPr><w:keepNext/><w:pageBreakBefore/><w:jc w:val="center"/><w:spacing w:after="240"/></w:pPr><w:rPr><w:b/><w:sz w:val="36"/></w:rPr>' -Custom))
+$styles.Add((Style paragraph AppendixTitle 'Appendix Title' '<w:basedOn w:val="Normal"/><w:next w:val="BodyText"/><w:pPr><w:keepNext/><w:pageBreakBefore/><w:spacing w:after="240"/><w:jc w:val="center"/></w:pPr><w:rPr><w:b/><w:sz w:val="36"/></w:rPr>' -Custom))
 # One family of heading styles for each appendix letter, numbered A1., A1.1 and so on.
 $families = [ordered] @{ A = 6; B = 6; C = 4; D = 6 }
 $numId = 2
@@ -139,10 +139,10 @@ foreach ($letter in $families.Keys) {
     }
     $numId++
 }
-$styles.Add((Style paragraph CoverTitle 'Cover Title' '<w:basedOn w:val="Normal"/><w:pPr><w:jc w:val="center"/><w:spacing w:before="2400" w:after="480"/></w:pPr><w:rPr><w:b/><w:sz w:val="44"/></w:rPr>' -Custom))
+$styles.Add((Style paragraph CoverTitle 'Cover Title' '<w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="2400" w:after="480"/><w:jc w:val="center"/></w:pPr><w:rPr><w:b/><w:sz w:val="44"/></w:rPr>' -Custom))
 $styles.Add((Style paragraph CoverLabel 'Cover Label' '<w:basedOn w:val="Normal"/><w:pPr><w:jc w:val="center"/></w:pPr><w:rPr><w:sz w:val="18"/></w:rPr>' -Custom))
 $styles.Add((Style paragraph CoverValue 'Cover Value' '<w:basedOn w:val="Normal"/><w:pPr><w:jc w:val="center"/></w:pPr><w:rPr><w:b/></w:rPr>' -Custom))
-$styles.Add((Style paragraph CoverDocumentType 'Cover Document Type' '<w:basedOn w:val="Normal"/><w:pPr><w:jc w:val="center"/><w:spacing w:before="480"/></w:pPr><w:rPr><w:b/><w:sz w:val="28"/></w:rPr>' -Custom))
+$styles.Add((Style paragraph CoverDocumentType 'Cover Document Type' '<w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="480"/><w:jc w:val="center"/></w:pPr><w:rPr><w:b/><w:sz w:val="28"/></w:rPr>' -Custom))
 $styles.Add((Style paragraph CoverBlockText 'Cover Block Text' '<w:basedOn w:val="Normal"/><w:rPr><w:sz w:val="18"/></w:rPr>' -Custom))
 $styles.Add((Style paragraph Header header '<w:basedOn w:val="Normal"/><w:pPr><w:tabs><w:tab w:val="center" w:pos="4680"/><w:tab w:val="right" w:pos="9360"/></w:tabs></w:pPr>'))
 $styles.Add((Style paragraph Footer footer '<w:basedOn w:val="Normal"/><w:pPr><w:tabs><w:tab w:val="center" w:pos="4680"/><w:tab w:val="right" w:pos="9360"/></w:tabs></w:pPr><w:rPr><w:sz w:val="18"/></w:rPr>'))

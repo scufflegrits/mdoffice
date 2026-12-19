@@ -47,6 +47,12 @@ Table: Pump ratings
 
 # Supplementary Information
 
+## Abbreviations and Acronyms
+
+| Abbreviation | Meaning |
+| --- | --- |
+| kW | Kilowatt |
+
 ## Revision Record
 
 The changes in each release.
@@ -84,6 +90,10 @@ Text.
         $Result.Markdown | Should -Match '(?s)\| P-101 \| 40 kW \|\nTable: Pump ratings\n'
         $Result.Markdown | Should -Match '\nTable: Ports in use\n'
         $Result.Markdown | Should -Match 'See \[@pump-ratings\] and \[@port-list\]\.'
+    }
+
+    It 'writes a table the template leaves uncaptioned without a caption' {
+        $Result.Markdown | Should -Match '(?s)## Abbreviations and Acronyms\n\n\| Abbreviation \| Meaning \|\n\| --- \| --- \|\n\| kW \| Kilowatt \|\n\n## Revision Record'
     }
 
     It 'writes the appendix title as # Appendix: and its chapters one level down' {

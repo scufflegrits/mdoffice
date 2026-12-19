@@ -297,10 +297,17 @@ Converting with a prepared posted template differs from the bundled templates:
   The entries fill the template's revision record table, under the heading the template gives it, such as `## Revision Record`. Without `revisions` the table stays empty. An entry can use only the table's columns.
 - **Appendices.** `# Appendix: Port List` becomes the title paragraph, "Appendix A – Port List". `##` starts a chapter numbered `A1.`, and deeper headings follow, in that letter's own heading styles. A template has styles for a limited number of letters and levels, and the check reports an appendix past them. Each appendix restarts its pages at 1, with its letter typed in the footer.
 - **Captions** are numbered by chapter: `Table 2‑1  Pump ratings`, and `Table A1‑1` in an appendix. References read the same.
+- **Tables without captions** are allowed only under the headings where the template's own sample tables have none, such as a list of abbreviations. They stay out of the List of Tables. Anywhere else a table still needs its `Table:` line.
 - **Tables** take the layout of the template's sample tables.
 - The contents, the lists and the opening pages' numbering are the template's own.
 
 Styles the template lacks, such as code, notes or a second step level, come from a [template supplement](supplement-sample/README.md).
+
+`posted-sample/example.md` is a made-up document written for the sample. Convert it to try everything above:
+
+~~~powershell
+pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ./posted-sample/example.md -TemplateConfig ./my-template/template.json -Output ./posted-example.docx
+~~~
 
 ## Run the checks
 

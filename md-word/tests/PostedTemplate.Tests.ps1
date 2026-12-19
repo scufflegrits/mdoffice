@@ -135,6 +135,13 @@ Describe 'Preparing a posted template' {
         $record.table | Should -Not -Match 'MM/DD/YYYY|>000<'
     }
 
+    It 'finds the headings whose sample tables have no caption, and their cell styles' {
+        $plain = @($Prepared.Config.uncaptionedTables)
+        $plain.heading | Should -Be @('Referenced Documents', 'Abbreviations and Acronyms')
+        $plain[0].headerCell | Should -Be 'ReferenceTableText'
+        $plain[0].cell | Should -Be 'ReferenceTableText'
+    }
+
     It 'renames fields, keeps one as text and chooses styles from the answers' {
         $result = Invoke-Extractor -Answers @{ fields = @{ report = 'report_number'; distribution = $null }; styles = @{ bullet = @('BulletDash') } }
         $result.Config.metadataTags.Keys | Should -Contain 'report_number'
@@ -257,6 +264,28 @@ Text.
         $Result.Document | Should -Match 'SEQ Table \\\* ARABIC \\s 1'
         $Result.Document | Should -Match '<w:noBreakHyphen />'
         ($Result.Document -replace '<[^>]+>') | Should -Match "See  REF _Ref\d+ \\h Table 1${nb}1 and  REF _Ref\d+ \\h Appendix A\."
+    }
+
+    It 'numbers appendix captions from the chapter heading, which restarts the counts' {
+        # Word's \s switches follow only its built-in Heading styles, so an appendix chapter is found by its own
+        # style, and hidden fields on the chapter heading restart the counts. Tried in desktop Word on 2026-12-18.
+        $Result.Document | Should -Match 'STYLEREF &quot;Appendix A Heading 1&quot; \\n|STYLEREF "Appendix A Heading 1" \\n'
+        $chapter = [regex]::Match($Result.Document, '<w:p><w:pPr><w:pStyle w:val="AppxA1" />.*?</w:p>').Value
+        $chapter | Should -Match 'SEQ Table \\r 0 \\h'
+        $chapter | Should -Match 'SEQ Figure \\r 0 \\h'
+        $caption = [regex]::Match($Result.Document, '<w:p><w:pPr><w:pStyle w:val="CaptionTable" />(?:(?!</w:p>).)*Ports in use.*?</w:p>').Value
+        $caption | Should -Match 'SEQ Table \\\* ARABIC </w:instrText>'
+        ($caption -replace '<w:instrText[^>]*>[^<]*</w:instrText>' -replace '<w:noBreakHyphen />', [string] [char] 0x2011 -replace '<[^>]+>') | Should -BeLike "Table A1$([char] 0x2011)1  Ports in use"
+    }
+
+    It 'allows a table without a caption only under a heading the template leaves uncaptioned' {
+        $plain = Invoke-Posted "# Supplementary Information`n`n## Abbreviations and Acronyms`n`n| Abbreviation | Meaning |`n| --- | --- |`n| kW | Kilowatt |`n" -Frontmatter "---`ntitle: T`n---`n"
+        $plain.Code | Should -Be 0
+        $table = [regex]::Match($plain.Document, 'Abbreviations and Acronyms.*?(<w:tbl>.*?</w:tbl>)').Groups[1].Value
+        $table | Should -Match '<w:pStyle w:val="ReferenceTableText" />'
+        $plain.Document | Should -Not -Match 'CaptionTable" />'
+        $stray = Invoke-Posted "# Introduction`n`n| A | B |`n| --- | --- |`n| 1 | 2 |`n" -Check -Frontmatter "---`ntitle: T`n---`n"
+        $stray.Text | Should -Match 'The table needs a Table: caption immediately below it'
     }
 
     It 'keeps the template''s contents and list fields and its opening page numbers' {

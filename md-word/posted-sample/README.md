@@ -19,3 +19,5 @@ pwsh -NoProfile -File md-word/posted-sample/New-PostedSampleTemplate.ps1
 ~~~
 
 The script writes the same bytes every time, so a change to the file in git is always a change to the script.
+
+`example.md` is a made-up document for this sample. It has captions in several chapters and appendix chapters, appendices A to D at their deepest levels, uncaptioned tables under the supplementary headings, and a revision record. See "Use a posted template" in the [md-word README](../README.md#use-a-posted-template).

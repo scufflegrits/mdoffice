@@ -583,10 +583,12 @@ A version number means PowerShell can start Word. It does not prove that updatin
 - Highlighted guidance on the cover is removed from every output.
 - Tables copy the sample tables' layout, not the template's indented grid table style.
 
-**Try in desktop Word before relying on it**
+**Tried in Word for Mac on 2026-12-18**
 
-- Whether the contents can show appendix pages as "A1". Word's chapter page numbering always puts a separator between the letter and the number.
-- Whether a caption's chapter field finds an appendix chapter heading, and whether caption numbers restart at each appendix chapter.
+- **Appendix captions.** `STYLEREF 1 \s` found the last body chapter, and `SEQ \s 1` never restarted, because Word's `\s` switches follow only its built-in Heading styles. The converter now writes `STYLEREF "<the letter's chapter style>" \n`, which shows "A2", and hidden `SEQ Table \r 0 \h` and `SEQ Figure \r 0 \h` fields on each appendix chapter heading. A restart on the first caption instead went wrong once captions were moved or copied in Word.
+- **Appendix pages in the contents** show "1". The templates' own saved contents show "A1"; how is still open. Check on Windows.
+- **Headings** in appendices whose styles name only the list number at the right levels with the level written on each heading.
+- **Supplementary tables** have no captions in the posted templates, so they stay out of the List of Tables. The prep tool records the headings above them, and only there may a table have no caption.
 
 **Earlier outline, still the approach**
 
