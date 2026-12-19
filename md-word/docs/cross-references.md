@@ -40,7 +40,7 @@ Table: Review criteria
 
 Give the picture a short, unique caption. Use the alt text to describe the information in the drawing.
 
-![Intake logs the request, review confirms the details, and assignment selects an owner.](../assets/request-handoff.png)
+![Intake logs the request, review confirms the details, and assignment selects an owner.](../../testdocs/assets/request-handoff.png)
 Figure: Request handoff
 
 Use `[@request-handoff]` to refer to this picture. The same syntax works for a Mermaid figure. To see the reference in an ordinary sentence, look back at the opening paragraph that mentions [@request-handoff].

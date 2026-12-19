@@ -23,7 +23,7 @@ Describe 'Finishing a saved document' {
     }
     It 'keeps the converted output when Word is unavailable' {
         $output = Join-Path $TestDrive 'new.docx'
-        & $converter -Markdown "$PSScriptRoot/../sample.md" -TemplateConfig $config -NoReviewFile -Output $output -Finish -WarningAction SilentlyContinue -WarningVariable messages
+        & $converter -Markdown "$PSScriptRoot/../../testdocs/sample.md" -TemplateConfig $config -NoReviewFile -Output $output -Finish -WarningAction SilentlyContinue -WarningVariable messages
         Assert-WordDocument $output
         ($messages -join ' ') | Should -Match 'F9'
     }

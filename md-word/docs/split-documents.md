@@ -8,7 +8,7 @@ marking: User guide
 
 Select one Markdown file in the portal to produce one Word document, even when several people maintain the source. The main file holds the document details and reading order. Each author edits a separate section or appendix.
 
-**Try it first.** Keep the entire `example/split-document` folder together. In the portal, select the Operations Report template, choose `architecture.md` from that folder and click **Convert**. Open the DOCX and find the first paragraph under Testing. Its steps refer to two figures and a table defined in three other files.
+**Try it first.** Keep the entire `testdocs/split-example` folder together. In the portal, select the Operations Report template, choose `architecture.md` from that folder and click **Convert**. Open the DOCX and find the first paragraph under Testing. Its steps refer to two figures and a table defined in three other files.
 
 The example uses Mermaid, so the converter needs Edge on Windows or a configured browser on macOS. The guide itself can be converted by selecting `docs/split-documents.md`.
 
@@ -17,7 +17,7 @@ The example uses Mermaid, so the converter needs Edge on Windows or a configured
 The example describes a service desk shared by two offices. Everything needed for the document travels in one folder.
 
 ```text
-split-document/
+split-example/
 ├── architecture.md
 ├── sections/
 │   ├── introduction.md
@@ -178,7 +178,7 @@ You can run the same conversion from PowerShell. From the `md-word` directory, r
 
 ```powershell
 pwsh -File ./Convert-MarkdownToWord.ps1 `
-  -Markdown ./example/split-document/architecture.md `
+  -Markdown ../testdocs/split-example/architecture.md `
   -TemplateConfig ../md-portal/templates/operations-report/template.json `
   -Output ./architecture.docx
 ```

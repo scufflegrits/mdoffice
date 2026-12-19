@@ -56,8 +56,8 @@ class PortalTest(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.folder = Path(os.path.abspath(temporary.name)) / 'Documents with spaces & é'
         self.folder.mkdir()
-        shutil.copytree(MD_WORD / 'assets', self.folder / 'assets')
-        shutil.copy(MD_WORD / 'sample.md', self.folder / 'my sample (1).md')
+        shutil.copytree(HERE.parent / 'testdocs' / 'assets', self.folder / 'assets')
+        shutil.copy(HERE.parent / 'testdocs' / 'sample.md', self.folder / 'my sample (1).md')
         self.markdown = self.folder / 'my sample (1).md'
         self.markdown.with_suffix('.review.yaml').write_text('version: 1\nexclusions: []\n', encoding='utf-8')
         self.word = self.folder / 'my sample (1).docx'
@@ -68,7 +68,7 @@ class PortalTest(unittest.TestCase):
         self.addCleanup(setattr, portal_server, 'ask', original)
 
         self.portal = portal_server.Portal(MD_WORD / 'Convert-MarkdownToWord.ps1', HERE / 'templates',
-                                           MD_WORD / 'sample.md', Path(temporary.name) / 'settings')
+                                           HERE.parent / 'testdocs' / 'sample.md', Path(temporary.name) / 'settings')
         self.server = portal_server.Server(self.portal)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.addCleanup(self.server.server_close)
@@ -453,7 +453,7 @@ class SupplementCheckTest(unittest.TestCase):
             document = Path(folder) / 'doc.md'
             document.write_text('---\ntitle: A\nrelease: 1.0\nmarking: B\n---\n\nText.\n\n---\n', encoding='utf-8')
             document.with_suffix('.review.yaml').write_text('version: 1\nexclusions: []\n', encoding='utf-8')
-            portal = portal_server.Portal(MD_WORD / 'Convert-MarkdownToWord.ps1', templates, MD_WORD / 'sample.md',
+            portal = portal_server.Portal(MD_WORD / 'Convert-MarkdownToWord.ps1', templates, HERE.parent / 'testdocs' / 'sample.md',
                                           Path(folder) / 'settings')
             portal.start()
             portal.checkSetup()
@@ -471,7 +471,7 @@ class SupplementCheckTest(unittest.TestCase):
             document = Path(folder) / 'doc.md'
             document.write_text('---\ntitle: A\nrelease: 1.0\nmarking: B\n---\n\nText.\n\n---\n', encoding='utf-8')
             document.with_suffix('.review.yaml').write_text('version: 1\nexclusions: []\n', encoding='utf-8')
-            portal = portal_server.Portal(MD_WORD / 'Convert-MarkdownToWord.ps1', templates, MD_WORD / 'sample.md',
+            portal = portal_server.Portal(MD_WORD / 'Convert-MarkdownToWord.ps1', templates, HERE.parent / 'testdocs' / 'sample.md',
                                           Path(folder) / 'settings')
             portal.start()
             portal.checkSetup()
@@ -486,7 +486,7 @@ class SupplementCheckTest(unittest.TestCase):
             self.assertNotIn('NoSupplement', plain)
 
     def test_a_converter_without_the_switch_says_so(self):
-        portal = portal_server.Portal(MD_WORD / 'Convert-MarkdownToWord.ps1', HERE / 'templates', MD_WORD / 'sample.md', Path('unused'))
+        portal = portal_server.Portal(MD_WORD / 'Convert-MarkdownToWord.ps1', HERE / 'templates', HERE.parent / 'testdocs' / 'sample.md', Path('unused'))
         portal.templates = {'t': {'supplement': True, 'config': Path('template.json')}}
         portal.parameters = ['Check']
         with self.assertRaisesRegex(portal_server.Problem, 'cannot leave out the template supplement'):

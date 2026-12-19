@@ -1,24 +1,11 @@
 ---
 title: Request Tracker Installation Guide
+release: B
 document_number: DOC-0001
 marking: Example Only
 status: draft
-signatures:
-  - role: Prepared by
-    name: Example Author
-  - role: Approved by
-    name: Example Approver
-revisions:
-  - revision: "A"
-    date: 2026-03-02
-    affected: All
-    change: Initial release
-    author: Example Author
-  - revision: "B"
-    date: 2026-12-12
-    affected: ["@install-the-server", "@error-codes"]
-    change: Updated the installation steps and added error codes
-    author: Example Author
+prepared_by: Example Author
+approved_by: Example Approver
 ---
 
 # Contents
@@ -178,7 +165,7 @@ If the page does not open, compare the port with [@required-ports] and look up t
 
 Each request follows the route in [@normal-route].
 
-![A request moves from intake to review and then to an owner](images/request-handoff.png)
+![A request moves from intake to review and then to an owner](assets/request-handoff.png)
 Figure: Normal route
 
 When details are missing, the reviewer follows [@missing-details-route] instead.
@@ -209,7 +196,7 @@ Codes 200 to 299 are database errors.
 
 # Appendix B: Other Routes
 
-![The reviewer flags the gap, asks for the detail and resumes the review](images/exception%20route.png)
+![The reviewer flags the gap, asks for the detail and resumes the review](assets/exception%20route.png)
 Figure: Missing details route
 
 Type | Owner

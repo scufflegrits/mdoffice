@@ -9,7 +9,7 @@ BeforeAll {
     function script:Invoke-Converter([string] $Text, [string[]] $Arguments) {
         $folder = Join-Path $TestDrive ([guid]::NewGuid())
         New-Item -ItemType Directory $folder | Out-Null
-        Copy-Item -Recurse (Join-Path $PSScriptRoot '../assets') $folder
+        Copy-Item -Recurse (Join-Path $PSScriptRoot '../../testdocs/assets') $folder
         $markdown = Join-Path $folder 'doc.md'
         [IO.File]::WriteAllText($markdown, $Text, [Text.UTF8Encoding]::new($false))
         $output = & pwsh -NoProfile -File $Converter -Markdown $markdown -TemplateConfig $Config -NoReviewFile @Arguments 2>&1

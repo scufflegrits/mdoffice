@@ -154,7 +154,7 @@ An unchanged page count did not catch all entries showing 1 in the first trial. 
 From `md-word`, create a fresh example. Keep it closed and unedited for the trial. If the output already exists, move it aside first.
 
 ~~~powershell
-./Convert-MarkdownToWord.ps1 -Markdown ./format-tests/appendices.md -TemplateConfig ../md-portal/templates/operations-report/template.json -NoReviewFile -Output ./appendices.docx
+./Convert-MarkdownToWord.ps1 -Markdown ../testdocs/appendix-order.md -TemplateConfig ../md-portal/templates/operations-report/template.json -NoReviewFile -Output ./appendices.docx
 ~~~
 
 ### Word finishing trial
@@ -165,20 +165,20 @@ From `md-word`, create a fresh example. Keep it closed and unedited for the tria
 
 ### Appendix checks in desktop Word
 
-- [ ] Inspect the saved trial copy before updating any fields manually. Confirm Word opens it without repair. Follow the [reordering checks](md-word/format-tests/README.md#appendicesmd) and repeat the trial on the reordered output.
+- [ ] Inspect the saved trial copy before updating any fields manually. Confirm Word opens it without repair. Follow the [reordering checks](testdocs/README.md#appendix-ordermd) and repeat the trial on the reordered output.
 - [ ] Record any unstable pagination warning and both page counts. Even if the count stays the same, compare page numbers in the contents, both exhibit lists and body page references against their destinations.
 - [ ] Compare references in the overview with later captions. Record chapter labels, page numbers and refreshed references in the contents, lists, body and footer. Check for duplicated “Appendix”, missing letters and stale bookmark-based totals.
 - [ ] Close and delete the generated `word-trial-<guid>.docx` copies after recording results.
 
 ### Posted-template trial in desktop Word
 
-From `md-word`, prepare the real template you downloaded and convert `posted-sample/example.md` with it. Keep the prepared folder on the work PC only. The example uses the sample's field and heading names, so first change them to the real template's: `-Check` names any that do not fit.
+From `md-word`, prepare the real template you downloaded and convert `../testdocs/posted/example.md` with it. Keep the prepared folder on the work PC only. The example uses the sample's field and heading names, so first change them to the real template's: `-Check` names any that do not fit.
 
 This was tried in Word for Mac 16.118 on 2026-12-18, with copies of both real templates built from their parts. Captions, appendix headings and footers were right. The contents showed appendix pages as "1", while the templates' own saved contents show "A1". Word on Windows may differ, so check each point here.
 
 ~~~powershell
 ./Initialize-PostedTemplate.ps1 -Template <downloaded template.docx> -OutputFolder <private folder>
-./Convert-MarkdownToWord.ps1 -Markdown ./posted-sample/example.md -TemplateConfig <private folder>/template.json -NoReviewFile -Output ./posted-example.docx
+./Convert-MarkdownToWord.ps1 -Markdown ../testdocs/posted/example.md -TemplateConfig <private folder>/template.json -NoReviewFile -Output ./posted-example.docx
 ~~~
 
 - [ ] Open the result, update all fields, and compare it with the template. Confirm Word opens it without repair.

@@ -98,7 +98,7 @@ window.portal = (() => {
     },
     async rememberTemplate() { /* The real server saves it. */ },
     chooseFile: () => pick('Choose a Markdown file', files.map(([name, folder]) => [`${folder}\\${name}`, { name, folder, path: `${folder}\\${name}` }])),
-    useExample: async () => ({ name: 'sample.md', folder: 'C:\\Tools\\md-word', path: 'C:\\Tools\\md-word\\sample.md' }),
+    useExample: async () => ({ name: 'sample.md', folder: 'C:\\Tools\\testdocs', path: 'C:\\Tools\\testdocs\\sample.md' }),
     chooseFolder: () => pick('Choose a folder', folders.map((folder) => [folder, folder])),
     async checkSetup() {
       await wait(700);

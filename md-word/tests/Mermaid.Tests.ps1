@@ -7,7 +7,7 @@ BeforeAll {
     $script:Converter = Join-Path $Folder Convert-MarkdownToWord.ps1
     $null = New-Item -ItemType Directory "$Folder/vendor/mermaid-guides/tools" -Force
     Copy-Item "$PSScriptRoot/../vendor/mermaid-guides/tools/lint_mermaid.py" "$Folder/vendor/mermaid-guides/tools"
-    Copy-Item "$PSScriptRoot/../assets/request-handoff.png" "$Folder/fake.png"
+    Copy-Item "$PSScriptRoot/../../testdocs/assets/request-handoff.png" "$Folder/fake.png"
     @'
 function Invoke-MermaidRender($Items, $BrowserPath) {
     foreach ($item in $Items) {

@@ -27,4 +27,4 @@ Check anything that matters in desktop Word. At work, Word itself can make the P
 
 ## What it found
 
-Opening `format-tests/all-formatting.md` and `example/example.md` this way found Markdown that passes through to Word as typed, with no error. It is listed under "Gaps seen in the older snapshot" in `../CLAUDE.md`, and is fixed in this repository. Do this after every change to the converter.
+Opening `../testdocs/all-formatting.md` and `../testdocs/example.md` this way found Markdown that passes through to Word as typed, with no error. It is listed under "Gaps seen in the older snapshot" in `../CLAUDE.md`, and is fixed in this repository. Do this after every change to the converter.

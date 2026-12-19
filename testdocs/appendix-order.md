@@ -28,7 +28,7 @@ Table: Request ownership
 
 ## Review process
 
-![Review route](../assets/request-handoff.png)
+![Review route](assets/request-handoff.png)
 Figure: Review route
 
 | State | Action |
@@ -49,5 +49,5 @@ Wait ten minutes before retrying.
 | 10 | Retry |
 Table: Retry codes
 
-![Exception route](../assets/exception-route.png)
+![Exception route](assets/exception-route.png)
 Figure: Exception route

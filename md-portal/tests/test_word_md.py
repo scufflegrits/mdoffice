@@ -84,7 +84,7 @@ class WordToMarkdownTest(unittest.TestCase):
 
     def new_portal(self):
         return portal_server.Portal(REPOSITORY / 'md-word' / 'Convert-MarkdownToWord.ps1', HERE / 'templates',
-                                    REPOSITORY / 'md-word' / 'sample.md', self.settings, WORD_MD)
+                                    REPOSITORY / 'testdocs' / 'sample.md', self.settings, WORD_MD)
 
     def call(self, action, **values):
         request = urllib.request.Request(f'http://{self.server.host}/api/{action}', json.dumps(values).encode(),

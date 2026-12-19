@@ -34,30 +34,21 @@ If PowerShell asks whether to trust the PowerShell Gallery, answer **Y**.
 
 A group can keep its own styles beside a template, to override the template's styles or add new ones, such as a line for horizontal lines. See [`supplement-sample/README.md`](supplement-sample/README.md).
 
-## Choose a bundle
-
-| Bundle | Contents |
-| --- | --- |
-| [With Checks](Markdown-to-Word-Pilot-With-Checks.zip) | Converter, template config extractor, templates, samples, and PowerShell checks |
-| [Revised](Markdown-to-Word-Pilot-Revised.zip) | Bug-fixed converter with the same templates and samples |
-
-Both bundles use the command below. Pester and PSScriptAnalyzer are only needed for the checks.
-
 ## Convert the sample
 
-Extract the ZIP, open PowerShell in the extracted folder, and run the converter.
+From this folder, convert the made-up sample document with one of the bundled templates:
 
 ~~~powershell
-pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ./sample.md -TemplateConfig ./templates/report.json -Output ./test-report.docx
+pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ../testdocs/sample.md -TemplateConfig ../md-portal/templates/operations-report/template.json -NoReviewFile -Output ./test-report.docx
 ~~~
 
 | Design | Template configuration |
 | --- | --- |
-| Operations Report | `templates/report.json` |
-| Procedure Guide | `templates/guide.json` |
-| Technical Memo | `templates/memo.json` |
+| Operations Report | `../md-portal/templates/operations-report/template.json` |
+| Procedure Guide | `../md-portal/templates/procedure-guide/template.json` |
+| Technical Memo | `../md-portal/templates/technical-memo/template.json` |
 
-Use a different output name for each conversion, or use `-Force` to replace an existing output. Omit `-Output` to write a `.docx` with the Markdown file’s base name. The `examples/` folder contains three finished examples.
+Use a different output name for each conversion, or use `-Force` to replace an existing output. Omit `-Output` to write a `.docx` with the Markdown file’s base name. Every test document is listed in [`../testdocs/README.md`](../testdocs/README.md).
 
 ## Document details
 
@@ -87,7 +78,7 @@ Each field is independent. Omit a field to remove its entire row in the bundled 
 - The conversion stops, with the line number, if a required field is missing or a supplied text field is empty, unknown, repeated or on more than one line, or if the closing `---` is missing.
 - Reading frontmatter needs the `powershell-yaml` module. See "Requirements".
 
-Documents without frontmatter can still use a separate metadata file, such as `procedure.metadata.json` beside `procedure.md`, or one chosen with `-Metadata`. Use JSON strings for all cover details, including `"document_number": "000123"`. A document with both stops, because the two could disagree. The ZIP bundles above are older and support only the separate file.
+Documents without frontmatter can still use a separate metadata file, such as `procedure.metadata.json` beside `procedure.md`, or one chosen with `-Metadata`. Use JSON strings for all cover details, including `"document_number": "000123"`. A document with both stops, because the two could disagree.
 
 ## Check a document
 
@@ -111,7 +102,7 @@ If no sidecar exists, an interactive command prompts before continuing. A nonint
 Add `-Check` to list every problem in a document without creating anything:
 
 ~~~powershell
-pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ./sample.md -TemplateConfig ../md-portal/templates/operations-report/template.json -Check -NoReviewFile
+pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ../testdocs/sample.md -TemplateConfig ../md-portal/templates/operations-report/template.json -Check -NoReviewFile
 ~~~
 
 It prints JSON, with the file, line and message of each problem, and exits with 0 when there are no problems, 2 when there are problems, and 1 when the check itself could not run, for example because the template is broken. A conversion runs the same check first. If there are problems, it lists them all and creates no Word file.
@@ -135,7 +126,7 @@ A table that runs onto another page repeats its header row at the top of each pa
 Maintain sections and appendices in separate Markdown files and convert them into one DOCX. Select the main file in the portal. Its YAML lists the files in reading order.
 
 - [Working with split documents](docs/split-documents.md) covers file paths, references, troubleshooting and a reordering exercise.
-- [Working example](example/split-document/) includes five sections, three appendices and two figures. Keep the folder together and select [architecture.md](example/split-document/architecture.md).
+- [Working example](../testdocs/split-example/) includes five sections, three appendices and two figures. Keep the folder together and select [architecture.md](../testdocs/split-example/architecture.md).
 
 ## Appendices
 
@@ -153,7 +144,7 @@ See [@port-list] and [@client-ports].
 
 The references initially read “Appendix A” and “Section A.1”. In the second appendix, the first table and figure are “Table B-1” and “Figure B-1”. They appear in the same lists as body captions. Typed labels such as `# Appendix B: Port List` are accepted. The converter warns if the assigned number differs.
 
-See the [complete example](format-tests/appendices.md). The sample templates use Word multilevel numbering. Verify chapter page numbers and refreshed fields in desktop Word. Pages can shorten the headings and omit the chapter letter in footers.
+See the [complete example](../testdocs/appendix-order.md). The sample templates use Word multilevel numbering. Verify chapter page numbers and refreshed fields in desktop Word. Pages can shorten the headings and omit the chapter letter in footers.
 
 ## Write Markdown for the pilot
 
@@ -173,7 +164,7 @@ See the [complete example](format-tests/appendices.md). The sample templates use
 - Indent anything that belongs to a step or bullet, such as sub-steps, bullets, commands, notes, code and extra paragraphs, so it lines up with the item's text. This is three spaces under `1.` and two under `-`, as in the VS Code preview. Text that is not indented ends the list.
 - Write a checklist item as `- [ ] Backup completed`, or `- [x]` for one already done. Word shows a plain box symbol, not a clickable control.
 - Put command output or file contents in a code block between ` ``` ` or `~~~` lines, or indent each line by four spaces. Every line is kept exactly as typed, and nothing inside is read as Markdown.
-- For a Mermaid figure, copy the complete fenced block from a [template](vendor/mermaid-guides/templates/), including its YAML settings. Put `Figure: Request review` directly below the closing fence at the same indentation. Refer to it with `[@request-review]`. Use `accDescr` for alt text. The converter falls back to `accTitle`, then the caption. See the [examples](format-tests/all-formatting.md#mermaid-figures).
+- For a Mermaid figure, copy the complete fenced block from a [template](vendor/mermaid-guides/templates/), including its YAML settings. Put `Figure: Request review` directly below the closing fence at the same indentation. Refer to it with `[@request-review]`. Use `accDescr` for alt text. The converter falls back to `accTitle`, then the caption. See the [examples](../testdocs/all-formatting.md).
 - Start a line with `>` for a command, such as `> systemctl stop example`. Each `>` line stays on its own line, and everything after `> ` is kept exactly as typed.
 - Start a paragraph with `Note:`, `Caution:` or `Warning:` to use the template's style for it. If the template has no such style, the converter says so, and names it as a template gap, not a mistake in the document.
 
@@ -252,7 +243,7 @@ Save that file as `report-overrides.json` and pass `-Overrides ./report-override
 `Convert-MarkdownToWord.ps1` reads the generated JSON through `-TemplateConfig`. It reads the individual document’s required and optional cover values from the frontmatter, as described in "Document details".
 
 ~~~powershell
-pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ./sample.md -TemplateConfig ./templates/Operations-Report.config.json -Output ./generated-report.docx
+pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ../testdocs/sample.md -TemplateConfig ./templates/Operations-Report.config.json -Output ./generated-report.docx
 ~~~
 
 The sample templates leave the cover unnumbered. The contents and exhibit lists use lowercase Roman numerals starting at i. The body restarts at 1 and continues across landscape sections. Each appendix restarts at 1 with its own letter (A-1, A-2, then B-1, B-2). The converter keeps the template’s footer fields and wording.
@@ -303,10 +294,10 @@ Converting with a prepared posted template differs from the bundled templates:
 
 Styles the template lacks, such as code, notes or a second step level, come from a [template supplement](supplement-sample/README.md).
 
-`posted-sample/example.md` is a made-up document written for the sample. Convert it to try everything above:
+`../testdocs/posted/example.md` is a made-up document written for the sample. Convert it to try everything above:
 
 ~~~powershell
-pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ./posted-sample/example.md -TemplateConfig ./my-template/template.json -Output ./posted-example.docx
+pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ../testdocs/posted/example.md -TemplateConfig ./my-template/template.json -Output ./posted-example.docx
 ~~~
 
 ## Run the checks

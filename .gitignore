@@ -2,8 +2,8 @@ private/
 md-portal/config.json
 __pycache__/
 # Word files made from the example documents
-md-word/sample.docx
-md-word/example/example.docx
+testdocs/sample.docx
+testdocs/example.docx
 # Downloads and output from the research scripts
 md-word/research/modules/
 md-word/research/*.docx

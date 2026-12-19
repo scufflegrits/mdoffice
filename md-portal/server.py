@@ -1003,7 +1003,7 @@ def main():
     parser.add_argument('--converter', default=config.get('converter', '../md-word/Convert-MarkdownToWord.ps1'))
     parser.add_argument('--word-md-converter', default=config.get('wordMdConverter', '../word-md/Convert-WordDocumentToMarkdown.ps1'))
     parser.add_argument('--templates', default=config.get('templates', 'templates'))
-    parser.add_argument('--example', default=config.get('example', '../md-word/sample.md'))
+    parser.add_argument('--example', default=config.get('example', '../testdocs/sample.md'))
     parser.add_argument('--no-browser', action='store_true', help='print the address instead of opening it')
     parser.add_argument('--any-python', action='store_true', help="run on this Python, not the project's own")
     options = parser.parse_args()

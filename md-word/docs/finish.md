@@ -34,7 +34,7 @@ Use a second fresh copy with visibly stale header and footer fields. Record expe
 
 ~~~powershell
 # Convert and then finish the new output.
-./Convert-MarkdownToWord.ps1 -Markdown ./sample.md -TemplateConfig ../md-portal/templates/operations-report/template.json -Output ./review.docx -Finish
+./Convert-MarkdownToWord.ps1 -Markdown ../testdocs/sample.md -TemplateConfig ../md-portal/templates/operations-report/template.json -Output ./review.docx -Finish
 
 # Finish the existing output without reading Markdown or regenerating figures.
 ./Convert-MarkdownToWord.ps1 -Finish ./review.docx

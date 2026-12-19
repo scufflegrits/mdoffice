@@ -42,7 +42,7 @@ To bring a pump into service:
 | P-102 | 55 kW | South hall |
 Table: Pump ratings
 
-![Request handoff](../example/images/request-handoff.png)
+![Request handoff](../assets/request-handoff.png)
 Figure: Request handoff
 
 # Design

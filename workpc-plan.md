@@ -27,7 +27,7 @@ These were reported in the earlier work PC notes on 2026-12-14 unless noted.
 - Both VS Code installations are present and `code` on PATH points to the system install. The user installed the user copy on 2026-12-15 and reports it works. The portal's actual **Open in VS Code** navigation still needs a check.
 - Both Word trial startup switches (`/a` and `/w`) left a blank Word window, did not open the trial copy, and failed to exit within 10 seconds. The unrelated document stayed open. Opening the saved copy manually showed `1` for every contents and exhibit-list page number, despite a stable five-page count.
 - The old formatting-fixture run rejected metadata and level four. This conflicts with the current repo, which supports seven levels and has `testdocs/`. Do not treat those failures as current-code results until the work PC revision is identified.
-- A local Word → Markdown → Word → Markdown smoke test passed on macOS using `md-word/Converted-Operations-Report.docx` and `-ExtractImages`. YAML metadata, two images, two table captions and two figure captions survived; md-word `-Check` returned no problems. Desktop Word rendering is not verified by that test.
+- A local Word → Markdown → Word → Markdown smoke test passed on macOS using a converted Operations Report and `-ExtractImages`. YAML metadata, two images, two table captions and two figure captions survived; md-word `-Check` returned no problems. Desktop Word rendering is not verified by that test.
 - Current development verification: the word-md Pester suite passes 73 tests, including review sidecar output, comment text/context anchors, and unmapped comments. This sidecar work is currently uncommitted and must be included in the selected work PC snapshot before validating it there.
 
 ## 0. Match the code before testing — blocking
@@ -72,13 +72,16 @@ Issue / next action:
 
 Run this after the work PC has the intended snapshot. This tests both directions on an existing project DOCX and checks that the output is accepted by md-word.
 
-- [ ] From the repo root, extract the sample and its images to a temporary folder:
+- [ ] From the repo root, convert the example to Word, then extract it and its images to a temporary folder:
 
   ```powershell
   $out = Join-Path $env:TEMP 'mdoffice-wordmd-roundtrip'
   New-Item -ItemType Directory -Force $out | Out-Null
+  pwsh ./md-word/Convert-MarkdownToWord.ps1 -Markdown ./testdocs/example.md `
+      -TemplateConfig ./md-portal/templates/operations-report/template.json `
+      -Output (Join-Path $out 'example.docx') -Force
   pwsh ./word-md/Convert-WordDocumentToMarkdown.ps1 `
-      ./md-word/Converted-Operations-Report.docx `
+      (Join-Path $out 'example.docx') `
       (Join-Path $out 'roundtrip.md') -ExtractImages -Force
   ```
 
@@ -126,7 +129,7 @@ Issue / next action:
 
 - [ ] Record total passes/failures and inspect `results.csv` for every failed row. Keep the results folder locally.
 - [ ] Verify current expected behavior: seven heading levels; 20 errors without the supplement and 19 with it for `should-stop.md`; the suite totals 51 cases across three templates.
-- [ ] If any earlier `md-word/format-tests` failures recur, record the exact checkout hash and output separately; do not merge old-fixture results with the current acceptance results.
+- [ ] If any earlier formatting-fixture failures recur, record the exact checkout hash and output separately; do not merge old-fixture results with the current acceptance results.
 
 ```text
 Result (passes/failures):

@@ -39,7 +39,7 @@ The features under "Requirements", in the order given under "Build order".
 - Handling future template changes. The target is the **current template only**. The user will deal with a new template when one arrives.
 - Making the extractor work on any template. The posted template is now the target: see "Templates as posted".
 - Everything under "Later" and "Out of scope".
-- The ZIP files, sample templates and line-level details of the code in this repository, if the development copy has moved past them.
+- The sample templates and line-level details of the code in this repository, if the development copy has moved past them.
 
 ## Why the tool exists
 
@@ -179,7 +179,7 @@ The footer shows a total that counts only its own part:
 **Default**
 
 - Support up to seven configured heading levels. The seventh is an md-word extension. Reject deeper headings and skipped appendix parents. The bundled templates default to `tocDepth` 5. The generator caps that default at the available heading and TOC mappings. Preserve explicit valid depths. Require a heading and entry style for every included level.
-- Recognize a typed heading number only when it has as many parts as the heading has levels: `3` for `#`, `3.2` for `##`, `3.2.1` for `###`. An optional final period is fine. This keeps the year in `## 2026 results`. `example/example.md` has a heading that tests this.
+- Recognize a typed heading number only when it has as many parts as the heading has levels: `3` for `#`, `3.2` for `##`, `3.2.1` for `###`. An optional final period is fine. This keeps the year in `## 2026 results`. `../testdocs/example.md` has a heading that tests this.
 - Treat appendix numbers the same way: `A.1` for `##`, `A.2.1` for `###`, and the letter in `# Appendix A: Error Codes`.
 - Typed numbers may be out of date. Word's number wins. Warn when they differ, without stopping, because it can also mean a real number was removed, as in `# 3 ways to install`.
 - Appendix tables and figures appear in the main lists after the body entries.
@@ -204,7 +204,7 @@ In a split document, appendices have their own list in the frontmatter. See "Spl
 
 **Default:** nothing but appendices may follow the first appendix.
 
-**Built in this repository, pending desktop Word verification.** The converter uses a dedicated multilevel list on the configured heading styles. Level 1 supplies `Appendix %1` with uppercase letters, followed by decimal descendants through `%1.%2.%3.%4.%5.%6.%7`. Heading references use the full paragraph number (`REF` with `\w`). The shared heading styles keep the same TOC levels. Caption fields use `STYLEREF` for the chapter and `SEQ` with `\s 1` for the number. Each appendix starts a section with chapter numbering, while landscape sections within it continue the count. Per-appendix footer totals remain part of the pagination milestone. See [the test example](format-tests/appendices.md).
+**Built in this repository, pending desktop Word verification.** The converter uses a dedicated multilevel list on the configured heading styles. Level 1 supplies `Appendix %1` with uppercase letters, followed by decimal descendants through `%1.%2.%3.%4.%5.%6.%7`. Heading references use the full paragraph number (`REF` with `\w`). The shared heading styles keep the same TOC levels. Caption fields use `STYLEREF` for the chapter and `SEQ` with `\s 1` for the number. Each appendix starts a section with chapter numbering, while landscape sections within it continue the count. Per-appendix footer totals remain part of the pagination milestone. See [the test example](../testdocs/appendix-order.md).
 
 ### 5. Captions, names and cross-references
 
@@ -361,7 +361,7 @@ Check how file share paths must be written to show up in the VS Code preview. Ma
 <!-- word-exclude-end -->
 ~~~
 
-- **The development copy already does this.** The user wrote the marker names from memory. If the converter uses different ones, keep those and tell the user, so this file and `example/example.md` can be corrected in the public repository.
+- **The development copy already does this.** The user wrote the marker names from memory. If the converter uses different ones, keep those and tell the user, so this file and `../testdocs/example.md` can be corrected in the public repository.
 - Everything between the markers is ignored: it is not converted, checked or counted in the numbering.
 
 **Default**
@@ -416,7 +416,7 @@ Table: Wide table
 - **Page numbers.** The `w:start` of `w:pgNumType`, `w:titlePg` and `w:type` are kept only on the first body section.
 - **Width.** Tables and images inside the markers use the landscape text width. The image height limit stays the same.
 - **Page breaks.** A `<!-- pagebreak -->` straight after a section break is ignored, because the section already starts a new page.
-- **Not yet confirmed in Word.** Pages on a Mac draws every page in one orientation, so it cannot show this. It has been checked only in the XML. Open `format-tests/all-formatting.md` converted, and check the landscape page, its header and footer, and the page numbers either side.
+- **Not yet confirmed in Word.** Pages on a Mac draws every page in one orientation, so it cannot show this. It has been checked only in the XML. Open `../testdocs/all-formatting.md` converted, and check the landscape page, its header and footer, and the page numbers either side.
 
 See `tests/Landscape.Tests.ps1`.
 
@@ -609,7 +609,7 @@ A version number means PowerShell can start Word. It does not prove that updatin
 - **When unsure, ask.** It makes a best guess and asks the person running it to confirm. The answers are saved in an answers file beside the JSON, so the next version of the same template asks only about what changed.
 - **Two ways to ask.** At the command line it asks as it goes. For md-portal it needs a mode that asks nothing: it returns its findings and open questions as JSON, and takes the answers back in a later run, for example with `-Answers`. The portal shows the questions on the page.
 - **Report gaps.** It lists the styles the template lacks, as template gaps, so a stand-in can be chosen. See "When something has no match in the template". It warns when the template breaks the structure in "Document structure and page numbers".
-- **Prove it before use.** A new template is not ready until `example/example.md` converts with it and the user has checked the result in Word.
+- **Prove it before use.** A new template is not ready until `../testdocs/example.md` converts with it and the user has checked the result in Word.
 - **Keep the original.** Keep the downloaded file and a hash of it beside the prepared copy. When a newer file is posted, compare the two and report what changed, such as styles removed or renamed and fields moved.
 
 **Not decided**
@@ -669,7 +669,7 @@ The parser collects included figures and calls `MermaidFigures.ps1` for linting 
   - MIT: cytoscape and its two layouts, dagre-d3-es, KaTeX, roughjs, marked, dayjs, khroma, stylis, @iconify/utils, @upsetjs/venn.js, @braintree/sanitize-url, es-toolkit, ts-dedent, @mermaid-js/parser, and langium and lodash-es through other packages
 
   Only a few notices survive in the minified file. mermaid-guides does not make the missing ones, because it does not ship the file; this project does, so it makes them. On the planning Mac, after `npm ci` in mermaid-guides, run an npm licence tool against that `package-lock.json`, over Mermaid 12.3.0's dependency tree only: the repository also installs Mermaid 11.16.1 and the Mermaid command-line tool. Write `THIRD-PARTY-NOTICES.txt` with each package, its version and licence text. For ELK under EPL-2.0, the notice must also say where its source code can be found. The user approved this bundle, with these licences, on 2026-12-13.
-- **Diagrams follow the mermaid-guides standard.** That means its templates, its light palette, and each diagram's settings in its own front matter. Every sample diagram in this repository, in the README, `example/` and `format-tests/`, must pass its linter with no MUST findings.
+- **Diagrams follow the mermaid-guides standard.** That means its templates, its light palette, and each diagram's settings in its own front matter. Every sample diagram in this repository, in the README and `../testdocs/`, must pass its linter with no MUST findings.
 - **The linter runs on the project's own Python.** That is Python 3.12.16, the same for every tool here; see `../python-runtime.md`. mermaid-guides commit `267e3cd` made `lint_mermaid.py` run on Python 3.9 or later, and its toolchain is tested on 3.12.16 and 3.13.5.
 - **PNG first.** Put each diagram in Word as a PNG. Storing an SVG as well, with the PNG as a fallback for older readers, may come later.
 - **Diagrams live in the Markdown.** VS Code at work shows Mermaid blocks in the Markdown preview, but not separate `.mmd` files. So the converter reads only fenced blocks, not `.mmd` files.
@@ -753,7 +753,7 @@ The parser collects included figures and calls `MermaidFigures.ps1` for linting 
   - a 2x PNG getting the same size in Word as a 1x picture
   - no browser started for a document with no diagrams
 - Tests with a real browser carry `-Tag Browser` and are skipped when no browser is found.
-- `format-tests/all-formatting.md` gains:
+- `../testdocs/all-formatting.md` gains:
   - a captioned diagram
   - one inside a step
   - one inside landscape markers
@@ -861,7 +861,7 @@ install-server.md, line 42: No table, figure or heading is named 'required-port'
 
 ### Markdown coverage
 
-**Decided.** `format-tests/all-formatting.md` must convert, and `format-tests/should-stop.md` must report every problem listed in `format-tests/README.md`.
+**Decided.** `../testdocs/all-formatting.md` must convert, and `../testdocs/should-stop.md` must report every problem listed in `../testdocs/README.md`.
 
 **Default.** This is how each kind of Markdown is treated, beyond what is described above. If the development copy already handles one differently, tell the user before changing it.
 
@@ -886,7 +886,7 @@ install-server.md, line 42: No table, figure or heading is named 'required-port'
 
 | Gap | Example | Fix |
 | --- | --- | --- |
-| The converter does not support the Markdown | A kind of list it has never handled | Update the converter and its tests, including the files in `format-tests/` |
+| The converter does not support the Markdown | A kind of list it has never handled | Update the converter and its tests, including the files in `../testdocs/` |
 | The template has no style for it | `Warning:` is supported, but the template has no warning style | Ask the group that owns the templates to add the style, then update the JSON |
 
 - The message must say which gap it is, so the engineer knows it is not a mistake in their document. For example: "The template 'misc' has no style for warnings. Ask the template owners to add one."
@@ -908,7 +908,7 @@ install-server.md, line 42: No table, figure or heading is named 'required-port'
 - Offer a machine-readable result for the portal, such as JSON with `file`, `line` and `message` for each problem. Use a different exit code for "problems found" than for "the check itself failed".
 - The finishing step should also be able to run by itself on an existing Word file, because the portal runs it as a separate step.
 
-**Built in this repository, for comparison.** The converter here has `-Check`. It prints `{"problems": [{"file", "line", "message"}]}` and exits with 0, 2 for problems, or 1 when the check could not run. Document problems are collected with `Add-Problem` instead of thrown; setup problems, such as a broken template, still stop at once. A table whose header is wrong is reported once, not once per row. A conversion with problems lists them all and creates nothing. It checked 80,000 words in 0.3 seconds, against 2 seconds for a full conversion. See `tests/Check.Tests.ps1`. It also stops on underlined headings, horizontal lines, footnotes, HTML tags and unknown comments, in text, headings and table cells, instead of passing them through as text. Web and email addresses in angle brackets, and anything inside backticks, are not mistaken for HTML. See `format-tests/README.md` for expected cases.
+**Built in this repository, for comparison.** The converter here has `-Check`. It prints `{"problems": [{"file", "line", "message"}]}` and exits with 0, 2 for problems, or 1 when the check could not run. Document problems are collected with `Add-Problem` instead of thrown; setup problems, such as a broken template, still stop at once. A table whose header is wrong is reported once, not once per row. A conversion with problems lists them all and creates nothing. It checked 80,000 words in 0.3 seconds, against 2 seconds for a full conversion. See `tests/Check.Tests.ps1`. It also stops on underlined headings, horizontal lines, footnotes, HTML tags and unknown comments, in text, headings and table cells, instead of passing them through as text. Web and email addresses in angle brackets, and anything inside backticks, are not mistaken for HTML. See `../testdocs/README.md` for expected cases.
 
 ### Gaps seen in the older snapshot
 
@@ -927,7 +927,7 @@ Check whether the development copy still has these. Each one produced a wrong do
 - Code written with double backticks, such as ``` ``a ` b`` ```, came out wrong, with backticks left over. Fixed in this repository.
 - Lone asterisks were read as italics: in `2 * 3 * 4` the asterisks disappeared and the 3 became italic. In standard Markdown an asterisk with a space on both sides is plain text. Fixed in this repository.
 
-These were found by opening the output of `format-tests/all-formatting.md` and `example/example.md` in Pages on a Mac, which draws the page much as Word does. Opening the output is worth doing after every change: the tests check the XML, and none of these produced an error.
+These were found by opening the output of `../testdocs/all-formatting.md` and `../testdocs/example.md` in Pages on a Mac, which draws the page much as Word does. Opening the output is worth doing after every change: the tests check the XML, and none of these produced an error.
 
 ## Out of scope
 
@@ -978,7 +978,7 @@ Try the appendix page numbers early. They depend most on how the template is bui
 - Add tests for each feature, including the error cases. The snapshot uses Pester and PSScriptAnalyzer through `Invoke-Checks.ps1`. Use whatever the development copy has now.
 - Tests can inspect the XML, but they cannot prove how Word displays it. After each feature, ask the user to open the result in desktop Word, update the fields and compare it with the template.
 - On a Mac, `tools/pages-preview.sh` turns a converted file into page pictures through Pages. It is closer to Word than reading the XML, but not the same. See `tools/README.md`.
-- `example/example.md` uses the formatting engineers need most, and `example/README.md` lists what the Word file should show. Use it as the main end-to-end test. `format-tests/` covers every other variation, plus mistakes that must be reported. Parts will fail until their features exist, so use the list to track progress. Keep both up to date as features are added.
+- `../testdocs/example.md` uses the formatting engineers need most, and `../testdocs/README.md` lists what the Word file should show. Use it as the main end-to-end test. The other files in `../testdocs/` cover every other variation, plus mistakes that must be reported. Parts will fail until their features exist, so use the list to track progress. Keep both up to date as features are added.
 - Use made-up content in tests and samples.
 - Record what was tested, and how, in `../test-matrix.md`.
 - Every tool here is planned to run on one known Python, 3.12.16. See `../python-runtime.md`; build it only when the user asks.

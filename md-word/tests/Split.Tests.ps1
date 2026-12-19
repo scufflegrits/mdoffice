@@ -46,7 +46,7 @@ BeforeAll {
 
 Describe 'Split documents' {
     It 'joins the parts in the order listed, with names and images working across them' {
-        Copy-Item (Join-Path $PSScriptRoot '../assets/request-handoff.png') $TestDrive
+        Copy-Item (Join-Path $PSScriptRoot '../../testdocs/assets/request-handoff.png') $TestDrive
         $main = New-SplitDocument @('b/second.md', 'a/first.md') @{
             'a/first.md' = "# Third`n`nBack to [@first].`n"
             'b/second.md' = "# First`n`nSee [@a-picture] and [@third].`n`n![Pic](images/pic.png)`nFigure: A picture`n"

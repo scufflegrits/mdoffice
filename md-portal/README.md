@@ -70,20 +70,20 @@ The first time on a PC, set up the project's Python. In PowerShell 7, from the p
 
 Click **Quit** on the page to stop it. Closing the browser leaves it running. Starting it again only opens the page again.
 
-To try it with the converter in this repository, click **Try the example document**. It selects [`../md-word/sample.md`](../md-word/sample.md).
+To try it with the converter in this repository, click **Try the example document**. It selects [`../testdocs/sample.md`](../testdocs/sample.md).
 
 To see every outcome without converting anything, open [`ui/index.html`](ui/index.html) straight from disk. The dark bar at the top chooses which outcome to pretend happened.
 
 ## Settings
 
-The portal looks for `../md-word/Convert-MarkdownToWord.ps1`, `../word-md/Convert-WordDocumentToMarkdown.ps1`, `templates/` and `../md-word/sample.md`, the example document. To use others, create `config.json` beside `server.py`. Git ignores it.
+The portal looks for `../md-word/Convert-MarkdownToWord.ps1`, `../word-md/Convert-WordDocumentToMarkdown.ps1`, `templates/` and `../testdocs/sample.md`, the example document. To use others, create `config.json` beside `server.py`. Git ignores it.
 
 ~~~json
 {
   "converter": "C:/Tools/md-word/Convert-MarkdownToWord.ps1",
   "wordMdConverter": "C:/Tools/word-md/Convert-WordDocumentToMarkdown.ps1",
   "templates": "C:/Tools/templates",
-  "example": "C:/Tools/md-word/example/example.md"
+  "example": "C:/Tools/testdocs/example.md"
 }
 ~~~
 

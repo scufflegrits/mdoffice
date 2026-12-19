@@ -10,7 +10,7 @@ Describe 'Images' {
     It 'stores a picture used several times only once' {
         $folder = Join-Path $TestDrive 'repeat'
         New-Item -ItemType Directory $folder | Out-Null
-        Copy-Item -Recurse (Join-Path $PSScriptRoot '../assets') $folder
+        Copy-Item -Recurse (Join-Path $PSScriptRoot '../../testdocs/assets') $folder
         # The same picture three times, once through a second path, plus one different picture.
         Copy-Item (Join-Path $folder 'assets/request-handoff.png') (Join-Path $folder 'assets/same picture.png')
         $markdown = Join-Path $folder 'doc.md'
@@ -56,7 +56,7 @@ Describe 'Page-aware figure limits' {
         $data.template = Join-Path (Split-Path $Config) $data.template
         $data.maxImageWidthInches = $Limit
         $data | ConvertTo-Json -Depth 8 | Set-Content "$folder/test.json"
-        Copy-Item "$PSScriptRoot/../assets/request-handoff.png" "$folder/wide.png"
+        Copy-Item "$PSScriptRoot/../../testdocs/assets/request-handoff.png" "$folder/wide.png"
         @'
 ---
 title: Sizing

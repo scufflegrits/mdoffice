@@ -19,7 +19,7 @@ Use the [work-PC checklist](work-pc-checks.md) and [acceptance documents](testdo
 
 ## Current development
 
-1. **Appendices — implemented, pending Word verification.** The converter assigns letters by order and restarts captions and chapter page numbers. Regression tests cover the former “Section 5” error and swapped appendix files. Check the [appendix example](md-word/format-tests/appendices.md) in Word after updating fields. Verify that the contents and footer both show the chapter prefix.
+1. **Appendices — implemented, pending Word verification.** The converter assigns letters by order and restarts captions and chapter page numbers. Regression tests cover the former “Section 5” error and swapped appendix files. Check the [appendix example](testdocs/appendix-order.md) in Word after updating fields. Verify that the contents and footer both show the chapter prefix.
 2. **Table layout — implemented, pending Word verification.** Columns follow their longest cell, and each gets room for its longest word, so addresses and code names do not break mid-word. A long table repeats its header row, never splits a row, and keeps its caption, header row and first row together. Compare a short identifier column with a long description column in portrait and landscape, and a table that runs onto a second page. See [the md-word guide](md-word/README.md#long-tables).
 3. **Draft checkbox — implemented.** The portal can add a DRAFT watermark for a review copy. Documents marked `status: draft` always retain their watermark.
 4. **Word to Markdown (`word-md`) — in progress.** The goal is that a DOCX made by md-word converts back to Markdown that md-word accepts, without losing meaning.

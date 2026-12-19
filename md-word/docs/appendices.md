@@ -50,7 +50,7 @@ appendices:
 
 Begin `routes.md` with `# Routes` and `codes.md` with `# Codes`. The list tells the converter which files are appendices. Each file has one top-level heading. Only the main file contains document metadata.
 
-For an example you can run without creating new files, select `example/split-document/architecture.md` in the portal.
+For an example you can run without creating new files, select `testdocs/split-example/architecture.md` in the portal.
 
 # Check the numbering
 
@@ -85,7 +85,7 @@ In desktop Word, update the contents, both exhibit lists and the reference field
 
 The desk records a request, checks the information and assigns an owner. Refer to [@review-steps] for the checks before assignment.
 
-![The desk logs the request, confirms the details and routes it to an owner.](../assets/request-handoff.png)
+![The desk logs the request, confirms the details and routes it to an owner.](../../testdocs/assets/request-handoff.png)
 Figure: Request route
 
 | Stage | Check |

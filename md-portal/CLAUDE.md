@@ -136,7 +136,7 @@ templates/
 - Open a problem with VS Code's `--goto file:line` option. Run `Code.exe` itself. The `code` command on Windows is a batch file, which is harder to call safely.
 - The page sends only the number of the problem. The server looks up the file from its latest check, so the page cannot ask for any other file.
 - **Decided.** **Try the example document** selects the included example straight away, without opening a window. Every release must include the example and its images.
-- The example must always convert with the converter it ships with, because it is the first thing a new engineer tries. That is `../md-word/sample.md` for now. Once the converter handles `../md-word/example/example.md`, change the default in `server.py` to that file.
+- The example must always convert with the converter it ships with, because it is the first thing a new engineer tries. That is `../testdocs/sample.md`.
 - Saving to the example's own folder needs permission to write there. If the portal is installed somewhere engineers cannot write to, ask the user where its Word file should go.
 
 ### Starting and stopping

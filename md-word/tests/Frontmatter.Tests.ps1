@@ -4,14 +4,14 @@
 BeforeAll {
     $script:Converter = Join-Path $PSScriptRoot '../Convert-MarkdownToWord.ps1'
     $script:Config = Join-Path $PSScriptRoot '../../md-portal/templates/operations-report/template.json'
-    $script:Body = (Get-Content -Raw (Join-Path $PSScriptRoot '../sample.md')) -replace '(?s)\A---.*?\n---\r?\n', ''
+    $script:Body = (Get-Content -Raw (Join-Path $PSScriptRoot '../../testdocs/sample.md')) -replace '(?s)\A---.*?\n---\r?\n', ''
     $script:Header = "---`ntitle: Service Request Intake`nrelease: 1.0`nmarking: Internal Use Only`n---`n"
 
     # Writes a document beside the sample's images, converts it, and returns the error or the text of the result.
     function script:Convert-Test([string] $Text, [string] $Metadata, [hashtable] $Arguments = @{}, [string] $ConfigPath = $script:Config) {
         $folder = Join-Path $TestDrive ([guid]::NewGuid())
         New-Item -ItemType Directory $folder | Out-Null
-        Copy-Item -Recurse (Join-Path $PSScriptRoot '../assets') $folder
+        Copy-Item -Recurse (Join-Path $PSScriptRoot '../../testdocs/assets') $folder
         $markdown = Join-Path $folder 'doc.md'
         [IO.File]::WriteAllText($markdown, $Text, [Text.UTF8Encoding]::new($false))
         if ($Metadata) { Set-Content -LiteralPath (Join-Path $folder 'doc.metadata.json') $Metadata }

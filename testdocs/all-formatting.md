@@ -1,16 +1,9 @@
 ---
 title: Formatting Test
+release: 1.0
 document_number: DOC-0002
 marking: Example Only
-signatures:
-  - role: Prepared by
-    name: Example Author
-revisions:
-  - revision: "1.0"
-    date: 2026-12-12
-    affected: All
-    change: Initial release
-    author: Example Author
+prepared_by: Example Author
 ---
 
 # Text
@@ -119,7 +112,7 @@ Starts at four:
    | Cables | 4 |
    Table: Table inside a step
 
-   ![Three boxes in a row](../example/images/request-handoff.png)
+   ![Three boxes in a row](assets/request-handoff.png)
    Figure: Figure inside a step
 
 4. This is still step 4.
@@ -187,9 +180,9 @@ Table: One column
 
 # Images
 
-![The alt text becomes the caption](../example/images/request-handoff.png)
+![The alt text becomes the caption](assets/request-handoff.png)
 
-![Space in the name](<../example/images/exception route.png> "Image title")
+![Space in the name](<assets/exception route.png> "Image title")
 Figure: Path in angle brackets
 
 ![Defined at the end of the file][route]
@@ -244,7 +237,7 @@ Table: Landscape table
 This heading starts a new page.
 
 [site]: https://example.com/defined
-[route]: ../example/images/exception%20route.png
+[route]: assets/exception%20route.png
 
 # Mermaid figures
 
