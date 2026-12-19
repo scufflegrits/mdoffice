@@ -288,6 +288,21 @@ Text.
         $stray.Text | Should -Match 'The table needs a Table: caption immediately below it'
     }
 
+    It 'reads a word in capitals in an uncaptioned heading as a placeholder for any name' {
+        $settings = Get-Content -Raw $Config | ConvertFrom-Json -AsHashtable
+        $settings.uncaptionedTables[0].heading = 'COMPANY Referenced Documents'
+        $placeholderConfig = Join-Path (Split-Path $Config) 'placeholder-heading.json'
+        Set-Content -LiteralPath $placeholderConfig -Value ($settings | ConvertTo-Json -Depth 20)
+        $table = "`n`n| Section | Document |`n| --- | --- |`n| 1 | EX-1 |`n"
+        foreach ($heading in 'Acme Systems Referenced Documents', 'COMPANY Referenced Documents', 'Unrelated Documents') {
+            $markdown = Join-Path $TestDrive "placeholder-$([guid]::NewGuid()).md"
+            [IO.File]::WriteAllText($markdown, "---`ntitle: T`n---`n# Supplementary Information`n`n## $heading$table", [Text.UTF8Encoding]::new($false))
+            $output = & pwsh -NoProfile -File $Converter -Markdown $markdown -TemplateConfig $placeholderConfig -NoReviewFile -Check 2>&1
+            $expected = if ($heading -eq 'Unrelated Documents') { 2 } else { 0 }
+            $LASTEXITCODE | Should -Be $expected -Because "$heading`: $output"
+        }
+    }
+
     It 'keeps the template''s contents and list fields and its opening page numbers' {
         $Result.Document | Should -Match 'TOC \\h \\z \\t &quot;Caption Figure&quot; \\c|TOC \\h \\z \\t "Caption Figure" \\c'
         $Result.Document | Should -Match 'Appendix A Heading 1,1'

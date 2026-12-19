@@ -2147,7 +2147,18 @@ for ($i = 0; $i -lt $lines.Length; $i++) {
             $plainTable = $null
             if ($config.PSObject.Properties['uncaptionedTables'] -and $config.uncaptionedTables) {
                 $section = $blocks | Where-Object { $_.Kind -eq 'heading' } | Select-Object -Last 1
-                if ($section) { $plainTable = @($config.uncaptionedTables) | Where-Object { (ConvertTo-ReferenceName $_.heading) -eq $section.Name } | Select-Object -First 1 }
+                if ($section) {
+                    $plainTable = @($config.uncaptionedTables) | Where-Object { (ConvertTo-ReferenceName $_.heading) -eq $section.Name } | Select-Object -First 1
+                    # A word in capitals in the template's heading is a placeholder, as in "COMPANY Referenced
+                    # Documents", so it matches whatever name the writer put there.
+                    if (-not $plainTable) {
+                        $plainTable = @($config.uncaptionedTables) | Where-Object {
+                            $parts = @(($_.heading -split '\s+') | ForEach-Object {
+                                if ($_ -cmatch '^\p{Lu}{3,}$') { '[\p{L}\p{Nd}-]+' } else { [regex]::Escape((ConvertTo-ReferenceName $_)) } } | Where-Object { $_ })
+                            $section.Name -match "^$($parts -join '-')$"
+                        } | Select-Object -First 1
+                    }
+                }
             }
             if ($plainTable) {
                 if ($tableOk) {
