@@ -1,0 +1,6 @@
+{
+  "name": "Miscellaneous Document",
+  "converter": "md-word",
+  "config": "template.json",
+  "cover": "cover.png"
+}

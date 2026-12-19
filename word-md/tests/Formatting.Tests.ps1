@@ -5,7 +5,7 @@ BeforeDiscovery {
 BeforeAll {
     . (Join-Path $PSScriptRoot 'TestDocx.ps1')
     $script:MdWord = Join-Path $script:RepoRoot 'md-word/Convert-MarkdownToWord.ps1'
-    $script:Config = Join-Path $script:RepoRoot 'md-portal/templates/operations-report/template.json'
+    $script:Config = Join-Path $script:RepoRoot 'testdocs/templates/operations-report/template.json'
 
     function Get-Run([string] $Text, [string] $RPr = '') {
         "<w:r>$(if ($RPr) { "<w:rPr>$RPr</w:rPr>" })<w:t xml:space=""preserve"">$([Security.SecurityElement]::Escape($Text))</w:t></w:r>"

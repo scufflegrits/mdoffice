@@ -15,8 +15,10 @@ The rule they test: **every kind of Markdown either converts correctly or stops 
 | [`appendix-order.md`](appendix-order.md) | Appendix letters before and after moving an appendix, in desktop Word. See [below](#appendix-ordermd). | Converts |
 | [`split-document/main.md`](split-document/main.md) | A split document for the tests and round trips | Converts |
 | [`split-example/architecture.md`](split-example/architecture.md) | The split document the [split-document guide](../md-word/docs/split-documents.md) walks through | Converts |
-| [`posted/example.md`](posted/example.md) | A document for the made-up [posted template](../md-word/posted-sample/README.md) | Converts with that template |
+| [`posted/example.md`](posted/example.md) | A document for posted templates: the made-up [sample](../md-word/posted-sample/README.md) and the CDRL and Misc templates in the portal. Its frontmatter has only the fields all three share, so each template leaves its own other fields blank, with a warning. | Converts with that template |
 | [`should-stop.md`](should-stop.md), [`invalid-headings.md`](invalid-headings.md), [`invalid-metadata.md`](invalid-metadata.md) | Mistakes that must each be reported. See [below](#expected-problems). | Stops, creating nothing |
+
+[`templates/`](templates/) holds the three made-up templates the tests use: Operations Report, Procedure Guide and Technical Memo. The portal itself shows the posted templates in `../md-portal/templates/`.
 
 [`Test-WorkPC.ps1`](Test-WorkPC.ps1) runs the acceptance documents against all three bundled templates.
 
@@ -95,7 +97,7 @@ For each template the runner checks four invalid conversions. Every error must i
 
 ### Portal and editor
 
-Choose Operations Report. Check the invalid file and use **Open in VS Code** on the level-eight heading. Expect line 42 in this folder's `should-stop.md`. Compare the user, system and PATH entries in the work PC checklist. The portal prefers the user executable, then the system executable. The supplement checkbox is available only when the portal template has its own supplement installed.
+Start the portal with the made-up templates, `python server.py --templates ../testdocs/templates` from `md-portal`, and choose Operations Report. Check the invalid file and use **Open in VS Code** on the level-eight heading. Expect line 42 in this folder's `should-stop.md`. Compare the user, system and PATH entries in the work PC checklist. The portal prefers the user executable, then the system executable. The supplement checkbox is available only when the portal template has its own supplement installed.
 
 Convert `operations.md` with Draft checked, saving outside this folder. Verify the watermark stays behind the two diagrams.
 

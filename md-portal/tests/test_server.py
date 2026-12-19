@@ -67,7 +67,7 @@ class PortalTest(unittest.TestCase):
         portal_server.ask = lambda *_: self.picks.pop(0)
         self.addCleanup(setattr, portal_server, 'ask', original)
 
-        self.portal = portal_server.Portal(MD_WORD / 'Convert-MarkdownToWord.ps1', HERE / 'templates',
+        self.portal = portal_server.Portal(MD_WORD / 'Convert-MarkdownToWord.ps1', HERE.parent / 'testdocs' / 'templates',
                                            HERE.parent / 'testdocs' / 'sample.md', Path(temporary.name) / 'settings')
         self.server = portal_server.Server(self.portal)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -254,7 +254,7 @@ class PortalTest(unittest.TestCase):
 
     def test_explains_when_the_check_cannot_run(self):
         templates = self.folder / 'templates'
-        shutil.copytree(HERE / 'templates', templates)
+        shutil.copytree(HERE.parent / 'testdocs' / 'templates', templates)
         (templates / 'operations-report' / 'template.json').write_text('{ "template": "missing.docx" }', encoding='utf-8')
         self.portal.templates_folder = templates
         self.assertIn('missing.docx', self.call('checkMarkdown', **self.choose())['error'])
@@ -320,7 +320,7 @@ class PortalTest(unittest.TestCase):
 
     def test_skips_a_broken_template_and_keeps_the_rest(self):
         templates = self.folder / 'templates'
-        shutil.copytree(HERE / 'templates', templates)
+        shutil.copytree(HERE.parent / 'testdocs' / 'templates', templates)
         (templates / 'technical-memo' / 'template.json').unlink()
         self.portal.templates_folder = templates
         setup = self.call('start')['result']
@@ -433,7 +433,7 @@ class SupplementTest(unittest.TestCase):
 
     def test_tile_knows_about_a_supplement(self):
         with tempfile.TemporaryDirectory() as folder:
-            shutil.copytree(HERE / 'templates', Path(folder) / 'templates')
+            shutil.copytree(HERE.parent / 'testdocs' / 'templates', Path(folder) / 'templates')
             report = Path(folder) / 'templates' / 'operations-report'
             shutil.copy(MD_WORD / 'supplement-sample' / 'supplement.json', report)
             shutil.copy(MD_WORD / 'supplement-sample' / 'supplement.docx', report)
@@ -447,7 +447,7 @@ class SupplementCheckTest(unittest.TestCase):
     def test_check_result_says_what_the_supplement_changes(self):
         with tempfile.TemporaryDirectory() as folder:
             templates = Path(folder) / 'templates'
-            shutil.copytree(HERE / 'templates', templates)
+            shutil.copytree(HERE.parent / 'testdocs' / 'templates', templates)
             for name in ('supplement.json', 'supplement.docx'):
                 shutil.copy(MD_WORD / 'supplement-sample' / name, templates / 'operations-report')
             document = Path(folder) / 'doc.md'
@@ -465,7 +465,7 @@ class SupplementCheckTest(unittest.TestCase):
     def test_clearing_use_supplement_leaves_it_out(self):
         with tempfile.TemporaryDirectory() as folder:
             templates = Path(folder) / 'templates'
-            shutil.copytree(HERE / 'templates', templates)
+            shutil.copytree(HERE.parent / 'testdocs' / 'templates', templates)
             for name in ('supplement.json', 'supplement.docx'):
                 shutil.copy(MD_WORD / 'supplement-sample' / name, templates / 'operations-report')
             document = Path(folder) / 'doc.md'
@@ -486,7 +486,7 @@ class SupplementCheckTest(unittest.TestCase):
             self.assertNotIn('NoSupplement', plain)
 
     def test_a_converter_without_the_switch_says_so(self):
-        portal = portal_server.Portal(MD_WORD / 'Convert-MarkdownToWord.ps1', HERE / 'templates', HERE.parent / 'testdocs' / 'sample.md', Path('unused'))
+        portal = portal_server.Portal(MD_WORD / 'Convert-MarkdownToWord.ps1', HERE.parent / 'testdocs' / 'templates', HERE.parent / 'testdocs' / 'sample.md', Path('unused'))
         portal.templates = {'t': {'supplement': True, 'config': Path('template.json')}}
         portal.parameters = ['Check']
         with self.assertRaisesRegex(portal_server.Problem, 'cannot leave out the template supplement'):

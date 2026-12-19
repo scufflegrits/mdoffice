@@ -137,7 +137,7 @@ Describe 'Preparing a posted template' {
 
     It 'finds the headings whose sample tables have no caption, and their cell styles' {
         $plain = @($Prepared.Config.uncaptionedTables)
-        $plain.heading | Should -Be @('Referenced Documents', 'Abbreviations and Acronyms')
+        $plain.heading | Should -Be @('Government Referenced Documents', 'Abbreviations and Acronyms')
         $plain[0].headerCell | Should -Be 'ReferenceTableText'
         $plain[0].cell | Should -Be 'ReferenceTableText'
     }

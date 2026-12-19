@@ -28,7 +28,7 @@ Describe 'Word review comments' {
         $review.comments[0].unmappedReason | Should -BeNullOrEmpty
 
         $mdWord = Join-Path $script:RepoRoot 'md-word/Convert-MarkdownToWord.ps1'
-        $config = Join-Path $script:RepoRoot 'md-portal/templates/operations-report/template.json'
+        $config = Join-Path $script:RepoRoot 'testdocs/templates/operations-report/template.json'
         $markdown = "---`ntitle: Comments`nrelease: 1.0`nmarking: Internal`n---`n`n" + $result.Markdown
         [IO.File]::WriteAllText($result.Path, $markdown, [Text.UTF8Encoding]::new($false))
         $check = & pwsh -NoProfile -File $mdWord -Markdown $result.Path -TemplateConfig $config -ReviewFile $sidecar -Check | ConvertFrom-Json
@@ -170,7 +170,7 @@ Describe 'Word review comments' {
             $markdown = "---`ntitle: Threads`nrelease: 1.0`nmarking: Example`n---`n`n" + ($result.Markdown -replace '(?s)^---.*?---\s*', '')
             [IO.File]::WriteAllText($result.Path, $markdown)
             $mdWord = Join-Path $PSScriptRoot '../../md-word/Convert-MarkdownToWord.ps1'
-            $config = Join-Path $PSScriptRoot '../../md-portal/templates/operations-report/template.json'
+            $config = Join-Path $PSScriptRoot '../../testdocs/templates/operations-report/template.json'
             $check = (& pwsh -NoProfile -File $mdWord $result.Path $config -Check) -join "`n" | ConvertFrom-Json
             $check.problems | Should -BeNullOrEmpty
             $check.review.file | Should -Match '\.review\.yaml$'

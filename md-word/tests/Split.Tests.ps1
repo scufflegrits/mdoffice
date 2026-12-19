@@ -2,7 +2,7 @@
 
 BeforeAll {
     $script:Converter = Join-Path $PSScriptRoot '../Convert-MarkdownToWord.ps1'
-    $script:Config = Join-Path $PSScriptRoot '../../md-portal/templates/operations-report/template.json'
+    $script:Config = Join-Path $PSScriptRoot '../../testdocs/templates/operations-report/template.json'
 
     # Writes a main file that lists its parts, and the parts, in a new folder. Returns the main file's path.
     function script:New-SplitDocument([string[]] $Sections, [hashtable] $Parts, [string] $MainBody = '', [string] $Extra = '') {

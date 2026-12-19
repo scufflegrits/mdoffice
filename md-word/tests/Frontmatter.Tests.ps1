@@ -3,7 +3,7 @@
 
 BeforeAll {
     $script:Converter = Join-Path $PSScriptRoot '../Convert-MarkdownToWord.ps1'
-    $script:Config = Join-Path $PSScriptRoot '../../md-portal/templates/operations-report/template.json'
+    $script:Config = Join-Path $PSScriptRoot '../../testdocs/templates/operations-report/template.json'
     $script:Body = (Get-Content -Raw (Join-Path $PSScriptRoot '../../testdocs/sample.md')) -replace '(?s)\A---.*?\n---\r?\n', ''
     $script:Header = "---`ntitle: Service Request Intake`nrelease: 1.0`nmarking: Internal Use Only`n---`n"
 
@@ -112,7 +112,7 @@ Describe 'Optional cover details' {
         @{ Name = 'technical-memo' }
         @{ Name = 'procedure-guide' }
     ) {
-        $folder = Join-Path $PSScriptRoot "../../md-portal/templates/$Name"
+        $folder = Join-Path $PSScriptRoot "../../testdocs/templates/$Name"
         $generated = Join-Path $TestDrive "$Name.json"
         & "$PSScriptRoot/../New-WordTemplateConfig.ps1" -Template "$folder/template.docx" -Output $generated
         $tags = (Get-Content -Raw $generated | ConvertFrom-Json).metadataTags

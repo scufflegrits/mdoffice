@@ -1,9 +1,6 @@
 ---
 title: Pump Station Upgrade
 document_number: EX-1004
-report: R017
-information_category: General
-distribution: Project team
 point_of_contact: Sam Example, 555-0100
 copyright_year: '2026'
 revisions:
@@ -63,7 +60,7 @@ Table: Valve settings
 
 # Supplementary Information
 
-## Referenced Documents
+## Government Referenced Documents
 
 | Document | Title |
 | --- | --- |

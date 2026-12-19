@@ -2,7 +2,7 @@
 
 BeforeAll {
     $script:Converter = Join-Path $PSScriptRoot '../Convert-MarkdownToWord.ps1'
-    $script:Config = Join-Path $PSScriptRoot '../../md-portal/templates/operations-report/template.json'
+    $script:Config = Join-Path $PSScriptRoot '../../testdocs/templates/operations-report/template.json'
     $script:Header = "---`ntitle: A`nrelease: 1.0`nmarking: B`n---`n"
 
     # Runs the converter in its own PowerShell, so the exit code is real. Returns the exit code, output and folder.

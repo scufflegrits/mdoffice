@@ -1,0 +1,238 @@
+{
+  "template": "template.docx",
+  "posted": {
+    "file": "posted.docx",
+    "sha256": "b70fd2df9f9a36230a7cb5f387076b386302f5a322b1a549c9272cdfa7de6216"
+  },
+  "layout": "posted",
+  "metadataTags": {
+    "title": "mdword:title",
+    "document_number": "mdword:document_number",
+    "revision": "mdword:revision",
+    "release_date": "mdword:release_date",
+    "cdrl": "mdword:cdrl",
+    "marking_category": "mdword:marking_category",
+    "distribution_statement": "mdword:distribution_statement",
+    "point_of_contact": "mdword:point_of_contact",
+    "cage_code": "mdword:cage_code",
+    "copyright_year": "mdword:copyright_year"
+  },
+  "requiredFields": [
+    "title"
+  ],
+  "derivedFields": {
+    "revision": "revision",
+    "release_date": "date"
+  },
+  "bookmarks": {
+    "contents": "ContentsStart",
+    "tables": "TablesStart",
+    "figures": "FiguresStart",
+    "body": "BodyStart"
+  },
+  "indexes": {
+    "contents": "TOC \\o \"1-6\" \\h \\z \\t \"Heading 1 Appendix B,1,Heading 1 Appendix C,1,Heading 1 Appendix D,1,Heading 1 Appendix E,1,Heading 1 Appendix F,1,Heading 1 Appendix G,1,Heading 1 Appendix H,1,Heading 1 Appendix I,1\"",
+    "tables": "TOC \\h \\z \\c \"Table\"",
+    "figures": "TOC \\t \"Caption - Figure\" \\c"
+  },
+  "styles": {
+    "body": "BodyText",
+    "headings": [
+      "Heading1",
+      "Heading2",
+      "Heading3",
+      "Heading4",
+      "Heading5",
+      "Heading6",
+      "Heading7"
+    ],
+    "bullet": [
+      "Bullet1Dot",
+      "Bullet2Dash",
+      "Bullet3ClearDot"
+    ],
+    "steps": [
+      "Bullet1Number"
+    ],
+    "image": "Figure",
+    "cell": "TableText10",
+    "headerCell": "TableText10BoldCentered",
+    "tableCaption": "Caption-Table",
+    "figureCaption": "Caption-Figure",
+    "tocEntries": [
+      "TOC1",
+      "TOC2",
+      "TOC3",
+      "TOC4",
+      "TOC5",
+      "TOC6",
+      "TOC7"
+    ],
+    "exhibitEntries": "TableofFigures",
+    "link": "Hyperlink"
+  },
+  "tocDepth": 6,
+  "repeatTableHeader": true,
+  "captions": {
+    "table": {
+      "label": "Table",
+      "position": "above"
+    },
+    "figure": {
+      "label": "Figure",
+      "position": "below"
+    },
+    "numbering": "chapter",
+    "chapterSeparator": "‑",
+    "titleSeparator": "  "
+  },
+  "tables": {
+    "layout": "content",
+    "properties": "<w:tblPr xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:jc w:val=\"center\" /><w:tblBorders><w:top w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"auto\" /><w:left w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"auto\" /><w:bottom w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"auto\" /><w:right w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"auto\" /><w:insideH w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"auto\" /><w:insideV w:val=\"single\" w:sz=\"6\" w:space=\"0\" w:color=\"auto\" /></w:tblBorders><w:tblLook w:val=\"0000\" w:firstRow=\"0\" w:lastRow=\"0\" w:firstColumn=\"0\" w:lastColumn=\"0\" w:noHBand=\"0\" w:noVBand=\"0\" /></w:tblPr>"
+  },
+  "appendices": {
+    "titleStyle": "AppendixTitleCenter",
+    "titleFormat": "Appendix {letter} – {title}",
+    "families": {
+      "A": [
+        "Heading1AppendixA",
+        "Heading2AppendixA",
+        "Heading3AppendixA",
+        "Heading4AppendixA",
+        "Heading5AppendixA",
+        "Heading6AppendixA"
+      ],
+      "B": [
+        "Heading1AppendixB",
+        "Heading2AppendixB",
+        "Heading3AppendixB",
+        "Heading4AppendixB",
+        "Heading5AppendixB",
+        "Heading6AppendixB"
+      ],
+      "C": [
+        "Heading1AppendixC",
+        "Heading2AppendixC",
+        "Heading3AppendixC",
+        "Heading4AppendixC",
+        "Heading5AppendixC",
+        "Heading6AppendixC"
+      ],
+      "D": [
+        "Heading1AppendixD",
+        "Heading2AppendixD",
+        "Heading3AppendixD",
+        "Heading4AppendixD",
+        "Heading5AppendixD",
+        "Heading6AppendixD"
+      ],
+      "E": [
+        "Heading1AppendixE",
+        "Heading2AppendixE",
+        "Heading3AppendixE",
+        "Heading4AppendixE",
+        "Heading5AppendixE",
+        "Heading6AppendixE"
+      ],
+      "F": [
+        "Heading1AppendixF",
+        "Heading2AppendixF",
+        "Heading3AppendixF",
+        "Heading4AppendixF",
+        "Heading5AppendixF",
+        "Heading6AppendixF"
+      ],
+      "G": [
+        "Heading1AppendixG",
+        "Heading2AppendixG",
+        "Heading3AppendixG",
+        "Heading4AppendixG",
+        "Heading5AppendixG",
+        "Heading6AppendixG"
+      ],
+      "H": [
+        "Heading1AppendixH",
+        "Heading2AppendixH",
+        "Heading3AppendixH",
+        "Heading4AppendixH",
+        "Heading5AppendixH",
+        "Heading6AppendixH"
+      ],
+      "I": [
+        "Heading1AppendixI",
+        "Heading2AppendixI",
+        "Heading3AppendixI",
+        "Heading4AppendixI",
+        "Heading5AppendixI",
+        "Heading6AppendixI"
+      ],
+      "J": [
+        "Heading1AppendixJ",
+        "Heading2AppendixJ",
+        "Heading3AppendixJ",
+        "Heading4AppendixJ",
+        "Heading5AppendixJ"
+      ],
+      "K": [
+        "Heading1AppendixK",
+        "Heading2AppendixK",
+        "Heading3AppendixK",
+        "Heading4AppendixK"
+      ],
+      "L": [
+        "Heading1AppendixL",
+        "Heading2AppendixL",
+        "Heading3AppendixL",
+        "Heading4AppendixL"
+      ],
+      "M": [
+        "Heading1AppendixM",
+        "Heading2AppendixM",
+        "Heading3AppendixM",
+        "Heading4AppendixM"
+      ]
+    },
+    "section": "<w:sectPr w:rsidR=\"00787BE2\" w:rsidRPr=\"00787BE2\" w:rsidSect=\"00AB08E6\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:footerReference w:type=\"default\" r:id=\"rId22\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" /><w:pgSz w:w=\"12240\" w:h=\"15840\" w:code=\"1\" /><w:pgMar w:top=\"1440\" w:right=\"1267\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"720\" w:footer=\"720\" w:gutter=\"144\" /><w:pgNumType w:start=\"1\" /><w:cols w:space=\"720\" /><w:docGrid w:linePitch=\"326\" /></w:sectPr>",
+    "letterTag": "mdword:appendix-letter"
+  },
+  "revisionRecord": {
+    "heading": "Revision Record",
+    "columns": [
+      "revision",
+      "date",
+      "authorization",
+      "change"
+    ],
+    "table": "<w:tbl xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:tblPr><w:tblStyle w:val=\"TableGrid\" /><w:tblW w:w=\"0\" w:type=\"auto\" /><w:tblCellMar><w:left w:w=\"14\" w:type=\"dxa\" /><w:right w:w=\"14\" w:type=\"dxa\" /></w:tblCellMar><w:tblLook w:val=\"04A0\" w:firstRow=\"1\" w:lastRow=\"0\" w:firstColumn=\"1\" w:lastColumn=\"0\" w:noHBand=\"0\" w:noVBand=\"1\" /></w:tblPr><w:tblGrid><w:gridCol w:w=\"1029\" /><w:gridCol w:w=\"1549\" /><w:gridCol w:w=\"1575\" /><w:gridCol w:w=\"5226\" /></w:tblGrid><w:tr w:rsidR=\"00787BE2\" w:rsidRPr=\"00BD31F5\" w14:paraId=\"22990DF2\" w14:textId=\"77777777\" w:rsidTr=\"00BD31F5\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\"><w:trPr><w:tblHeader /></w:trPr><w:tc><w:tcPr><w:tcW w:w=\"985\" w:type=\"dxa\" /><w:vAlign w:val=\"center\" /></w:tcPr><w:p w14:paraId=\"58F3BA31\" w14:textId=\"49FDF923\" w:rsidR=\"00787BE2\" w:rsidRPr=\"00BD31F5\" w:rsidRDefault=\"00787BE2\" w:rsidP=\"00BD31F5\"><w:pPr><w:pStyle w:val=\"AbbreviationsTableText\" /><w:ind w:left=\"0\" /><w:jc w:val=\"center\" /><w:rPr><w:b /><w:bCs /></w:rPr></w:pPr><w:r w:rsidRPr=\"00BD31F5\"><w:rPr><w:b /><w:bCs /></w:rPr><w:t>Revision</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w=\"909\" w:type=\"dxa\" /><w:vAlign w:val=\"center\" /></w:tcPr><w:p w14:paraId=\"193ABF13\" w14:textId=\"26F07039\" w:rsidR=\"00787BE2\" w:rsidRPr=\"00BD31F5\" w:rsidRDefault=\"00787BE2\" w:rsidP=\"00BD31F5\"><w:pPr><w:pStyle w:val=\"AbbreviationsTableText\" /><w:ind w:left=\"0\" /><w:jc w:val=\"center\" /><w:rPr><w:b /><w:bCs /></w:rPr></w:pPr><w:r w:rsidRPr=\"00BD31F5\"><w:rPr><w:b /><w:bCs /></w:rPr><w:t>Release Date</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w=\"1521\" w:type=\"dxa\" /><w:vAlign w:val=\"center\" /></w:tcPr><w:p w14:paraId=\"7DC0FB23\" w14:textId=\"4DDA9C28\" w:rsidR=\"00787BE2\" w:rsidRPr=\"00BD31F5\" w:rsidRDefault=\"000F3C35\" w:rsidP=\"00BD31F5\"><w:pPr><w:pStyle w:val=\"AbbreviationsTableText\" /><w:ind w:left=\"0\" /><w:jc w:val=\"center\" /><w:rPr><w:b /><w:bCs /></w:rPr></w:pPr><w:r w:rsidRPr=\"00BD31F5\"><w:rPr><w:b /><w:bCs /></w:rPr><w:t>Change Authorization</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w=\"5964\" w:type=\"dxa\" /><w:vAlign w:val=\"center\" /></w:tcPr><w:p w14:paraId=\"6F6F799A\" w14:textId=\"14683956\" w:rsidR=\"00787BE2\" w:rsidRPr=\"00BD31F5\" w:rsidRDefault=\"00C860C4\" w:rsidP=\"00BD31F5\"><w:pPr><w:pStyle w:val=\"AbbreviationsTableText\" /><w:ind w:left=\"0\" /><w:jc w:val=\"center\" /><w:rPr><w:b /><w:bCs /></w:rPr></w:pPr><w:r w:rsidRPr=\"00BD31F5\"><w:rPr><w:b /><w:bCs /></w:rPr><w:t>Changes Made</w:t></w:r></w:p></w:tc></w:tr><w:tr w:rsidR=\"00787BE2\" w14:paraId=\"45C6E691\" w14:textId=\"77777777\" w:rsidTr=\"000F3C35\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\"><w:tc><w:tcPr><w:tcW w:w=\"985\" w:type=\"dxa\" /></w:tcPr><w:p w14:paraId=\"64B8C046\" w14:textId=\"25342045\" w:rsidR=\"00787BE2\" w:rsidRDefault=\"00FD7EB8\" w:rsidP=\"00BD31F5\"><w:pPr><w:pStyle w:val=\"AbbreviationsTableText\" /><w:ind w:left=\"0\" /><w:jc w:val=\"center\" /></w:pPr><w:r><w:t></w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w=\"909\" w:type=\"dxa\" /></w:tcPr><w:p w14:paraId=\"1EB52296\" w14:textId=\"37178D96\" w:rsidR=\"00787BE2\" w:rsidRDefault=\"00FD7EB8\" w:rsidP=\"00BD31F5\"><w:pPr><w:pStyle w:val=\"AbbreviationsTableText\" /><w:ind w:left=\"0\" /></w:pPr><w:r><w:t></w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w=\"1521\" w:type=\"dxa\" /></w:tcPr><w:p w14:paraId=\"25FC9036\" w14:textId=\"6B7B05A6\" w:rsidR=\"00787BE2\" w:rsidRDefault=\"00FD7EB8\" w:rsidP=\"00BD31F5\"><w:pPr><w:pStyle w:val=\"AbbreviationsTableText\" /><w:ind w:left=\"0\" /></w:pPr><w:r><w:t></w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w=\"5964\" w:type=\"dxa\" /></w:tcPr><w:p w14:paraId=\"6535388A\" w14:textId=\"77777777\" w:rsidR=\"00787BE2\" w:rsidRDefault=\"00787BE2\" w:rsidP=\"00BD31F5\"><w:pPr><w:pStyle w:val=\"AbbreviationsTableText\" /><w:ind w:left=\"0\" /></w:pPr></w:p></w:tc></w:tr></w:tbl>"
+  },
+  "uncaptionedTables": [
+    {
+      "heading": "COMPANY Referenced Documents",
+      "headerCell": "AbbreviationsTableText",
+      "cell": "AbbreviationsTableText"
+    },
+    {
+      "heading": "Government Referenced Documents",
+      "headerCell": "AbbreviationsTableText",
+      "cell": "AbbreviationsTableText"
+    },
+    {
+      "heading": "Other Referenced Documents",
+      "headerCell": "AbbreviationsTableText",
+      "cell": "AbbreviationsTableText"
+    },
+    {
+      "heading": "Definitions",
+      "headerCell": "AbbreviationsTableText",
+      "cell": "AbbreviationsTableText"
+    },
+    {
+      "heading": "Abbreviations and Acronyms",
+      "headerCell": "AbbreviationsTableText",
+      "cell": "AbbreviationsTableText"
+    }
+  ],
+  "pageWidthInches": 6.52,
+  "maxImageWidthInches": null,
+  "maxImageHeightInches": null
+}

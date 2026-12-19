@@ -2,7 +2,7 @@
 
 BeforeAll {
     $script:Converter = Join-Path $PSScriptRoot '../Convert-MarkdownToWord.ps1'
-    $script:Config = Join-Path $PSScriptRoot '../../md-portal/templates/operations-report/template.json'
+    $script:Config = Join-Path $PSScriptRoot '../../testdocs/templates/operations-report/template.json'
     Add-Type -AssemblyName System.IO.Compression.FileSystem
 }
 

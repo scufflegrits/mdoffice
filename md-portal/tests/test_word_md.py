@@ -21,7 +21,7 @@ HERE = Path(__file__).resolve().parent.parent
 REPOSITORY = HERE.parent
 MD_WORD = REPOSITORY / 'md-word' / 'Convert-MarkdownToWord.ps1'
 WORD_MD = REPOSITORY / 'word-md' / 'Convert-WordDocumentToMarkdown.ps1'
-TEMPLATE = HERE / 'templates' / 'operations-report' / 'template.json'
+TEMPLATE = HERE.parent / 'testdocs' / 'templates' / 'operations-report' / 'template.json'
 sys.path.insert(0, str(HERE))
 import publish  # noqa: E402
 import server as portal_server  # noqa: E402
@@ -83,7 +83,7 @@ class WordToMarkdownTest(unittest.TestCase):
         self.addCleanup(self.server.shutdown)
 
     def new_portal(self):
-        return portal_server.Portal(REPOSITORY / 'md-word' / 'Convert-MarkdownToWord.ps1', HERE / 'templates',
+        return portal_server.Portal(REPOSITORY / 'md-word' / 'Convert-MarkdownToWord.ps1', HERE.parent / 'testdocs' / 'templates',
                                     REPOSITORY / 'testdocs' / 'sample.md', self.settings, WORD_MD)
 
     def call(self, action, **values):

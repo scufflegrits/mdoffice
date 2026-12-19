@@ -70,13 +70,13 @@ The first time on a PC, set up the project's Python. In PowerShell 7, from the p
 
 Click **Quit** on the page to stop it. Closing the browser leaves it running. Starting it again only opens the page again.
 
-To try it with the converter in this repository, click **Try the example document**. It selects [`../testdocs/sample.md`](../testdocs/sample.md).
+To try it with the converter in this repository, click **Try the example document**. It selects [`../testdocs/posted/example.md`](../testdocs/posted/example.md), which converts with both templates.
 
 To see every outcome without converting anything, open [`ui/index.html`](ui/index.html) straight from disk. The dark bar at the top chooses which outcome to pretend happened.
 
 ## Settings
 
-The portal looks for `../md-word/Convert-MarkdownToWord.ps1`, `../word-md/Convert-WordDocumentToMarkdown.ps1`, `templates/` and `../testdocs/sample.md`, the example document. To use others, create `config.json` beside `server.py`. Git ignores it.
+The portal looks for `../md-word/Convert-MarkdownToWord.ps1`, `../word-md/Convert-WordDocumentToMarkdown.ps1`, `templates/` and `../testdocs/posted/example.md`, the example document. To use others, create `config.json` beside `server.py`. Git ignores it.
 
 ~~~json
 {
@@ -89,11 +89,11 @@ The portal looks for `../md-word/Convert-MarkdownToWord.ps1`, `../word-md/Conver
 
 ### Add a template
 
-Add a folder to `templates/` with the Word template, its JSON from the md-word extractor, a picture of its cover, and a `portal.json`:
+Add a folder to `templates/` with the Word template, its JSON from the md-word extractor, a picture of its cover, and a `portal.json`. For a template as posted, make the folder with `Initialize-PostedTemplate.ps1`; see "Use a posted template" in the [md-word README](../md-word/README.md#use-a-posted-template).
 
 ~~~json
 {
-  "name": "Operations Report",
+  "name": "CDRL Document",
   "converter": "md-word",
   "config": "template.json",
   "cover": "cover.svg"
@@ -117,7 +117,7 @@ The first version is a proof of concept for one person's PC, with templates stor
 | `start-portal.cmd` | Starts the portal with a window that shows its messages |
 | `icons/` | The portal's icon, and `make_icons.py`, which draws it |
 | `run-converter.ps1` | Runs the converter and returns its result to the server |
-| `templates/` | The templates shown on the page. These are samples. |
+| `templates/` | The templates shown on the page: sanitized copies of the CDRL and Misc posted templates, with made-up program, agency, contract, CAGE, place and marking details. The tests use the made-up templates in `../testdocs/templates/`. |
 | `tests/` | Run with the project's Python: `../runtime/python/python.exe -m unittest discover tests` on Windows, `../runtime/python/bin/python3 …` on a Mac |
 | [`ui/`](ui/README.md) | The page, and how to connect it to the server |
 | [`md-portal-roadmap.md`](md-portal-roadmap.md) | Ideas for later |

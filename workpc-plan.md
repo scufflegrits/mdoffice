@@ -78,7 +78,7 @@ Run this after the work PC has the intended snapshot. This tests both directions
   $out = Join-Path $env:TEMP 'mdoffice-wordmd-roundtrip'
   New-Item -ItemType Directory -Force $out | Out-Null
   pwsh ./md-word/Convert-MarkdownToWord.ps1 -Markdown ./testdocs/example.md `
-      -TemplateConfig ./md-portal/templates/operations-report/template.json `
+      -TemplateConfig ./testdocs/templates/operations-report/template.json `
       -Output (Join-Path $out 'example.docx') -Force
   pwsh ./word-md/Convert-WordDocumentToMarkdown.ps1 `
       (Join-Path $out 'example.docx') `
@@ -92,10 +92,10 @@ Run this after the work PC has the intended snapshot. This tests both directions
   ```powershell
   pwsh ./md-word/Convert-MarkdownToWord.ps1 -Check `
       -Markdown (Join-Path $out 'roundtrip.md') `
-      -TemplateConfig ./md-portal/templates/operations-report/template.json
+      -TemplateConfig ./testdocs/templates/operations-report/template.json
   pwsh ./md-word/Convert-MarkdownToWord.ps1 `
       -Markdown (Join-Path $out 'roundtrip.md') `
-      -TemplateConfig ./md-portal/templates/operations-report/template.json `
+      -TemplateConfig ./testdocs/templates/operations-report/template.json `
       -Output (Join-Path $out 'roundtrip.docx') -Force
   ```
 

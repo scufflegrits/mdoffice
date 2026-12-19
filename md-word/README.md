@@ -39,14 +39,14 @@ A group can keep its own styles beside a template, to override the template's st
 From this folder, convert the made-up sample document with one of the bundled templates:
 
 ~~~powershell
-pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ../testdocs/sample.md -TemplateConfig ../md-portal/templates/operations-report/template.json -NoReviewFile -Output ./test-report.docx
+pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ../testdocs/sample.md -TemplateConfig ../testdocs/templates/operations-report/template.json -NoReviewFile -Output ./test-report.docx
 ~~~
 
 | Design | Template configuration |
 | --- | --- |
-| Operations Report | `../md-portal/templates/operations-report/template.json` |
-| Procedure Guide | `../md-portal/templates/procedure-guide/template.json` |
-| Technical Memo | `../md-portal/templates/technical-memo/template.json` |
+| Operations Report | `../testdocs/templates/operations-report/template.json` |
+| Procedure Guide | `../testdocs/templates/procedure-guide/template.json` |
+| Technical Memo | `../testdocs/templates/technical-memo/template.json` |
 
 Use a different output name for each conversion, or use `-Force` to replace an existing output. Omit `-Output` to write a `.docx` with the Markdown file’s base name. Every test document is listed in [`../testdocs/README.md`](../testdocs/README.md).
 
@@ -102,7 +102,7 @@ If no sidecar exists, an interactive command prompts before continuing. A nonint
 Add `-Check` to list every problem in a document without creating anything:
 
 ~~~powershell
-pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ../testdocs/sample.md -TemplateConfig ../md-portal/templates/operations-report/template.json -Check -NoReviewFile
+pwsh -NoProfile -File ./Convert-MarkdownToWord.ps1 -Markdown ../testdocs/sample.md -TemplateConfig ../testdocs/templates/operations-report/template.json -Check -NoReviewFile
 ~~~
 
 It prints JSON, with the file, line and message of each problem, and exits with 0 when there are no problems, 2 when there are problems, and 1 when the check itself could not run, for example because the template is broken. A conversion runs the same check first. If there are problems, it lists them all and creates no Word file.

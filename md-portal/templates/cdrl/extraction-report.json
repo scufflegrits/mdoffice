@@ -1,0 +1,120 @@
+{
+  "fields": [
+    {
+      "part": "cover",
+      "placeholder": "[TITLE]",
+      "label": "COMPANY EPS",
+      "field": "title"
+    },
+    {
+      "part": "cover",
+      "placeholder": "A###-EXC-1XXXXX",
+      "label": "DOCUMENT NUMBER",
+      "field": "document_number"
+    },
+    {
+      "part": "cover",
+      "placeholder": "###",
+      "label": "Rev",
+      "field": "revision"
+    },
+    {
+      "part": "cover",
+      "placeholder": "MM/DD/YYYY",
+      "label": "RELEASE DATE",
+      "field": "release_date"
+    },
+    {
+      "part": "cover",
+      "placeholder": "A###",
+      "label": "CDRL",
+      "field": "cdrl"
+    },
+    {
+      "part": "cover",
+      "placeholder": "????",
+      "label": "Marking Category(ies)",
+      "field": "marking_category"
+    },
+    {
+      "part": "cover",
+      "placeholder": "????",
+      "label": "Distribution Statement",
+      "field": "distribution_statement"
+    },
+    {
+      "part": "cover",
+      "placeholder": "First Last, XXX-XXX-XXXX",
+      "label": "POC",
+      "field": "point_of_contact"
+    },
+    {
+      "part": "footer2",
+      "placeholder": "XXXXX",
+      "label": "CAGE Code",
+      "field": "cage_code"
+    },
+    {
+      "part": "footer2",
+      "placeholder": "YYYY",
+      "label": "Copyright",
+      "field": "copyright_year"
+    },
+    {
+      "part": "footer3",
+      "placeholder": "XXXXX",
+      "label": "CAGE Code",
+      "field": "cage_code"
+    },
+    {
+      "part": "footer3",
+      "placeholder": "YYYY",
+      "label": "©",
+      "field": "copyright_year"
+    },
+    {
+      "part": "footer4",
+      "placeholder": "YYYY",
+      "label": "©",
+      "field": "copyright_year"
+    },
+    {
+      "part": "footer5",
+      "placeholder": "YYYY",
+      "label": "©",
+      "field": "copyright_year"
+    },
+    {
+      "part": "footer6",
+      "placeholder": "YYYY",
+      "label": "©",
+      "field": "copyright_year"
+    },
+    {
+      "part": "header2",
+      "placeholder": "###",
+      "label": "[Identifier], Rev",
+      "field": "revision"
+    },
+    {
+      "part": "header2",
+      "placeholder": "[Identifier]",
+      "label": "",
+      "field": "document_number"
+    },
+    {
+      "part": "header2",
+      "placeholder": "MM/DD/YYYY",
+      "label": "",
+      "field": "release_date"
+    }
+  ],
+  "removedGuidance": [
+    "cover: Refer to CDRL Form-1423 for appropriate Distribution Statement. Copy and paste appropriate Distro Statement here and remove yellow highlight."
+  ],
+  "notes": [
+    "Bullet styles chosen by indent: Bullet1Dot, Bullet2Dash, Bullet3ClearDot. Others: Bullet1Symbol, Bullet2Symbol, Bullet3Symbol. Choose with styles.bullet in -Answers.",
+    "Step style chosen: Bullet1Number. Others: Bullet1Numbered. Choose with styles.steps in -Answers.",
+    "The template has no styles for command, code, note, caution, warning, checklist, listText. A template supplement can add them."
+  ]
+}

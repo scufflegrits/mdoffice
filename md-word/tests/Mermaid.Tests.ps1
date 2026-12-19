@@ -1,5 +1,5 @@
 BeforeAll {
-    $script:Config = Join-Path $PSScriptRoot '../../md-portal/templates/operations-report/template.json'
+    $script:Config = Join-Path $PSScriptRoot '../../testdocs/templates/operations-report/template.json'
     $script:Header = "---`ntitle: A`nrelease: 1.0`nmarking: B`n---`n`n# Start`n`n"
     $script:Folder = Join-Path $TestDrive md-word
     $null = New-Item -ItemType Directory $Folder

@@ -217,7 +217,7 @@ Describe 'Section prefix' {
 
     It 'round-trips through md-word with exactly one "Section " before the reference' -Skip:(!(Get-Module -ListAvailable powershell-yaml)) {
         $mdWord = Join-Path $script:RepoRoot 'md-word/Convert-MarkdownToWord.ps1'
-        $config = Join-Path $script:RepoRoot 'md-portal/templates/operations-report/template.json'
+        $config = Join-Path $script:RepoRoot 'testdocs/templates/operations-report/template.json'
         $folder = Join-Path $TestDrive 'section-round-trip'
         [void] [IO.Directory]::CreateDirectory($folder)
         $source = Join-Path $folder 'source.md'
@@ -384,7 +384,7 @@ Describe 'Comments next to references' {
 Describe 'Reference names through md-word' -Skip:(!(Get-Module -ListAvailable powershell-yaml)) {
     BeforeAll {
         $script:MdWord = Join-Path $script:RepoRoot 'md-word/Convert-MarkdownToWord.ps1'
-        $script:Config = Join-Path $script:RepoRoot 'md-portal/templates/operations-report/template.json'
+        $script:Config = Join-Path $script:RepoRoot 'testdocs/templates/operations-report/template.json'
     }
 
     # md-word runs in its own process so its exit codes do not end Pester.

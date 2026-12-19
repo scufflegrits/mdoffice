@@ -214,7 +214,7 @@ $withSupplement.Remove(18)
 foreach ($template in 'operations-report','procedure-guide','technical-memo') {
     $folder = Join-Path $run $template
     $null = New-Item -ItemType Directory $folder
-    $base = "$PSScriptRoot/../md-portal/templates/$template"
+    $base = "$PSScriptRoot/templates/$template"
     Copy-Item "$base/template.docx" $folder
     foreach ($part in 'supplement.json','supplement.docx') {
         Copy-Item "$PSScriptRoot/../md-word/supplement-sample/$part" $folder

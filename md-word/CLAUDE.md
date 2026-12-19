@@ -551,7 +551,7 @@ A version number means PowerShell can start Word. It does not prove that updatin
 
 ### 12. Templates as posted
 
-**Approved on 2026-12-18. Built, not yet tried in Word.** See "Use a posted template" in the [README](README.md#use-a-posted-template). The user reviewed the posted templates' parts and approved a plan. The posted templates are where the project is going: where they differ from what md-word does today, or from earlier items in this file, the template wins. The real templates cannot come here, so a made-up sample laid out the same way stands in for them in tests.
+**Approved on 2026-12-18. Built, not yet tried in Word.** See "Use a posted template" in the [README](README.md#use-a-posted-template). The user reviewed the posted templates' parts and approved a plan. The posted templates are where the project is going: where they differ from what md-word does today, or from earlier items in this file, the template wins. The real templates cannot come here as posted. Sanitized copies of two of them, CDRL and Misc, with made-up program, agency, contract, CAGE, place and marking details, are the portal's templates in `../md-portal/templates/`. A made-up sample laid out the same way stands in for them in tests.
 
 **What the posted templates are like**
 

@@ -38,7 +38,7 @@ BeforeAll {
     # A bundled template's configuration. With -TocDepth other than 5, a copy with that depth and the template
     # beside it, in the test drive; the copy has no supplement.
     function Get-TemplateConfig([string] $Template, [int] $TocDepth = 5) {
-        $base = Join-Path $script:RepoRoot "md-portal/templates/$Template"
+        $base = Join-Path $script:RepoRoot "testdocs/templates/$Template"
         if ($TocDepth -eq 5) { return (Join-Path $base 'template.json') }
         $folder = Join-Path $TestDrive "$Template-toc$TocDepth"
         if (!(Test-Path -LiteralPath $folder)) {

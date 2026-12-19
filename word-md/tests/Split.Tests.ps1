@@ -127,7 +127,7 @@ Describe 'Splitting a converted document' {
         $main = $result.Markdown.Replace("---`nsections:", "---`ntitle: Split`nrelease: 1.0`nmarking: Example`nsections:")
         [IO.File]::WriteAllText($result.Path, $main)
         $mdWord = Join-Path $PSScriptRoot '../../md-word/Convert-MarkdownToWord.ps1'
-        $config = Join-Path $PSScriptRoot '../../md-portal/templates/operations-report/template.json'
+        $config = Join-Path $PSScriptRoot '../../testdocs/templates/operations-report/template.json'
         $check = (& pwsh -NoProfile -File $mdWord $result.Path $config -Check) -join "`n" | ConvertFrom-Json
         $check.problems | Should -BeNullOrEmpty
     }

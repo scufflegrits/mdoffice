@@ -154,7 +154,7 @@ An unchanged page count did not catch all entries showing 1 in the first trial. 
 From `md-word`, create a fresh example. Keep it closed and unedited for the trial. If the output already exists, move it aside first.
 
 ~~~powershell
-./Convert-MarkdownToWord.ps1 -Markdown ../testdocs/appendix-order.md -TemplateConfig ../md-portal/templates/operations-report/template.json -NoReviewFile -Output ./appendices.docx
+./Convert-MarkdownToWord.ps1 -Markdown ../testdocs/appendix-order.md -TemplateConfig ../testdocs/templates/operations-report/template.json -NoReviewFile -Output ./appendices.docx
 ~~~
 
 ### Word finishing trial
@@ -196,7 +196,7 @@ Use the `appendices.docx` copy made in section 4. Keep the document text unchang
 ~~~powershell
 pwsh ./word-md/Convert-WordDocumentToMarkdown.ps1 ./md-word/appendices-reviewed.docx ./md-word/appendices-reviewed.md -ExtractImages
 Get-Content ./md-word/appendices-reviewed.review.yaml
-pwsh ./md-word/Convert-MarkdownToWord.ps1 -Markdown ./md-word/appendices-reviewed.md -TemplateConfig ./md-portal/templates/operations-report/template.json -ReviewFile ./md-word/appendices-reviewed.review.yaml -Check
+pwsh ./md-word/Convert-MarkdownToWord.ps1 -Markdown ./md-word/appendices-reviewed.md -TemplateConfig ./testdocs/templates/operations-report/template.json -ReviewFile ./md-word/appendices-reviewed.review.yaml -Check
 ~~~
 
 Record whether the comment body stayed out of Markdown and whether the sidecar preserved the author, date, selected text and surrounding context. Also run md-word `-Check` with `-ReviewFile ./md-word/appendices-reviewed.review.yaml` to confirm it accepts the imported comment data. The generated Markdown, sidecar and media folder are temporary validation files; remove them after recording the result.

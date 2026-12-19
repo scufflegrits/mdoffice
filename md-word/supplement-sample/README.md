@@ -17,7 +17,7 @@ The sample does two things:
 - It **adds** a **Group Divider** style, a thin grey line, and uses it for horizontal lines (`---` on a line of its own, after a blank line). Without a supplement, horizontal lines stop the conversion.
 - It **overrides** the template's **Note** style with a blue bar and light-blue shading.
 
-To try it, copy `supplement.json` and `supplement.docx` into a template's folder, beside its `template.json`, such as `../../md-portal/templates/operations-report/`. Remove them again to go back to the official look.
+To try it, copy `supplement.json` and `supplement.docx` into a template's folder, beside its `template.json`, such as `../../testdocs/templates/operations-report/`. Remove them again to go back to the official look.
 
 ## Making one for a group
 

@@ -2,7 +2,7 @@
 
 BeforeAll {
     $script:Converter = Join-Path $PSScriptRoot '../Convert-MarkdownToWord.ps1'
-    $script:Config = Join-Path $PSScriptRoot '../../md-portal/templates/operations-report/template.json'
+    $script:Config = Join-Path $PSScriptRoot '../../testdocs/templates/operations-report/template.json'
     # The text under test starts on line 9.
     $script:Header = "---`ntitle: A`nrelease: 1.0`nmarking: B`n---`n`n# Start`n`n"
     $script:WordNs = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
@@ -104,7 +104,7 @@ Describe 'Landscape pages' {
     }
 
     It 'numbers opening pages from i and the body from 1 in <_>' -ForEach @('operations-report','procedure-guide','technical-memo') {
-        $path = Join-Path $PSScriptRoot "../../md-portal/templates/$_/template.json"
+        $path = Join-Path $PSScriptRoot "../../testdocs/templates/$_/template.json"
         $sections = @(Get-Section "Body text." $path)
         @($sections.Start) | Should -Be @($null,1,1)
         $formats = $LastDocument.SelectNodes('//w:sectPr/w:pgNumType', $LastNs)

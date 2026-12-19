@@ -179,7 +179,7 @@ You can run the same conversion from PowerShell. From the `md-word` directory, r
 ```powershell
 pwsh -File ./Convert-MarkdownToWord.ps1 `
   -Markdown ../testdocs/split-example/architecture.md `
-  -TemplateConfig ../md-portal/templates/operations-report/template.json `
+  -TemplateConfig ../testdocs/templates/operations-report/template.json `
   -Output ./architecture.docx
 ```
 

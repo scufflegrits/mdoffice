@@ -4,7 +4,7 @@ BeforeAll {
     $script:Converter = Join-Path $PSScriptRoot '../Convert-MarkdownToWord.ps1'
     $script:MakeDocx = Join-Path $PSScriptRoot '../supplement-sample/New-SupplementDocx.ps1'
     $script:SampleFolder = Join-Path $PSScriptRoot '../supplement-sample'
-    $script:TemplateFolder = Join-Path $PSScriptRoot '../../md-portal/templates/operations-report'
+    $script:TemplateFolder = Join-Path $PSScriptRoot '../../testdocs/templates/operations-report'
     $script:Header = "---`ntitle: A`nrelease: 1.0`nmarking: B`n---`n"
 
     # A copy of the sample template, with a supplement beside it if one is given.

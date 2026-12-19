@@ -2,8 +2,8 @@
 
 BeforeAll {
     $script:Converter = Join-Path $PSScriptRoot '../Convert-MarkdownToWord.ps1'
-    $script:Config = Join-Path $PSScriptRoot '../../md-portal/templates/operations-report/template.json'
-    $script:Template = Join-Path $PSScriptRoot '../../md-portal/templates/operations-report/template.docx'
+    $script:Config = Join-Path $PSScriptRoot '../../testdocs/templates/operations-report/template.json'
+    $script:Template = Join-Path $PSScriptRoot '../../testdocs/templates/operations-report/template.docx'
     $script:WordNs = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
     $script:RelNs = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 

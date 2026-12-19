@@ -1,7 +1,7 @@
 BeforeAll {
     . "$PSScriptRoot/../Finish-WordDocument.ps1"
     $converter = "$PSScriptRoot/../Convert-MarkdownToWord.ps1"
-    $templates = "$PSScriptRoot/../../md-portal/templates"
+    $templates = "$PSScriptRoot/../../testdocs/templates"
     $config = "$templates/operations-report/template.json"
     $source = "$templates/operations-report/template.docx"
     $other = "$templates/technical-memo/template.docx"

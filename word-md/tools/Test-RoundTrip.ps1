@@ -26,7 +26,7 @@ $ErrorActionPreference = 'Stop'
 $repository = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $mdWord = Join-Path $repository 'md-word/Convert-MarkdownToWord.ps1'
 $wordMd = Join-Path $repository 'word-md/Convert-WordDocumentToMarkdown.ps1'
-$config = Join-Path $repository "md-portal/templates/$Template/template.json"
+$config = Join-Path $repository "testdocs/templates/$Template/template.json"
 $output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputFolder)
 if (Test-Path -LiteralPath $output) { throw "Choose a folder that does not exist yet: $output" }
 [void] [IO.Directory]::CreateDirectory($output)

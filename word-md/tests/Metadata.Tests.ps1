@@ -16,7 +16,7 @@ Describe 'Bundled template covers' {
         @{ Template = 'Technical-Memo' }
     ) {
         $docx = Join-Path $TestDrive "$Template.docx"
-        Copy-Item -LiteralPath (Join-Path $RepoRoot "md-portal/templates/$($Template.ToLowerInvariant())/template.docx") -Destination $docx
+        Copy-Item -LiteralPath (Join-Path $RepoRoot "testdocs/templates/$($Template.ToLowerInvariant())/template.docx") -Destination $docx
         $result = Invoke-TestConversion -Docx $docx
 
         Get-TestFrontmatter $result.Markdown | Should -BeNullOrEmpty
@@ -34,7 +34,7 @@ Describe 'Bundled template covers' {
         @{ Template = 'Technical-Memo' }
     ) {
         $docx = Join-Path $TestDrive "$Template-filled.docx"
-        Copy-Item -LiteralPath (Join-Path $RepoRoot "md-portal/templates/$($Template.ToLowerInvariant())/template.docx") -Destination $docx
+        Copy-Item -LiteralPath (Join-Path $RepoRoot "testdocs/templates/$($Template.ToLowerInvariant())/template.docx") -Destination $docx
         Update-TestDocxPart $docx 'word/document.xml' @{
             '[Document title]' = 'Lee&apos;s guide: A &amp; B — Ünïcode'
             '[release]' = '1.0'
