@@ -56,10 +56,23 @@ function refreshWordMd() {
   $('split-note').textContent = $('split-parts').checked
     ? `${stem}.md lists the parts, and each top-level heading starts a file in ${stem}_parts, as the Markdown to Word tab expects for a split document. An existing ${stem}_parts folder is replaced as a whole.`
     : `One Markdown file. An existing ${stem}_parts folder is left as it is.`;
+  // A document typed into a posted template by hand is read with that template, so its cover values reach the
+  // frontmatter. The list keeps the engineer's choice while the templates stay the same.
+  const posted = state.templates.filter((template) => template.posted);
+  const list = $('docx-template');
+  if (list.options.length !== posted.length + 1) {
+    const chosen = list.value;
+    list.replaceChildren(el('option', { value: '', textContent: 'None' }),
+      ...posted.map((template) => el('option', { value: template.id, textContent: template.name })));
+    list.value = posted.some((template) => template.id === chosen) ? chosen : '';
+  }
+  $('docx-template-note').textContent = list.value
+    ? 'The cover, header and footer values are read into the frontmatter, and the template\u2019s guidance is pointed out.'
+    : 'Choose the template if the Word document was typed into one, so its cover values are kept.';
   $('docx-hint').textContent = wm.file ? '' : 'Choose a Word document first.';
   $('convert-docx').disabled = wm.busy || !wm.file;
   $('convert-docx').textContent = wm.busy ? 'Converting…' : 'Convert';
-  for (const control of [$('choose-docx'), $('choose-md-folder'), $('use-source-folder'), $('extract-images'), $('split-parts')]) control.disabled = wm.busy;
+  for (const control of [$('choose-docx'), $('choose-md-folder'), $('use-source-folder'), $('extract-images'), $('split-parts'), $('docx-template')]) control.disabled = wm.busy;
 }
 
 function drawWordSteps() {
@@ -120,7 +133,8 @@ async function convertDocx() {
   try {
     const setup = await ensureWordMdSetup();
     if (!setup.ok) return;
-    const job = { file: wm.file.path, folder: outputFolder(), extractImages: $('extract-images').checked, split: $('split-parts').checked };
+    const job = { file: wm.file.path, folder: outputFolder(), extractImages: $('extract-images').checked, split: $('split-parts').checked,
+      templateId: $('docx-template').value || null };
     let result = await runWordStep(() => portal.convertToMarkdown({ ...job, replace: false }));
     // The server asks again if something new appeared while the question was open or while converting.
     while (result.exists) {
@@ -268,6 +282,7 @@ $('use-source-folder').addEventListener('click', async () => {
 
 $('extract-images').addEventListener('change', refreshWordMd);
 $('split-parts').addEventListener('change', refreshWordMd);
+$('docx-template').addEventListener('change', refreshWordMd);
 $('convert-docx').addEventListener('click', convertDocx);
 
 // Called by app.js with the result of start(), or picked up here if app.js got it first.

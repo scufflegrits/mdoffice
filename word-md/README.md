@@ -76,7 +76,13 @@ comments:
 
 When md-word made the document from a [posted template](../md-word/README.md#use-a-posted-template), word-md reads it back for that template. The frontmatter comes from the values on the cover and in the headers and footers, and `revisions` from the revision record table; the revision and release date are left out, because md-word takes them from the last revision. The cover, contents and lists are left out. Each appendix title, "Appendix A – Port List", becomes `# Appendix: Port List`, with the appendix's chapters at `##`. Chapter-numbered captions such as `Table 2‑1  Pump ratings` become `Table: Pump ratings`.
 
-A document written by hand from a posted template, without md-word's tagged values, is read as any other Word document for now.
+A document typed into a posted template by hand has no tagged values. Name the template it was made from with `-TemplateConfig`, the prepared template's `template.json`:
+
+~~~powershell
+pwsh ./Convert-WordDocumentToMarkdown.ps1 report.docx -TemplateConfig ../md-portal/templates/cdrl/template.json
+~~~
+
+word-md then reads each value where the prepared template has its field, such as the text after "Point of contact:" or the cell under "DOCUMENT NUMBER:", and writes the frontmatter in the template's order. A value still showing its placeholder, such as `MM/DD/YYYY`, was never filled in and is left out, as is the template's sample revision row. Appendix heading levels come from the template's appendix styles. word-md warns about cover text the template does not have, which md-word would not write, and about paragraphs still highlighted as the template's guidance is; both are kept in view rather than lost. A table without a caption stays uncaptioned, so md-word's check asks for one unless the template leaves tables under that heading uncaptioned. In md-portal, choose the template under **Made from template**.
 
 ## Split into one file per section
 

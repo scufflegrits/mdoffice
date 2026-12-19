@@ -168,8 +168,12 @@ def load_templates(folder):
         else:
             config = item / info['config']
             # A template supplement sits beside the template JSON. See "Template supplements" in ../md-word/CLAUDE.md.
+            settings = read_json(config)
             templates[item.name] = {'name': info['name'], 'config': config, 'cover': item / info['cover'],
-                                    'supplement': (config.parent / 'supplement.json').is_file()}
+                                    'supplement': (config.parent / 'supplement.json').is_file(),
+                                    # A template prepared from one as posted. word-md reads a document typed into
+                                    # it by hand with its config.
+                                    'posted': isinstance(settings, dict) and settings.get('layout') == 'posted'}
     return templates, skipped
 
 
@@ -424,7 +428,8 @@ class Portal:
         for message in skipped:
             say(message)
         return {
-            'templates': [{'id': key, 'name': t['name'], 'cover': f'/covers/{quote(key)}', 'supplement': t['supplement']}
+            'templates': [{'id': key, 'name': t['name'], 'cover': f'/covers/{quote(key)}', 'supplement': t['supplement'],
+                           'posted': t['posted']}
                           for key, t in self.templates.items()],
             'rememberedTemplateId': self.settings.get('rememberedTemplateId'),
             'editor': 'VS Code' if find_vscode() else None,
@@ -739,7 +744,7 @@ class Portal:
         self.word_md_parameters = found['parameters']
         return {'ok': True}
 
-    def convertToMarkdown(self, file, folder, extractImages=True, replace=False, confirmed=None, split=False):
+    def convertToMarkdown(self, file, folder, extractImages=True, replace=False, confirmed=None, split=False, templateId=None):
         """Converts into a staging folder, then puts the Markdown, its review sidecar and, with Extract images,
         its picture folder, and with split, its parts folder, in place as one set. An existing item is replaced only
         if the page confirmed it."""
@@ -753,6 +758,14 @@ class Portal:
                 raise Problem(f'The folder is no longer there: {folder}')
             if not self.word_md_parameters:
                 self.checkWordMdSetup()
+            template = None
+            if templateId is not None:
+                template = self.templates.get(templateId)
+                if not template or not template['posted']:
+                    raise Problem('Choose the template the Word document was made from again.')
+                if 'TemplateConfig' not in self.word_md_parameters:
+                    raise Problem('This Word to Markdown converter cannot read a document made from a posted '
+                                  'template. Update the project, or choose None.')
             if split and not {'Split', 'PartsDirectory'}.issubset(self.word_md_parameters):
                 raise Problem('This Word to Markdown converter cannot split documents. Update the project, '
                               'or clear Split into one file per section.')
@@ -772,6 +785,8 @@ class Portal:
                     parameters.update(ExtractImages=True, MediaDirectory=str(staging / media_name))
                 if split:
                     parameters.update(Split=True, PartsDirectory=str(staging / parts_name))
+                if template:
+                    parameters.update(TemplateConfig=str(template['config']))
                 self.markdown_result = None
                 result = run_powershell(self.word_md_converter, parameters)
                 if not result['ok']:

@@ -15,6 +15,7 @@ import threading
 import unittest
 import unittest.mock
 import urllib.request
+import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
@@ -138,6 +139,27 @@ class WordToMarkdownTest(unittest.TestCase):
         subprocess.run([portal_server.find_powershell(), '-NoProfile', '-File', str(WORD_MD), job['file'],
                         str(cli / 'simple document.md'), '-ExtractImages'], check=True, capture_output=True)
         self.assertEqual((self.output / 'simple document.md').read_bytes(), (cli / 'simple document.md').read_bytes())
+
+    def test_reads_a_document_typed_into_a_posted_template_with_that_template(self):
+        self.portal.templates_folder = HERE / 'templates'
+        templates = {t['id']: t for t in self.call('start')['result']['templates']}
+        self.assertTrue(templates['cdrl']['posted'])
+        # The CDRL template as posted, with a title typed over its placeholder, as an engineer would in Word.
+        typed = self.root / 'typed.docx'
+        with zipfile.ZipFile(HERE / 'templates' / 'cdrl' / 'posted.docx') as original, zipfile.ZipFile(typed, 'w') as copy:
+            for item in original.infolist():
+                data = original.read(item.filename)
+                if item.filename == 'word/document.xml':
+                    data = data.replace(b'[TITLE]', b'Pump Station Upgrade', 1)
+                copy.writestr(item, data)
+        FIXTURES['typed'] = typed
+        job = self.choose('typed')
+        self.assertIn('error', self.call('convertToMarkdown', **job, templateId='no-such-template'))
+        result = self.convert(job, templateId='cdrl')['result']
+        self.assertTrue(result['ok'])
+        markdown = (self.output / 'typed.md').read_text(encoding='utf-8')
+        self.assertTrue(markdown.startswith("---\ntitle: 'Pump Station Upgrade'\n"), markdown[:200])
+        self.assertTrue(any('highlighted' in warning for warning in result['warnings']))
 
     def test_pictures_are_extracted_and_their_links_still_work_after_publishing(self):
         result = self.convert(self.choose('pictures'))['result']

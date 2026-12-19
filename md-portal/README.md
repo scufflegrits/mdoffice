@@ -44,7 +44,7 @@ The **Word to Markdown** tab turns a `.docx` back into Markdown with word-md.
 
 1. Browse to the Word document.
 2. Choose where to save. The portal remembers the folder you chose last time, even after a restart; until you choose one, it saves beside the Word document. **Use the Word document's folder** switches back and remembers that choice.
-3. Leave **Extract images** on to save the pictures beside the Markdown, then click Convert.
+3. If the document was typed into one of the posted templates, choose it under **Made from template**, so its cover values reach the frontmatter. Leave **Extract images** on to save the pictures beside the Markdown, then click Convert.
 
 The result is `<name>.md`, its review sidecar `<name>.review.yaml` with any Word comments, and the pictures in `<name>_media`: the names the Markdown to Word tab expects, so the files can go straight back. Nothing else in the folder is touched.
 

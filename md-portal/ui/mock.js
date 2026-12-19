@@ -87,9 +87,8 @@ window.portal = (() => {
     async start() {
       return {
         templates: [
-          { id: 'report', name: 'Operations Report', cover: '../templates/operations-report/cover.svg', supplement: true },
-          { id: 'guide', name: 'Procedure Guide', cover: '../templates/procedure-guide/cover.svg' },
-          { id: 'memo', name: 'Technical Memo', cover: '../templates/technical-memo/cover.svg' },
+          { id: 'cdrl', name: 'CDRL Document', cover: '../templates/cdrl/cover.png', posted: true },
+          { id: 'misc', name: 'Miscellaneous Document', cover: '../templates/misc/cover.png', posted: true },
         ],
         rememberedTemplateId: null,
         editor: 'VS Code',

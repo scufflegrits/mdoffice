@@ -15,7 +15,7 @@ Served by `../server.py`. Opened straight from disk, it runs without the server 
 
 | Function | Returns |
 | --- | --- |
-| `start()` | `{ templates: [{ id, name, cover, supplement }], rememberedTemplateId, editor, warnings, wordMd: { folder } }`. `wordMd.folder` is the Word to Markdown output folder chosen last time, or `null` if there is none or it has gone. `cover` is an image address. `supplement` is true when the template has a template supplement beside it, and the page then shows a **Use supplement** tick box under its cover. `editor` is `'VS Code'`, or `null` if it is not installed, which hides the buttons that open it. `warnings` lists templates that were skipped and why. |
+| `start()` | `{ templates: [{ id, name, cover, supplement, posted }], rememberedTemplateId, editor, warnings, wordMd: { folder } }`. `wordMd.folder` is the Word to Markdown output folder chosen last time, or `null` if there is none or it has gone. `cover` is an image address. `supplement` is true when the template has a template supplement beside it, and the page then shows a **Use supplement** tick box under its cover. `posted` is true for a template prepared from one as posted; those are listed under **Made from template** on the Word to Markdown tab. `editor` is `'VS Code'`, or `null` if it is not installed, which hides the buttons that open it. `warnings` lists templates that were skipped and why. |
 | `rememberTemplate(templateId)` | Nothing. Saves the template to select next time, or forgets it if given `null`. |
 | `chooseFile()` | `{ name, folder, path }`, or `null` if cancelled |
 | `useExample()` | Selects the example document without opening a window, and returns the same as `chooseFile()` |
@@ -68,7 +68,7 @@ The second tab runs word-md. It has two steps along the bottom, **PowerShell** a
 | `chooseMarkdownFolder()` | The folder path, or `null`. The server remembers it for next time. |
 | `useSourceFolder(file)` | The Word document's folder, which the server also remembers. `file` must be the path `chooseWordFile` returned. |
 | `checkWordMdSetup()` | `{ ok: true }` or `{ ok: false, message }`. Runs the first time the tab opens. |
-| `convertToMarkdown({ file, folder, extractImages, split, replace, confirmed })` | See below |
+| `convertToMarkdown({ file, folder, extractImages, split, replace, confirmed, templateId })` | See below. `templateId` names a posted template (`posted: true` in `start()`), whose config word-md's `-TemplateConfig` reads a hand-typed document with, or is `null`. |
 | `removeBackup(backupId)` | `{ ok: true }`. Removes a leftover backup folder the last answer listed. |
 | `openMarkdown(resultId)`, `openMarkdownFolder(resultId)` | Nothing. VS Code with the Markdown file, or the folder with the file selected. Latest Word to Markdown result only. |
 | `useMarkdownResult(resultId)` | `{ name, folder, path }` for the Markdown file, as `chooseFile()` returns. **Convert back to Word** calls it, then shows the Markdown to Word tab with that file selected. It converts nothing and does not change the remembered Markdown folder. Latest Word to Markdown result only. |

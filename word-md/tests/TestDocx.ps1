@@ -152,7 +152,7 @@ Any arguments after -Docx are passed to the converter.
 #>
 function Invoke-TestConversion {
     param([Parameter(Mandatory)] [string] $Docx, [string] $OutputPath, [switch] $ExtractImages, [string] $MediaDirectory, [switch] $Force,
-        [switch] $Split, [string] $PartsDirectory)
+        [switch] $Split, [string] $PartsDirectory, [string] $TemplateConfig)
     $arguments = @{ InputPath = $Docx; WarningVariable = 'warnings'; WarningAction = 'SilentlyContinue' }
     if ($Split) { $arguments.Split = $true }
     if ($PartsDirectory) { $arguments.PartsDirectory = $PartsDirectory }
@@ -160,6 +160,7 @@ function Invoke-TestConversion {
     if ($ExtractImages) { $arguments.ExtractImages = $true }
     if ($MediaDirectory) { $arguments.MediaDirectory = $MediaDirectory }
     if ($Force) { $arguments.Force = $true }
+    if ($TemplateConfig) { $arguments.TemplateConfig = $TemplateConfig }
     $warnings = $null
     $output = @(& $script:Converter @arguments)
     $path = if ($OutputPath) { $OutputPath } else { [IO.Path]::ChangeExtension($Docx, '.md') }

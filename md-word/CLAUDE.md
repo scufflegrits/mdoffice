@@ -588,6 +588,7 @@ A version number means PowerShell can start Word. It does not prove that updatin
 - **Appendix captions.** `STYLEREF 1 \s` found the last body chapter, and `SEQ \s 1` never restarted, because Word's `\s` switches follow only its built-in Heading styles. The converter now writes `STYLEREF "<the letter's chapter style>" \n`, which shows "A2", and hidden `SEQ Table \r 0 \h` and `SEQ Figure \r 0 \h` fields on each appendix chapter heading. A restart on the first caption instead went wrong once captions were moved or copied in Word.
 - **Appendix pages in the contents** show "1". The templates' own saved contents show "A1"; how is still open. Check on Windows.
 - **Headings** in appendices whose styles name only the list number at the right levels with the level written on each heading.
+- **Hand-typed documents.** Built 2026-12-18: word-md's `-TemplateConfig` reads a document typed into a posted template, with no tags, at the prepared template's field places, into frontmatter. md-word then writes the template's cover from it. Copying the source's own cover (`cover: source`, as the pandoc project does) and keeping placeholders for missing values wait until a real document needs them.
 - **Supplementary tables** have no captions in the posted templates, so they stay out of the List of Tables. The prep tool records the headings above them, and only there may a table have no caption. A word in capitals in such a heading, such as COMPANY, is a placeholder and matches any name.
 
 **Earlier outline, still the approach**

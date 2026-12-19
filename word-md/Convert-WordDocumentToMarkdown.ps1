@@ -27,6 +27,7 @@ param(
     [string]$ReviewFile,
     [switch]$Split,
     [string]$PartsDirectory,
+    [string]$TemplateConfig,
     [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
@@ -1000,6 +1001,156 @@ function Read-PostedValues($Document) {
     $values
 }
 
+# A document typed into a template as posted has no tags: its values sit where the prepared template has its
+# tagged controls. Reads every paragraph of the prepared template's cover, headers and footers as a pattern: its
+# fixed text, with a gap for each field. Returns the patterns and each part's paragraphs, or $null without a
+# posted -TemplateConfig.
+function Read-TemplatePatterns([string] $ConfigPath) {
+    if (!$ConfigPath) { return }
+    $config = Get-Content -Raw -LiteralPath $ConfigPath | ConvertFrom-Json -AsHashtable
+    if ($config['layout'] -ne 'posted') { throw "-TemplateConfig must be a template prepared from a posted template, with layout 'posted': $ConfigPath" }
+    $templatePath = [IO.Path]::Combine([IO.Path]::GetDirectoryName($ConfigPath), $config['template'])
+    if (![IO.File]::Exists($templatePath)) { throw "The prepared template named in $ConfigPath was not found: $templatePath" }
+    $templateZip = [IO.Compression.ZipFile]::OpenRead($templatePath)
+    try {
+        $patterns = [Collections.Generic.List[object]]::new()
+        foreach ($entry in $templateZip.Entries) {
+            $kind = switch -regex ($entry.FullName) { '^word/document\.xml$' { 'cover' } '^word/(header|footer)\d*\.xml$' { 'margin' } default { $null } }
+            if (!$kind) { continue }
+            $part = Read-Part $templateZip $entry.FullName
+            foreach ($item in (Get-PartParagraphs $part $kind)) {
+                $segments = [Collections.Generic.List[object]]::new()
+                foreach ($node in $item.Paragraph.SelectNodes('.//w:t | .//w:tab | .//w:br | .//w:cr | .//w:sdt[starts-with(w:sdtPr/w:tag/@w:val,"mdword:")]', $ns)) {
+                    $control = $node.SelectSingleNode('ancestor::w:sdt[starts-with(w:sdtPr/w:tag/@w:val,"mdword:")][1]', $ns)
+                    if ($node.LocalName -eq 'sdt') {
+                        if ($node.SelectSingleNode('ancestor::w:sdt[starts-with(w:sdtPr/w:tag/@w:val,"mdword:")]', $ns)) { continue }
+                        $field = $node.SelectSingleNode('w:sdtPr/w:tag', $ns).GetAttribute('val', $w).Substring(7)
+                        $content = $node.SelectSingleNode('w:sdtContent', $ns)
+                        $segments.Add(@{ Field = $field; Placeholder = (Format-PatternText (Get-PatternText $content)) })
+                    } elseif (!$control) {
+                        $segments.Add(@{ Text = $(switch ($node.LocalName) { 't' { $node.InnerText } 'tab' { "`t" } default { ' ' } }) })
+                    }
+                }
+                $literal = (Format-PatternText (@($segments | Where-Object { $_.ContainsKey('Text') } | ForEach-Object Text) -join ''))
+                $fields = @($segments | Where-Object { $_.ContainsKey('Field') })
+                if (!$fields.Count -and !$literal) { continue }
+                # Each gap takes any text but a tab, so fields a tab apart stay apart. Spaces match any spacing.
+                $regex = (@(foreach ($segment in $segments) {
+                    if ($segment.ContainsKey('Field')) { "(?<f$([array]::IndexOf($fields, $segment))>[^\t]*?)" }
+                    else { [regex]::Escape((Format-PatternText $segment.Text -KeepEdges)) -replace '\\ ', ' *' -replace '(\\t)+', ' *\t[\t ]*' }
+                }) -join '')
+                $patterns.Add(@{
+                    Kind = $kind; Style = $item.Style; Cell = $item.Cell; Occurrence = $item.Occurrence
+                    Fields = $fields; Regex = [regex]::new("^ *$regex *$"); Literal = $literal; Guidance = $item.Highlighted
+                })
+            }
+        }
+        # Each appendix letter's heading styles, in level order: their outline levels are not reliable.
+        $appendixLevels = @{}
+        $families = if ($config['appendices']) { $config['appendices']['families'] }
+        if ($families) { foreach ($family in $families.Values) { for ($l = 0; $l -lt @($family).Count; $l++) { $appendixLevels[@($family)[$l]] = $l + 1 } } }
+        @{ Patterns = $patterns; Fields = @($config['metadataTags'].Keys); AppendixLevels = $appendixLevels }
+    } finally { $templateZip.Dispose() }
+}
+
+# A paragraph's text for matching it with a template: text runs, with each tab kept and each break as a space.
+function Get-PatternText($Node) {
+    (@(foreach ($item in $Node.SelectNodes('.//w:t | .//w:tab | .//w:br | .//w:cr', $ns)) {
+        switch ($item.LocalName) { 't' { $item.InnerText } 'tab' { "`t" } default { ' ' } }
+    }) -join '')
+}
+
+# Text compared between a template and a document: spaces and breaks as one space, tabs as one tab with no spaces
+# beside them, trimmed unless KeepEdges.
+function Format-PatternText([string] $Text, [switch] $KeepEdges) {
+    $text = $Text -replace '[ \r\n\u00A0]+', ' ' -replace ' ?\t[\t ]*', "`t"
+    if ($KeepEdges) { $text } else { $text.Trim() }
+}
+
+# The paragraphs of one part that can hold fields: in the document, those of the cover, the first section; in a
+# header or footer, all of them. Each has its style, its table cell when in a cover table, and its place among the
+# part's paragraphs of that style.
+function Get-PartParagraphs($Part, [string] $Kind) {
+    $paragraphs = if ($Kind -eq 'cover') {
+        $nodes = foreach ($node in $Part.SelectNodes('/w:document/w:body/*', $ns)) {
+            $node
+            if ($node.SelectSingleNode('w:pPr/w:sectPr', $ns)) { break }
+        }
+        @($nodes | ForEach-Object { if ($_.LocalName -eq 'p') { $_ } else { $_.SelectNodes('.//w:p', $ns) } })
+    } else { @($Part.SelectNodes('//w:p', $ns)) }
+    $tables = @($Part.SelectNodes('/w:document/w:body/w:tbl', $ns))
+    $seen = @{}
+    foreach ($paragraph in $paragraphs) {
+        $style = [string]$paragraph.SelectSingleNode('w:pPr/w:pStyle', $ns)?.GetAttribute('val', $w)
+        $cell = $null
+        $tc = $paragraph.SelectSingleNode('ancestor::w:tc[1]', $ns)
+        if ($tc -and $Kind -eq 'cover') {
+            $table = $tc.SelectSingleNode('ancestor::w:tbl[last()]', $ns)
+            $row = $tc.SelectSingleNode('ancestor::w:tr[1]', $ns)
+            $cell = '{0}/{1}/{2}' -f [array]::IndexOf($tables, $table), @($row.SelectNodes('preceding-sibling::w:tr', $ns)).Count, @($tc.SelectNodes('preceding-sibling::w:tc', $ns)).Count
+        }
+        $seen[$style] = 1 + [int]$seen[$style]
+        @{ Paragraph = $paragraph; Style = $style; Cell = $cell; Occurrence = $seen[$style]
+           Text = Format-PatternText (Get-PatternText $paragraph)
+           Highlighted = [bool]$paragraph.SelectSingleNode('.//w:rPr/w:highlight', $ns) }
+    }
+}
+
+# Reads the values typed into a document made from a posted template, at the places the patterns give. A value
+# that still shows its placeholder was never filled in and is left out. Warns about cover text the template does
+# not have, so nothing is lost without notice.
+function Read-HandWrittenValues($Document, $Template) {
+    $values = [ordered]@{}
+    $places = @{ cover = @(Get-PartParagraphs $Document 'cover'); margin = [Collections.Generic.List[object]]::new() }
+    $relationNs = $ns.LookupNamespace('r')
+    $seen = @{}
+    foreach ($reference in $Document.SelectNodes('//w:sectPr/w:headerReference | //w:sectPr/w:footerReference', $ns)) {
+        $rel = $index.Links[$reference.GetAttribute('id', $relationNs)]
+        if (!$rel -or $rel.TargetMode -eq 'External' -or $seen.ContainsKey($rel.Target)) { continue }
+        $seen[$rel.Target] = $true
+        $part = Read-Part $zip (Resolve-PartName $rel.Target)
+        if ($part) { foreach ($item in (Get-PartParagraphs $part 'margin')) { $places.margin.Add($item) } }
+    }
+    $used = [Collections.Generic.HashSet[object]]::new()
+    foreach ($pattern in $Template.Patterns) {
+        $candidates = @($places[$pattern.Kind] | Where-Object { !$used.Contains($_.Paragraph) -and $_.Text })
+        $matched = $null
+        if ($pattern.Cell) { $matched = $candidates | Where-Object { $_.Cell -eq $pattern.Cell } | Select-Object -First 1 }
+        if (!$matched -and !$pattern.Cell) {
+            # Text alone cannot place a paragraph that is all one field, so that needs the same style and order.
+            $sameStyle = @($candidates | Where-Object { $_.Style -eq $pattern.Style -and !$_.Cell })
+            $matched = if ($pattern.Literal) { $sameStyle | Where-Object { $pattern.Regex.IsMatch($_.Text) } | Select-Object -First 1 }
+                       else { $sameStyle | Where-Object { $_.Occurrence -eq $pattern.Occurrence } | Select-Object -First 1 }
+        }
+        if (!$matched) { continue }
+        $match = $pattern.Regex.Match($matched.Text)
+        if (!$match.Success) { continue }
+        [void] $used.Add($matched.Paragraph)
+        for ($f = 0; $f -lt $pattern.Fields.Count; $f++) {
+            $field = $pattern.Fields[$f]
+            $value = $match.Groups["f$f"].Value.Trim()
+            if (!$value -or $value -ceq $field.Placeholder) { continue }
+            if (!$values.Contains($field.Field)) { $values[$field.Field] = $value }
+            elseif ($values[$field.Field] -cne $value) {
+                $where = if ($pattern.Kind -eq 'cover') { Get-NodeLocation $matched.Paragraph } else { 'A header or footer' }
+                Write-Warning "${where}: '$($field.Field)' is '$($values[$field.Field])' in one place and '$value' in another. Kept the first; check the frontmatter."
+            }
+        }
+    }
+    # In the template's own order, as md-word lists the fields.
+    $ordered = [ordered]@{}
+    foreach ($field in $Template.Fields) { if ($values.Contains($field)) { $ordered[$field] = $values[$field] } }
+    $values = $ordered
+    foreach ($item in $places.cover) {
+        if (!$item.Text -or $used.Contains($item.Paragraph)) { continue }
+        # Only a paragraph with fixed text can recognise one; a paragraph that is all one field would match anything.
+        $known = $Template.Patterns | Where-Object { $_.Kind -eq 'cover' -and $_.Literal -and $_.Regex.IsMatch($item.Text) } | Select-Object -First 1
+        if ($known -and $known.Guidance) { Write-Warning "$(Get-NodeLocation $item.Paragraph): the cover still has the template's guidance '$($item.Text)'. It was left out." }
+        elseif (!$known) { Write-Warning "$(Get-NodeLocation $item.Paragraph): the cover has text the template does not: '$($item.Text)'. md-word writes the template's cover, so this text was left out. Keep it in the Markdown if it matters." }
+    }
+    $values
+}
+
 # The cover, contents and lists of a posted template: every body element up to the section that holds the last
 # contents or list field. Empty unless no heading comes before that point, so a body is never taken for it.
 function Get-OpeningNodes($BodyNodes) {
@@ -1054,6 +1205,8 @@ function Read-RevisionRecord($Table) {
             $text = ((Get-NodeText $cells[$c]) -replace '\s*[\r\n]+\s*', ' ').Trim()
             if ($text) { $entry[$columns[$c]] = $text }
         }
+        # The template's own sample row, with a date never filled in, is not a revision.
+        if ($entry.Contains('date') -and $entry['date'] -cmatch 'MM|DD|YY') { continue }
         if ($entry.Count) { $entries.Add($entry) }
     }
     ,$entries.ToArray()
@@ -1082,7 +1235,9 @@ function Read-WordDocument($Document) {
     # A document md-word made from a posted template: its values come from tagged controls, its opening pages are
     # left out, its appendix titles are typed, and its revision record becomes the frontmatter revisions list.
     $posted = Read-PostedValues $Document
-    $isPosted = $posted.Count -gt 0
+    # A document typed into the posted template by hand has no tags: its values are read at the template's places.
+    if (!$posted.Count -and $templatePatterns) { $posted = Read-HandWrittenValues $Document $templatePatterns }
+    $isPosted = $posted.Count -gt 0 -or [bool]$templatePatterns
     $opening = [Collections.Generic.HashSet[Xml.XmlNode]]::new()
     if ($isPosted) { $opening = Get-OpeningNodes $bodyNodes }
     $revisions = $null
@@ -1138,11 +1293,21 @@ function Read-WordDocument($Document) {
             $blocks.Add(@{Type='Page'})
         }
         if (!$plain) { continue }
+        # In a document typed into a posted template, text still highlighted throughout is usually the
+        # template's guidance for the writer. It is kept, so nothing is lost, with a warning.
+        if ($templatePatterns) {
+            $textRuns = @($node.SelectNodes('.//w:r[w:t[normalize-space()]]', $ns))
+            if ($textRuns.Count -and !@($textRuns | Where-Object { !$_.SelectSingleNode('w:rPr/w:highlight[@w:val!="none"]', $ns) }).Count) {
+                $shown = if ($plain.Length -gt 60) { $plain.Substring(0, 60) + '...' } else { $plain }
+                Write-Warning "$(Get-NodeLocation $node): '$shown' is highlighted, as the template's guidance is. It was kept; delete it from the Markdown if it is guidance."
+            }
+        }
         # Source is the w:p element, so later steps can match bookmarks to what was written.
         $block = @{Type='Paragraph'; Runs=$runs; Source=$node; Text=$plain}
         $num = Get-Val $node 'w:pPr/w:numPr/w:numId'
         if (!$num -and $definition) { $num = Get-Val $definition 'w:pPr/w:numPr/w:numId' }
         $level = Get-HeadingLevel $node $style $name
+        if ($templatePatterns -and $templatePatterns.AppendixLevels.ContainsKey($style)) { $level = $templatePatterns.AppendixLevels[$style] }
         # A posted appendix title is an unnumbered paragraph, "Appendix A - Title", and the chapters under it are
         # the appendix's top headings, so each heading after it moves down one level.
         $appendixTitle = $isPosted -and !$level -and $name -match 'Appendix' -and $plain -match '^(Appendix\s+[A-Z]{1,2}\s*[\u2013\u2014-]\s*)\S'
@@ -1441,7 +1606,7 @@ function ConvertTo-MarkdownDocument($Model,$Directory) {
             Table {
                 $width = ($block.Rows | ForEach-Object { $_.Cells.Count } | Measure-Object -Maximum).Maximum
                 # md-word bolds every header cell itself, so header text that is bold throughout is written plain.
-                $header = @($block.Rows[0].Cells | ForEach-Object { $_.Paragraphs.Runs } | Where-Object { $_.PSObject.Properties['Bold'] -and $_.Text.Trim() })
+                $header = @($block.Rows[0].Cells | ForEach-Object { $_.Paragraphs.Runs } | Where-Object { $_ -and $_.PSObject.Properties['Bold'] -and ([string]$_.Text).Trim() })
                 $plainHeader = $block.Rows.Count -gt 1 -and $header.Count -and !@($header | Where-Object { !$_.Bold }).Count
                 # A column is aligned when every cell in it is aligned the same way, as md-word writes it.
                 $aligns = for ($c=0; $c -lt $width; $c++) {
@@ -1618,6 +1783,7 @@ try {
     $paragraphNumbers = [Collections.Generic.Dictionary[Xml.XmlNode,int]]::new()
     foreach ($paragraph in $doc.SelectNodes('/w:document/w:body//w:p', $ns)) { $paragraphNumbers[$paragraph] = $paragraphNumbers.Count + 1 }
     $index = New-WordDocumentIndex $zip
+    $templatePatterns = if ($TemplateConfig) { Read-TemplatePatterns (Resolve-LocalPath $TemplateConfig) }
     $model = Read-WordDocument $doc
     # Parts of a split document sit in their own folder, so their picture links start from there.
     $marked = ConvertTo-MarkdownDocument $model $(if ($Split) { $PartsDirectory } else { $directory })
