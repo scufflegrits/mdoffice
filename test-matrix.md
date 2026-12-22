@@ -142,6 +142,7 @@ Pages results in this file are from 2026-12-13, with the converter as of that da
 | Safe replacement (`publish.py`) | Pass |  |  |  | 9 unittests, with injected move failures. |
 | Page numbers step | Not built | Not built |  |  | Shows the manual steps |
 | Add or replace a template | Not built | Not built |  |  | On the roadmap |
+| Word to Markdown: **Made from template** | Pass | Pass |  |  | 2026-12-22, the portal server in headless Brave. The list offers None, CDRL Document and Miscellaneous Document, from the posted templates only; choosing one changes the note under it. The list is the browser's plain control, not styled like the rest of the page. A conversion through it was not run in the browser; the unittest covers that. |
 
 ## Setup
 
