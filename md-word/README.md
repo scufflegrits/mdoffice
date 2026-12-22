@@ -290,7 +290,8 @@ Converting with a prepared posted template differs from the bundled templates:
 - **Captions** are numbered by chapter: `Table 2‑1  Pump ratings`, and `Table A1‑1` in an appendix. References read the same.
 - **Tables without captions** are allowed only under the headings where the template's own sample tables have none, such as a list of abbreviations. They stay out of the List of Tables. A word in capitals in such a heading is a placeholder, so "COMPANY Referenced Documents" also matches "Acme Referenced Documents". Anywhere else a table still needs its `Table:` line.
 - **Tables** take the layout of the template's sample tables.
-- The contents, the lists and the opening pages' numbering are the template's own.
+- The contents, the lists and the opening pages' numbering are the template's own. After Word updates the contents, appendix pages read "1", not "A1": the footer types the letter, and the contents cannot see it.
+- **Appendix outline levels.** The contents and Word's navigation pane place appendix headings by their styles' outline levels. Two layouts work. With appendix titles left out of the contents, each `Heading N Appendix X` style has outline level N. With them in, the title style has outline level 1 and each heading style N + 1, under it. The tool reports in `extraction-report.json` any appendix style that fits neither (`appendixOutlineLevels`), and any the contents field's style list (`\t`) places at another level (`contentsStyleLevels`), with a warning. md-word never changes the template's styles, so these are for the template's owners to fix. word-md reads documents made with either layout the same way.
 
 Styles the template lacks, such as code, notes or a second step level, come from a [template supplement](supplement-sample/README.md).
 

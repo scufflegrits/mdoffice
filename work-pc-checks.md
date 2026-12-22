@@ -174,7 +174,7 @@ From `md-word`, create a fresh example. Keep it closed and unedited for the tria
 
 From `md-word`, prepare the real template you downloaded and convert `../testdocs/posted/example.md` with it. Keep the prepared folder on the work PC only. The example uses the sample's field and heading names, so first change them to the real template's: `-Check` names any that do not fit.
 
-This was tried in Word for Mac 16.118 on 2026-12-18, with copies of both real templates built from their parts. Captions, appendix headings and footers were right. The contents showed appendix pages as "1", while the templates' own saved contents show "A1". Word on Windows may differ, so check each point here.
+This was tried in Word for Mac 16.118 on 2026-12-18, with copies of both real templates built from their parts. Captions, appendix headings and footers were right. The contents showed appendix pages as "1", while the templates' own saved contents show "A1". Desktop Word on the lab VM did the same on 2026-12-22 when it updated the templates' own contents, so expect "1"; the fault is reported to the template owners. Until they post fixed templates, expect preparation to warn about appendix heading styles with the wrong outline level, and the contents to put appendix sections at the wrong level or leave them out. Check each point here.
 
 ~~~powershell
 ./Initialize-PostedTemplate.ps1 -Template <downloaded template.docx> -OutputFolder <private folder>
@@ -183,7 +183,8 @@ This was tried in Word for Mac 16.118 on 2026-12-18, with copies of both real te
 
 - [ ] Open the result, update all fields, and compare it with the template. Confirm Word opens it without repair.
 - [ ] When updating, choose **Update entire table** for the contents and both lists. Updating only page numbers keeps md-word's own entries.
-- [ ] Contents: what page do appendix headings show, "A1", "A-1" or "1"? Result:
+- [ ] Contents: what page do appendix headings show, "A1", "A-1" or "1"? "1" is expected. Result:
+- [ ] Preparation: how many appendix heading styles does it report with the wrong outline level? 24 is expected for each of the CDRL and Misc templates until the owners fix them. Result:
 - [ ] Appendix captions: after updating fields, do they read "Table A1‑1", and does the count restart at each appendix chapter? Result:
 - [ ] Headings in appendices C onwards: numbered `C1.`, `C1.1` and so on, at the right level? Result:
 - [ ] Each appendix footer shows its own letter before the page number. Result:
