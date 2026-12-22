@@ -25,6 +25,7 @@ See the [project roadmap](../ROADMAP.md) for priorities across the portal and co
 | Stop when idle | The portal stops by itself after some hours with no page open, since the desktop shortcut gives it no window to close | It uses almost nothing while waiting, and Quit, signing out or restarting stops it |
 | PowerPoint | Slides from Markdown | Needs its own converter |
 | Run on a server | Nothing to install on each PC | Needs a host, and changes how files get in and out |
+| Style the **Made from template** list | The Word to Markdown tab's only drop-down list matches the page, in the light and dark themes | Low priority: it works, and only its look differs. See below |
 
 ## Details
 
@@ -106,6 +107,14 @@ Before building it, review OfficeIMO's PowerPoint library. It was rejected for W
 - Saving becomes a download.
 - Microsoft does not support automating Word on a server, so `-Finish` would not be available. The file could be set to have Word offer to update its fields when opened.
 - Keep it on the internal network, and delete uploads after conversion.
+
+### Style the Made from template list
+
+**Low priority.** Seen in headless Brave on 2026-12-22: `style.css` has no rule for `select`, so the list is the browser's own control, with smaller text and a white box that stands out on the dark theme.
+
+- **Fix.** A `select` rule in `ui/style.css` like the one for buttons: the page's font and size, the button height, padding and corners, `--panel`, `--ink` and `--line` for its colours, the `--accent` border on hover and focus, and the faded look when disabled.
+- **Test first.** The portal's tests cover only the server. Add a browser test that needs only the standard library: a small HTML file in `tests/` loads the real `style.css` with a button and a list, measures both with `getComputedStyle` and writes the results into the page, and the test reads them from headless Brave or Edge with `--dump-dom`. Compare the list with the button in the light and dark themes. Skip when no browser is found. Check first that a start-up flag can force the dark theme in a `--dump-dom` run; if not, set it over the DevTools connection, as the Mermaid renderer does.
+- Take a screenshot in each theme before and after, since the test compares values, not looks.
 
 ## Adding an idea
 
