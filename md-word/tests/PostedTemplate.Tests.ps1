@@ -65,6 +65,11 @@ Describe 'Preparing a posted template whose appendix titles are in the contents'
         $result.Report.appendixOutlineLevels | Should -Be @('Appendix Title (2, should be 1 or none)')
     }
 
+    It 'reports a heading style that takes the title''s outline level from the style it is based on' {
+        $result = Invoke-ExtractorOn (New-PostedSampleCopy -Path (Join-Path $TestDrive 'based-on-title.docx') -TitlesInContents -BasedOnTitle AppxB5)
+        $result.Report.appendixOutlineLevels | Should -Be @('Appendix B Heading 5 (1, should be 6)')
+    }
+
     It 'reports appendix styles the contents field lists at another level than their outline level' {
         $Prepared.Report.Contains('contentsStyleLevels') | Should -BeFalse
         $result = Invoke-ExtractorOn (New-PostedSampleCopy -Path (Join-Path $TestDrive 'list-kept.docx') -TitlesInContents -KeepContentsList)

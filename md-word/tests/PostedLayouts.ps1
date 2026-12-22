@@ -24,9 +24,11 @@ Writes a copy of the sample to -Path.
   contents field's style list removed, unless -KeepContentsList.
 -TitleLevel: the title style's outline level (1 to 9) instead of 1.
 -Levels: outline levels (1 to 9) for named styles, such as @{ 'AppxA2' = 2 }, set after the rest.
+-BasedOnTitle: styles, such as 'AppxB5', based on the title style with no outline level of their own, as
+  "Heading 5 Appendix B" is in the CDRL and Misc templates.
 #>
 function New-PostedSampleCopy {
-    param([Parameter(Mandatory)] [string] $Path, [switch] $TitlesInContents, [int] $TitleLevel, [switch] $KeepContentsList, [hashtable] $Levels = @{})
+    param([Parameter(Mandatory)] [string] $Path, [switch] $TitlesInContents, [int] $TitleLevel, [switch] $KeepContentsList, [hashtable] $Levels = @{}, [string[]] $BasedOnTitle = @())
     $sample = Join-Path $PSScriptRoot '../posted-sample/posted-template.docx'
     Copy-Item -LiteralPath $sample -Destination $Path -Force
     if ($TitlesInContents -and -not $TitleLevel) { $TitleLevel = 1 }
@@ -43,6 +45,9 @@ function New-PostedSampleCopy {
             }
             foreach ($id in $Levels.Keys) {
                 $styles = [regex]::Replace($styles, "(<w:style [^>]*w:styleId=`"$id`"[^>]*>.*?<w:outlineLvl w:val=`")\d(`")", "`${1}$($Levels[$id] - 1)`$2", 'Singleline')
+            }
+            foreach ($id in $BasedOnTitle) {
+                $styles = [regex]::Replace($styles, "(<w:style [^>]*w:styleId=`"$id`"[^>]*>.*?)<w:basedOn w:val=`"[^`"]*`"/>(.*?)<w:outlineLvl w:val=`"\d`"/>", '$1<w:basedOn w:val="AppendixTitle"/>$2', 'Singleline')
             }
             $styles
         }
