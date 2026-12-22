@@ -2,7 +2,7 @@
   "template": "template.docx",
   "posted": {
     "file": "posted.docx",
-    "sha256": "dc620abf7fad9d09fd88d7feb8aac231793ee98bf576cbd85c6e9adc4db2ff44"
+    "sha256": "857c99a6f77bff5f8e4bd8b9c7c399f8eb2fd9a0cd8bd04581d7d872f1c14395"
   },
   "layout": "posted",
   "metadataTags": {
@@ -31,7 +31,7 @@
     "body": "BodyStart"
   },
   "indexes": {
-    "contents": "TOC \\o \"1-6\" \\h \\z \\t \"Heading 1 Appendix B,1,Heading 1 Appendix C,1,Heading 1 Appendix D,1,Heading 1 Appendix E,1,Heading 1 Appendix F,1,Heading 1 Appendix G,1,Heading 1 Appendix H,1,Heading 1 Appendix I,1\"",
+    "contents": "TOC \\o \"1-6\" \\h \\z",
     "tables": "TOC \\h \\z \\c \"Table\"",
     "figures": "TOC \\t \"Caption - Figure\" \\c"
   },
