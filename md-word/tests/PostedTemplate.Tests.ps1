@@ -29,8 +29,66 @@ BeforeAll {
         } finally { $zip.Dispose() }
     }
 
+    . (Join-Path $PSScriptRoot 'PostedLayouts.ps1')
+
+    # Prepares another template. Returns the report and the warnings.
+    function script:Invoke-ExtractorOn([string] $Template) {
+        $folder = Join-Path $TestDrive ([guid]::NewGuid())
+        $warnings = & $Extractor -Template $Template -OutputFolder $folder 3>&1 6>$null | Where-Object { $_ -is [Management.Automation.WarningRecord] }
+        @{
+            Folder = $folder
+            Report = Get-Content -Raw (Join-Path $folder 'extraction-report.json') | ConvertFrom-Json -AsHashtable
+            Warnings = @($warnings | ForEach-Object Message)
+        }
+    }
+
     $script:Prepared = Invoke-Extractor
     $script:Document = Read-DocxPart (Join-Path $Prepared.Folder 'template.docx') 'word/document.xml'
+}
+
+Describe 'Preparing a posted template whose appendix titles are in the contents' {
+    It 'accepts the title at outline level 1 and each appendix heading style one level below it' {
+        $result = Invoke-ExtractorOn (New-PostedSampleCopy -Path (Join-Path $TestDrive 'titles.docx') -TitlesInContents)
+        $result.Report.Contains('appendixOutlineLevels') | Should -BeFalse
+        $result.Report.Contains('contentsStyleLevels') | Should -BeFalse
+        @($result.Warnings -match 'outline level|style list') | Should -HaveCount 0
+    }
+
+    It 'reports a heading style left at the level it would have without the title' {
+        $result = Invoke-ExtractorOn (New-PostedSampleCopy -Path (Join-Path $TestDrive 'one-left.docx') -TitlesInContents -Levels @{ AppxA2 = 2 })
+        $result.Report.appendixOutlineLevels | Should -Be @('Appendix A Heading 2 (2, should be 3)')
+        @($result.Warnings -match '^1 appendix heading styles do not have the outline level') | Should -HaveCount 1
+    }
+
+    It 'reports a title style at an outline level other than 1, and checks the headings as if the title were left out' {
+        $result = Invoke-ExtractorOn (New-PostedSampleCopy -Path (Join-Path $TestDrive 'title-two.docx') -TitleLevel 2)
+        $result.Report.appendixOutlineLevels | Should -Be @('Appendix Title (2, should be 1 or none)')
+    }
+
+    It 'reports appendix styles the contents field lists at another level than their outline level' {
+        $Prepared.Report.Contains('contentsStyleLevels') | Should -BeFalse
+        $result = Invoke-ExtractorOn (New-PostedSampleCopy -Path (Join-Path $TestDrive 'list-kept.docx') -TitlesInContents -KeepContentsList)
+        $result.Report.Contains('appendixOutlineLevels') | Should -BeFalse
+        $result.Report.contentsStyleLevels | Should -Be @(
+            'Appendix A Heading 1 (listed at 1, outline level 2)', 'Appendix B Heading 1 (listed at 1, outline level 2)',
+            'Appendix C Heading 1 (listed at 1, outline level 2)', 'Appendix D Heading 1 (listed at 1, outline level 2)')
+        @($result.Warnings -match '^4 styles are listed in the contents field at another level than their outline level') | Should -HaveCount 1
+    }
+
+    It 'keeps the contents field as the template has it, and writes appendix titles and chapters in their styles' {
+        $result = Invoke-ExtractorOn (New-PostedSampleCopy -Path (Join-Path $TestDrive 'convert.docx') -TitlesInContents)
+        $config = Get-Content -Raw (Join-Path $result.Folder 'template.json') | ConvertFrom-Json -AsHashtable
+        $config.indexes.contents | Should -Not -Match '\\t'
+        $markdown = Join-Path $TestDrive 'titles.md'
+        Set-Content -LiteralPath $markdown -Value "---`ntitle: Pump Station`n---`n`n# Introduction`n`nText.`n`n# Appendix: Port List`n`n## Ports`n`nText.`n"
+        $docx = Join-Path $TestDrive 'titles-out.docx'
+        & (Join-Path $PSScriptRoot '../Convert-MarkdownToWord.ps1') -Markdown $markdown -TemplateConfig (Join-Path $result.Folder 'template.json') -NoReviewFile -Output $docx -Force 6>$null 3>$null | Out-Null
+        $body = Read-DocxPart $docx 'word/document.xml'
+        $body | Should -Match '<w:pStyle w:val="AppendixTitle" />.*?Port List'
+        $body | Should -Match '<w:pStyle w:val="AppxA1" />.*?Ports'
+        $body | Should -Match 'TOC \\o "1-6" \\h \\z '
+        $body | Should -Not -Match 'TOC \\o "1-6"[^<]*\\t'
+    }
 }
 
 Describe 'Preparing a posted template' {

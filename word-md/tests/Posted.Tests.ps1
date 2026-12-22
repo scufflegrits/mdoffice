@@ -107,6 +107,51 @@ Text.
     }
 }
 
+Describe 'A document made with a posted template whose appendix titles are in the contents' -Skip:(!$HasYaml) {
+    BeforeAll {
+        . (Join-Path $PSScriptRoot 'TestDocx.ps1')
+        $mdWord = Join-Path $RepoRoot 'md-word'
+        . (Join-Path $mdWord 'tests/PostedLayouts.ps1')
+        # The same Markdown converted with the sample as committed and with a copy laid out with the appendix
+        # title at outline level 1 and its headings one level below, as the template owners were asked to.
+        $source = Join-Path $TestDrive 'source.md'
+        [IO.File]::WriteAllText($source, "---`ntitle: Pump Station`n---`n`n# Introduction`n`nText.`n`n## Scope`n`nText.`n`n# Appendix: Port List`n`n## Ports`n`nText.`n`n### Notes`n`nText.`n`n# Appendix: Error Codes`n`n## Codes`n`nText.`n", [Text.UTF8Encoding]::new($false))
+        $script:Read = @{}
+        $script:Configs = @{}
+        foreach ($layout in 'committed', 'titles') {
+            $template = if ($layout -eq 'titles') { New-PostedSampleCopy -Path (Join-Path $TestDrive 'titles.docx') -TitlesInContents } else { Join-Path $mdWord 'posted-sample/posted-template.docx' }
+            $prepared = Join-Path $TestDrive "prepared-$layout"
+            & pwsh -NoProfile -File (Join-Path $mdWord 'Initialize-PostedTemplate.ps1') -Template $template -OutputFolder $prepared | Out-Null
+            $Configs[$layout] = Join-Path $prepared 'template.json'
+            $docx = Join-Path $TestDrive "$layout.docx"
+            $output = & pwsh -NoProfile -File (Join-Path $mdWord 'Convert-MarkdownToWord.ps1') -Markdown $source -TemplateConfig $Configs[$layout] -NoReviewFile -Output $docx -Force 2>&1
+            if ($LASTEXITCODE) { throw ($output | Out-String) }
+            $Read["$layout"] = Invoke-TestConversion -Docx $docx -OutputPath (Join-Path $TestDrive "$layout.md")
+            $Read["$layout-config"] = Invoke-TestConversion -Docx $docx -OutputPath (Join-Path $TestDrive "$layout-config.md") -TemplateConfig $Configs[$layout]
+        }
+    }
+
+    It 'writes the appendix titles as # Appendix: and their chapters one level down, without the template''s config' {
+        $Read['titles'].Markdown | Should -Match '(?s)\n# Introduction\n\nText\.\n\n## Scope\n'
+        $Read['titles'].Markdown | Should -Match '(?s)\n# Appendix: Port List\n\n## Ports\n\nText\.\n\n### Notes\n.*\n# Appendix: Error Codes\n\n## Codes\n'
+        $Read['titles'].Warnings | Should -HaveCount 0
+    }
+
+    It 'writes the same Markdown as with the template as committed, with or without the template''s config' {
+        $Read['committed'].Markdown | Should -Match '(?s)\n# Appendix: Port List\n\n## Ports\n'
+        $Read['titles'].Markdown | Should -BeExactly $Read['committed'].Markdown
+        $Read['titles-config'].Markdown | Should -BeExactly $Read['committed'].Markdown
+        $Read['committed-config'].Markdown | Should -BeExactly $Read['committed'].Markdown
+    }
+
+    It 'reads a document typed into that template by hand, with its config' {
+        $hand = New-PostedSampleCopy -Path (Join-Path $TestDrive 'hand.docx') -TitlesInContents
+        Update-TestDocxPart $hand 'word/document.xml' @{ '[TITLE]' = 'Plain' }
+        $typed = Invoke-TestConversion -Docx $hand -OutputPath (Join-Path $TestDrive 'hand.md') -TemplateConfig $Configs['titles']
+        $typed.Markdown | Should -Match '(?s)\n# Appendix: First Appendix\n\n## Appendix A Chapter\n.*\n### Appendix A Section\n'
+    }
+}
+
 Describe 'A document typed into a posted template by hand' -Skip:(!$HasYaml) {
     BeforeAll {
         . (Join-Path $PSScriptRoot 'TestDocx.ps1')

@@ -1241,7 +1241,7 @@ function Read-WordDocument($Document) {
     $opening = [Collections.Generic.HashSet[Xml.XmlNode]]::new()
     if ($isPosted) { $opening = Get-OpeningNodes $bodyNodes }
     $revisions = $null
-    $postedAppendix = $false
+    $postedAppendix = $false; $appendixShift = 1
     foreach ($node in $bodyNodes) {
         if ($opening.Contains($node)) { continue }
         if ($node.LocalName -eq 'tbl' -and $isPosted -and $null -eq $revisions) {
@@ -1313,10 +1313,12 @@ function Read-WordDocument($Document) {
         $num = Get-Val $node 'w:pPr/w:numPr/w:numId'
         if (!$num -and $definition) { $num = Get-Val $definition 'w:pPr/w:numPr/w:numId' }
         $level = Get-HeadingLevel $node $style $name
-        if ($templatePatterns -and $style -and $templatePatterns.AppendixLevels.ContainsKey($style)) { $level = $templatePatterns.AppendixLevels[$style] }
+        $fromFamilies = $templatePatterns -and $style -and $templatePatterns.AppendixLevels.ContainsKey($style)
+        if ($fromFamilies) { $level = $templatePatterns.AppendixLevels[$style] }
         # A posted appendix title is an unnumbered paragraph, "Appendix A - Title", and the chapters under it are
-        # the appendix's top headings, so each heading after it moves down one level.
-        $appendixTitle = $isPosted -and !$level -and $name -match 'Appendix' -and $plain -match '^(Appendix\s+[A-Z]{1,2}\s*[\u2013\u2014-]\s*)\S'
+        # the appendix's top headings. The title's style has no outline level, so each heading after it moves down
+        # one level, or outline level 1 with the headings' styles a level down already.
+        $appendixTitle = $isPosted -and !$fromFamilies -and (!$level -or $level -eq 1) -and $name -match 'Appendix' -and $plain -match '^(Appendix\s+[A-Z]{1,2}\s*[\u2013\u2014-]\s*)\S'
         if ($appendixTitle) {
             $block.Runs = @(Remove-RunPrefix $runs $Matches[1].Length)
             $block.Text = $plain.Substring($Matches[1].Length)
@@ -1324,8 +1326,10 @@ function Read-WordDocument($Document) {
             $block.Level = 1
             $block.Appendix = $true
             $postedAppendix = $true
+            $appendixShift = if ($level) { 0 } else { 1 }
         } elseif ($level) {
-            if ($postedAppendix) { $level++ }
+            # The template's families give each style its level in the appendix, below the title.
+            if ($postedAppendix) { $level += if ($fromFamilies) { 1 } else { $appendixShift } }
             if ($level -gt $maxHeadingLevel) {
                 Write-Warning "$(Get-NodeLocation $node): heading level $level is deeper than md-word's $maxHeadingLevel levels and was written as level $maxHeadingLevel. Move '$plain' under a shallower parent if the hierarchy matters."
                 $level = $maxHeadingLevel
